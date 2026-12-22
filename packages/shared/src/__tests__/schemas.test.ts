@@ -404,6 +404,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
     const validOwner = roleHomePayloadSchema.safeParse({
       role: "owner",
       hotel_id: UUID_1,
+      accepting_live_orders: true,
+      active_season: "off_season",
       snapshot: {
         logged_revenue_today: 18500,
         occupied_rooms: 7,
@@ -411,7 +413,12 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
         active_kitchen_orders: 2,
         active_room_service_orders: 1,
       },
+      setup_counts: {
+        menu_items_count: 72,
+        non_owner_staff_count: 2,
+      },
       alerts: [],
+      upcoming_bookings: [],
       rooms: [],
       sponsor_card: null,
     });

@@ -233,14 +233,14 @@ isOneToOne: false
                   ]
                 },"hotels": {
                   Row: {
-                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"grace_window_minutes": number,"id": string,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"wifi_password": string | null,"wifi_ssid": string | null
+                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"address": string | null,"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"grace_window_minutes": number,"id": string,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"upi_vpa": string | null,"wifi_password": string | null,"wifi_ssid": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Update: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Relationships: [
                     {
@@ -661,14 +661,14 @@ isOneToOne: false
                   ]
                 },"users": {
                   Row: {
-                    "created_at": string,"full_name": string,"id": string,"phone_e164": string | null,"recovery_code_hash": string | null,"recovery_email": string | null,"updated_at": string
+                    "created_at": string,"full_name": string,"id": string,"phone_e164": string | null,"recovery_code_hash": string | null,"recovery_email": string | null,"recovery_setup_completed_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"full_name": string,"id": string,"phone_e164"?: string | null,"recovery_code_hash"?: string | null,"recovery_email"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"full_name": string,"id": string,"phone_e164"?: string | null,"recovery_code_hash"?: string | null,"recovery_email"?: string | null,"recovery_setup_completed_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"full_name"?: string,"id"?: string,"phone_e164"?: string | null,"recovery_code_hash"?: string | null,"recovery_email"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"full_name"?: string,"id"?: string,"phone_e164"?: string | null,"recovery_code_hash"?: string | null,"recovery_email"?: string | null,"recovery_setup_completed_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -711,6 +711,9 @@ isOneToOne: false
 "_fmt_utc_iso":
 { Args: { "p_ts": string }; Returns: string
                            },
+"_generate_recovery_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "_is_phone_whitelisted":
 { Args: { "p_hotel_id": string,"p_phone_e164": string }; Returns: boolean
                            },
@@ -723,6 +726,12 @@ isOneToOne: false
 "amend_stay_financials":
 { Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_reason"?: string,"p_stay_id": string }; Returns: Json
                            },
+"bootstrap_owner_profile":
+{ Args: { "p_phone_e164"?: string }; Returns: Json
+                           },
+"bulk_upsert_menu_items":
+{ Args: { "p_hotel_id": string,"p_items": Json }; Returns: Json
+                           },
 "checkout_stay":
 { Args: { "p_client_recorded_at"?: string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_next_room_status"?: Database["public"]['Enums']["room_status"],"p_stay_id": string }; Returns: Json
                            },
@@ -731,6 +740,9 @@ isOneToOne: false
                            },
 "claim_invited_memberships":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"complete_owner_recovery_setup":
+{ Args: { "p_full_name": string,"p_phone_e164"?: string,"p_recovery_email": string }; Returns: Json
                            },
 "create_booking":
 { Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_check_in_date": string,"p_client_recorded_at"?: string,"p_expected_arrival_time"?: string,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_planned_checkout_date": string,"p_quoted_tariff": number,"p_room_id"?: string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
@@ -741,7 +753,13 @@ isOneToOne: false
 "create_device_pairing_code":
 { Args: { "p_hotel_id": string,"p_membership_id": string }; Returns: Json
                            },
+"create_hotel_with_rooms":
+{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city": string,"p_corridor_zone"?: string,"p_name": string,"p_reception_phone"?: string,"p_rooms"?: Json,"p_state"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+                           },
 "escalate_expired_grace_alerts":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_owner_portfolio_summary":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "get_role_home_payload":
@@ -762,6 +780,9 @@ isOneToOne: false
 "manage_hotel_membership":
 { Args: { "p_action": string,"p_display_name"?: string,"p_hotel_id": string,"p_membership_id"?: string,"p_phone_e164"?: string,"p_role"?: Database["public"]['Enums']["staff_role"],"p_user_id"?: string }; Returns: Json
                            },
+"regenerate_owner_recovery_code":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "rename_room_label":
 { Args: { "p_hotel_id": string,"p_new_label": string,"p_room_id": string }; Returns: Json
                            },
@@ -770,6 +791,9 @@ isOneToOne: false
                            },
 "resolve_qr_readonly":
 { Args: { "p_short_code": string }; Returns: Json
+                           },
+"set_staff_daily_pin":
+{ Args: { "p_hotel_id": string,"p_membership_id": string,"p_pin": string }; Returns: Json
                            },
 "shift_room":
 { Args: { "p_client_recorded_at"?: string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_reason"?: string,"p_stay_id": string,"p_to_room_id": string }; Returns: Json
@@ -780,8 +804,14 @@ isOneToOne: false
 "toggle_night_lock":
 { Args: { "p_accepting_live_orders": boolean,"p_client_recorded_at"?: string,"p_hotel_id": string,"p_mutation_uuid"?: string }; Returns: Json
                            },
+"update_hotel_settings":
+{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city"?: string,"p_grace_window_minutes"?: number,"p_hotel_id": string,"p_name"?: string,"p_reception_phone"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+                           },
 "update_menu_item_price_or_stock":
 { Args: { "p_hotel_id": string,"p_is_available"?: boolean,"p_menu_item_id"?: string,"p_new_price"?: number,"p_turn_all_on"?: boolean }; Returns: Json
+                           },
+"update_room_floor_rates_and_order":
+{ Args: { "p_hotel_id": string,"p_rooms": Json }; Returns: Json
                            },
 "verify_staff_pin":
 { Args: { "p_device_id": string,"p_membership_id": string,"p_pin": string }; Returns: Json

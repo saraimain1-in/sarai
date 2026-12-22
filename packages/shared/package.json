@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./tokens": "./src/tokens.ts",
     "./schemas": "./src/schemas/index.ts",
+    "./catalog": "./src/catalog/starter-menu.ts",
     "./types/database": "./src/types/database.ts"
   },
   "scripts": {

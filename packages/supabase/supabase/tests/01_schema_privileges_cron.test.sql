@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(38);
+SELECT plan(42);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -132,6 +132,37 @@ SELECT ok(
       )
   ),
   'All SECURITY DEFINER functions in public pin SET search_path = public, pg_temp'
+);
+
+-- 11. Step 1 additive columns exist
+SELECT has_column('public', 'hotels', 'upi_vpa', 'hotels.upi_vpa exists');
+SELECT has_column('public', 'users', 'recovery_setup_completed_at', 'users.recovery_setup_completed_at exists');
+
+-- 12. PII tables MUST NEVER be added to supabase_realtime
+SELECT ok(
+  NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename IN ('order_contacts', 'platform_guests')
+  ),
+  'order_contacts and platform_guests are excluded from supabase_realtime'
+);
+
+-- 13. Safe operational tables are published to supabase_realtime
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'rooms'
+  ) AND EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'alerts'
+  ),
+  'rooms and alerts are published to supabase_realtime'
 );
 
 SELECT * FROM finish();

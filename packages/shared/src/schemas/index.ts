@@ -423,9 +423,84 @@ const sponsorCardSchema = z.strictObject({
   cta_url: z.url(),
 });
 
+// Step 1: Owner Recovery, Hotel Setup Wizard & Gemini Menu OCR Schemas
+export const ownerRecoverySetupSchema = z.strictObject({
+  full_name: z.string().trim().min(2, "Full name is required").max(80),
+  recovery_email: z.email("Valid recovery email is required"),
+});
+
+export const roomSetupItemSchema = z.strictObject({
+  label: z.string().trim().min(1, "Room label required").max(20),
+  tier: z.string().trim().min(1).max(40).default("standard"),
+  grid_order: z.number().int().min(0),
+  floor_rate_off_season: z.number().nonnegative(),
+  floor_rate_peak_season: z.number().nonnegative(),
+});
+
+export const hotelWizardInputSchema = z
+  .strictObject({
+    name: z.string().trim().min(2, "Hotel name is required").max(100),
+    city: z.string().trim().min(2, "City is required").max(60),
+    state: z.string().trim().min(2).max(60).default("Uttarakhand"),
+    corridor_zone: z.string().trim().min(2).max(40).default("dhanaulti"),
+    address: z.string().trim().max(200).optional(),
+    wifi_ssid: z.string().trim().max(80).optional(),
+    wifi_password: z.string().trim().max(80).optional(),
+    reception_phone: indianPhoneE164Schema.optional(),
+    upi_vpa: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/, "Invalid UPI VPA format (e.g. hotel@upi)")
+      .optional(),
+    active_season: seasonModeSchema.default("off_season"),
+    rooms: z.array(roomSetupItemSchema).min(1).max(50),
+  })
+  .superRefine((data, ctx) => {
+    const seen = new Set<string>();
+    for (const room of data.rooms) {
+      const key = room.label.toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["rooms"],
+          message: `Duplicate room label: ${room.label}`,
+        });
+        return;
+      }
+      seen.add(key);
+    }
+  });
+
+export const ocrMenuItemSchema = z.strictObject({
+  category: z.string().trim().min(1).max(80),
+  department: orderDepartmentSchema,
+  name: z.string().trim().min(1).max(120),
+  price: z.number().nonnegative().max(50000),
+  dietary: dietaryTypeSchema,
+  is_morning_preorder_eligible: z.boolean().optional().default(false),
+});
+
+export const ocrMenuResponseSchema = z.strictObject({
+  items: z.array(ocrMenuItemSchema).min(1).max(200),
+});
+
+const ownerRoomSummarySchema = z.strictObject({
+  id: z.uuid(),
+  label: z.string(),
+  tier: z.string(),
+  status: roomStatusSchema,
+  grid_order: z.number().int(),
+  active_stay_id: z.uuid().nullable(),
+  active_guest_name: z.string().nullable(),
+  has_open_alert: z.boolean(),
+});
+
 export const ownerHomePayloadSchema = z.strictObject({
   role: z.literal("owner"),
   hotel_id: z.uuid(),
+  accepting_live_orders: z.boolean(),
+  active_season: seasonModeSchema,
   snapshot: z.strictObject({
     logged_revenue_today: z.number().nonnegative(),
     occupied_rooms: z.number().int().nonnegative(),
@@ -433,8 +508,13 @@ export const ownerHomePayloadSchema = z.strictObject({
     active_kitchen_orders: z.number().int().nonnegative(),
     active_room_service_orders: z.number().int().nonnegative(),
   }),
+  setup_counts: z.strictObject({
+    menu_items_count: z.number().int().nonnegative(),
+    non_owner_staff_count: z.number().int().nonnegative(),
+  }),
   alerts: z.array(alertCardSchema),
-  rooms: z.array(roomSummarySchema),
+  upcoming_bookings: z.array(bookingSummarySchema),
+  rooms: z.array(ownerRoomSummarySchema),
   sponsor_card: sponsorCardSchema.nullable(),
 });
 
@@ -480,4 +560,9 @@ export type HandleQrActionInput = z.infer<typeof handleQrActionInputSchema>;
 export type CreateCheckinInput = z.infer<typeof createCheckinInputSchema>;
 export type OfflineMutationEnvelope = z.infer<typeof offlineMutationEnvelopeSchema>;
 export type RoleHomePayload = z.infer<typeof roleHomePayloadSchema>;
+export type OwnerHomePayload = z.infer<typeof ownerHomePayloadSchema>;
 export type MembershipInvite = z.infer<typeof membershipInviteSchema>;
+export type OcrMenuItem = z.infer<typeof ocrMenuItemSchema>;
+export type HotelWizardInput = z.infer<typeof hotelWizardInputSchema>;
+export type RoomSetupItem = z.infer<typeof roomSetupItemSchema>;
+export type OwnerRecoverySetup = z.infer<typeof ownerRecoverySetupSchema>;

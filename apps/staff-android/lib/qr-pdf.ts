@@ -1,0 +1,179 @@
+import QRCode from "qrcode";
+
+export interface QrStickerRoom {
+  id: string;
+  label: string;
+  shortCode: string;
+}
+
+export function getConfiguredQrDomain(): string {
+  const raw = process.env.EXPO_PUBLIC_QR_DOMAIN?.trim();
+  if (!raw) return "saraidesk.in";
+  return raw.replace(/^https?:\/\//i, "").replace(/^qr\./i, "").replace(/\/.*$/, "");
+}
+
+/**
+ * Always builds a permanent owned redirect URL (https://qr.<domain>/c/<short_code>).
+ * Never encodes localhost, raw framework routes, or third-party vendor URLs.
+ */
+export function buildRoomQrUrl(shortCode: string, domain = getConfiguredQrDomain()): string {
+  const cleanDomain = domain
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^qr\./i, "")
+    .replace(/\/.*$/, "");
+  const cleanCode = encodeURIComponent(shortCode.trim());
+  return `https://qr.${cleanDomain || "saraidesk.in"}/c/${cleanCode}`;
+}
+
+export async function generateQrSvgString(url: string): Promise<string> {
+  return QRCode.toString(url, {
+    type: "svg",
+    errorCorrectionLevel: "M",
+    margin: 1,
+    color: {
+      dark: "#0A0A0A",
+      light: "#FFFFFF",
+    },
+  });
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/**
+ * Builds a sharp, print-ready A4 HTML wall QR sticker sheet (4 stickers per A4 page,
+ * dashed cut guides, embedded vector SVGs, zero serif fonts).
+ */
+export async function buildWallQrSheetHtml(input: {
+  hotelName: string;
+  wifiSsid?: string | null;
+  rooms: QrStickerRoom[];
+  qrDomain?: string;
+}): Promise<string> {
+  const domain = input.qrDomain ?? getConfiguredQrDomain();
+  const pages: QrStickerRoom[][] = [];
+  for (let i = 0; i < input.rooms.length; i += 4) {
+    pages.push(input.rooms.slice(i, i + 4));
+  }
+
+  const pageHtmlParts: string[] = [];
+  for (const pageRooms of pages) {
+    const cards: string[] = [];
+    for (const room of pageRooms) {
+      const url = buildRoomQrUrl(room.shortCode, domain);
+      const svg = await generateQrSvgString(url);
+      cards.push(`
+        <div class="sticker">
+          <div class="sticker-top">
+            <div class="hotel">${escapeHtml(input.hotelName.toUpperCase())}</div>
+            <div class="room">ROOM ${escapeHtml(room.label.toUpperCase())}</div>
+          </div>
+          <div class="qr-wrap">${svg}</div>
+          <div class="instructions">
+            <div class="headline">Scan for Wi-Fi, Food &amp; Room Service</div>
+            <div class="sub">${
+              input.wifiSsid
+                ? `Wi-Fi: ${escapeHtml(input.wifiSsid)} · Instant unlock after scan`
+                : "Instant in-room ordering &amp; front-desk requests"
+            }</div>
+            <div class="url">${escapeHtml(url)}</div>
+          </div>
+          <div class="brand">POWERED BY SARAI DESK · NO APP REQUIRED</div>
+        </div>
+      `);
+    }
+    pageHtmlParts.push(`<section class="a4-page">${cards.join("\n")}</section>`);
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(input.hotelName)} — Wall QR Stickers</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; border-radius: 0; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #FFFFFF;
+      color: #0D0D0D;
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    .a4-page {
+      width: 190mm;
+      height: 277mm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 6mm;
+      page-break-after: always;
+    }
+    .a4-page:last-child { page-break-after: auto; }
+    .sticker {
+      border: 1px dashed #71717A;
+      padding: 8mm 7mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      background: #FFFFFF;
+    }
+    .sticker-top { width: 100%; border-bottom: 2px solid #0A0A0A; padding-bottom: 4mm; }
+    .hotel {
+      font-size: 9pt;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      color: #52525B;
+      margin-bottom: 2mm;
+    }
+    .room {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 24pt;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0A0A0A;
+    }
+    .qr-wrap {
+      width: 56mm;
+      height: 56mm;
+      padding: 2mm;
+      border: 1px solid #0A0A0A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 4mm 0;
+    }
+    .qr-wrap svg { width: 100%; height: 100%; display: block; }
+    .headline { font-size: 11pt; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 1.5mm; }
+    .sub { font-size: 8.5pt; color: #52525B; margin-bottom: 2mm; }
+    .url {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 7pt;
+      color: #71717A;
+      word-break: break-all;
+    }
+    .brand {
+      width: 100%;
+      border-top: 1px solid #EBEBEB;
+      padding-top: 2.5mm;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #0A0A0A;
+    }
+  </style>
+</head>
+<body>
+  ${pageHtmlParts.join("\n")}
+</body>
+</html>`;
+}

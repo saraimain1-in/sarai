@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  BellRing,
+  Building2,
+  ChevronRight,
+  KeyRound,
+  LogOut,
+  QrCode,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react-native";
+import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { useAppContext } from "../../../lib/app-context";
+import { supabase } from "../../../lib/supabase";
+
+export default function OwnerSettingsScreen() {
+  const router = useRouter();
+  const { activeHotelId, activeHotel, refreshProfile, signOut } = useAppContext();
+
+  const [wifiSsid, setWifiSsid] = useState("");
+  const [wifiPassword, setWifiPassword] = useState("");
+  const [upiVpa, setUpiVpa] = useState("");
+  const [receptionPhone, setReceptionPhone] = useState("");
+  const [activeSeason, setActiveSeason] = useState<"off_season" | "peak_season">(
+    "off_season",
+  );
+  const [msg, setMsg] = useState<string | null>(null);
+  const [regenCode, setRegenCode] = useState<string | null>(null);
+
+  const loadHotel = useCallback(async () => {
+    if (!activeHotelId) return;
+    const { data } = await supabase
+      .from("hotels")
+      .select("wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season")
+      .eq("id", activeHotelId)
+      .maybeSingle();
+    if (data) {
+      setWifiSsid(data.wifi_ssid ?? "");
+      setWifiPassword(data.wifi_password ?? "");
+      setUpiVpa(data.upi_vpa ?? "");
+      setReceptionPhone(data.reception_phone ?? "");
+      setActiveSeason(data.active_season);
+    }
+  }, [activeHotelId]);
+
+  useEffect(() => {
+    void loadHotel();
+  }, [loadHotel]);
+
+  const handleSaveSettings = async () => {
+    if (!activeHotelId) return;
+    const { error } = await supabase.rpc("update_hotel_settings", {
+      p_hotel_id: activeHotelId,
+      p_wifi_ssid: wifiSsid || undefined,
+      p_wifi_password: wifiPassword || undefined,
+      p_upi_vpa: upiVpa || undefined,
+      p_reception_phone: receptionPhone || undefined,
+      p_active_season: activeSeason,
+    });
+    setMsg(error ? error.message : "Hotel settings saved.");
+    await refreshProfile();
+  };
+
+  const handleRegenerateRecovery = async () => {
+    const { data, error } = await supabase.rpc("regenerate_owner_recovery_code");
+    if (error || !data) {
+      setMsg(error?.message ?? "Could not regenerate recovery code");
+      return;
+    }
+    const res = data as unknown as { recovery_code: string };
+    setRegenCode(res.recovery_code);
+    await Clipboard.setStringAsync(res.recovery_code);
+    setMsg("New 8-character Recovery Code generated & copied.");
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        <View style={styles.darkStage}>
+          <Text style={styles.eyebrow}>SETTINGS · {activeHotel?.hotel_name ?? "HOTEL"}</Text>
+          <Text style={styles.title}>Control Panel</Text>
+        </View>
+
+        <View style={styles.lightSheet}>
+          {/* QUICK NAVIGATION */}
+          <Text style={styles.sectionLabel}>OPERATIONS &amp; SETUP</Text>
+          {(
+            [
+              { label: "Rooms & Seasonal Floor Rates", sub: "Rename labels, grid order & off/peak floors", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
+              { label: "Print A4 Wall QR Stickers", sub: "Vector SVG QR sheet (4 per page)", route: "/(owner)/settings/qr-print", Icon: QrCode },
+              { label: "Staff & Pairing Codes", sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
+              { label: "Multi-Hotel Portfolio Hub", sub: "Switch or add another hotel", route: "/portfolio-hub", Icon: Building2 },
+              { label: "Hardware Ring Readiness (0A)", sub: "USAGE_ALARM siren & OEM battery wizard", route: "/hardware-spike", Icon: BellRing },
+            ] as const
+          ).map(({ label, sub, route, Icon }) => (
+            <Pressable
+              key={route}
+              onPress={() => router.push(route)}
+              style={styles.navRow}
+            >
+              <View style={styles.navIcon}>
+                <Icon size={16} color={SARAI_COLORS.inkPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.navTitle}>{label}</Text>
+                <Text style={styles.navSub}>{sub}</Text>
+              </View>
+              <ChevronRight size={16} color={SARAI_COLORS.inkSecondary} />
+            </Pressable>
+          ))}
+
+          {/* ACTIVE SEASON & HOTEL SETTINGS */}
+          <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
+            PROPERTY &amp; ACTIVE SEASON
+          </Text>
+          <View style={styles.pillRow}>
+            {(
+              [
+                { id: "off_season", label: "OFF-SEASON" },
+                { id: "peak_season", label: "PEAK SEASON" },
+              ] as const
+            ).map((s) => (
+              <Pressable
+                key={s.id}
+                onPress={() => setActiveSeason(s.id)}
+                style={[styles.pill, activeSeason === s.id && styles.pillActive]}
+              >
+                <Text
+                  style={[
+                    styles.pillText,
+                    activeSeason === s.id && styles.pillTextActive,
+                  ]}
+                >
+                  {s.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.fieldLabel}>WI-FI SSID</Text>
+          <TextInput style={styles.input} value={wifiSsid} onChangeText={setWifiSsid} />
+
+          <Text style={styles.fieldLabel}>WI-FI PASSWORD</Text>
+          <TextInput style={styles.input} value={wifiPassword} onChangeText={setWifiPassword} />
+
+          <Text style={styles.fieldLabel}>RECEPTION PHONE</Text>
+          <TextInput style={styles.input} value={receptionPhone} onChangeText={setReceptionPhone} />
+
+          <Text style={styles.fieldLabel}>UPI VPA</Text>
+          <TextInput style={styles.input} value={upiVpa} onChangeText={setUpiVpa} autoCapitalize="none" />
+
+          <Pressable onPress={() => void handleSaveSettings()} style={styles.primaryBtn}>
+            <Text style={styles.primaryBtnText}>SAVE PROPERTY SETTINGS</Text>
+          </Pressable>
+
+          {/* RECOVERY CODE REGENERATION */}
+          <View style={styles.recoveryBox}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+              <KeyRound size={14} color={SARAI_COLORS.inkPrimary} />
+              <Text style={styles.navTitle}>SIM-Loss Recovery Code</Text>
+            </View>
+            <Text style={styles.navSub}>
+              Regenerate your 8-character bcrypt-hashed backup key if misplaced.
+            </Text>
+            {regenCode ? (
+              <Text style={styles.regenCode}>{regenCode}</Text>
+            ) : null}
+            <Pressable
+              onPress={() => void handleRegenerateRecovery()}
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>REGENERATE &amp; COPY CODE</Text>
+            </Pressable>
+          </View>
+
+          {msg ? <Text style={styles.msg}>{msg}</Text> : null}
+
+          <Pressable onPress={() => void signOut()} style={styles.signOutBtn}>
+            <LogOut size={14} color={SARAI_COLORS.crimsonBg} />
+            <Text style={styles.signOutText}>SIGN OUT</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
+  darkStage: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
+  eyebrow: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 10,
+    letterSpacing: 1.5,
+    color: SARAI_COLORS.inkMutedOnDark,
+    marginBottom: 4,
+  },
+  title: {
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 26,
+    letterSpacing: -0.6,
+    color: "#FFFFFF",
+  },
+  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 20 },
+  sectionLabel: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 10,
+  },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_COLORS.dividerLight,
+    paddingVertical: 13,
+  },
+  navIcon: {
+    width: 34,
+    height: 34,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  navTitle: {
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 14,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  navSub: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 11,
+    color: SARAI_COLORS.inkSecondary,
+    marginTop: 1,
+  },
+  pillRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  pill: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  pillActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  pillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  pillTextActive: { color: "#FFFFFF" },
+  fieldLabel: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    letterSpacing: 1.2,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 13,
+    color: SARAI_COLORS.inkPrimary,
+    marginBottom: 12,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  primaryBtn: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingVertical: 13,
+    alignItems: "center",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  primaryBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    color: "#FFFFFF",
+    letterSpacing: 0.8,
+  },
+  recoveryBox: {
+    marginTop: 20,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FAFAFA",
+    padding: 14,
+  },
+  regenCode: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 20,
+    letterSpacing: 3,
+    color: SARAI_COLORS.inkPrimary,
+    marginVertical: 10,
+  },
+  secondaryBtn: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  secondaryBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  msg: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 11,
+    color: SARAI_COLORS.emeraldAccent,
+    marginTop: 12,
+  },
+  signOutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 22,
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+    backgroundColor: "#FEF2F2",
+    paddingVertical: 13,
+  },
+  signOutText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    color: SARAI_COLORS.crimsonBg,
+  },
+});

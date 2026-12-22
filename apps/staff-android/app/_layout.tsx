@@ -1,12 +1,14 @@
 import { useEffect } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Platform, StyleSheet, View } from "react-native";
 import {
   JetBrainsMono_400Regular,
+  JetBrainsMono_500Medium,
   JetBrainsMono_600SemiBold,
   JetBrainsMono_700Bold,
 } from "@expo-google-fonts/jetbrains-mono";
 import {
   PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
@@ -23,19 +25,11 @@ import {
   subscribeAlarmTriggered,
 } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "../lib/alarm-payload";
+import { AppProvider } from "../lib/app-context";
 
-export default function RootLayout() {
+function AlarmTakeoverWatcher() {
   const router = useRouter();
   const pathname = usePathname();
-  const [fontsLoaded] = useFonts({
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
-    PlusJakartaSans_800ExtraBold,
-    JetBrainsMono_400Regular,
-    JetBrainsMono_600SemiBold,
-    JetBrainsMono_700Bold,
-  });
 
   useEffect(() => {
     ensureChannels();
@@ -64,6 +58,22 @@ export default function RootLayout() {
     };
   }, [pathname, router]);
 
+  return null;
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+    JetBrainsMono_400Regular,
+    JetBrainsMono_500Medium,
+    JetBrainsMono_600SemiBold,
+    JetBrainsMono_700Bold,
+  });
+
   if (!fontsLoaded) {
     return (
       <View style={{ flex: 1, backgroundColor: SARAI_COLORS.canvasDark }} />
@@ -72,18 +82,52 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen
-          name="incoming-ring"
-          options={{
-            presentation: "fullScreenModal",
-            gestureEnabled: false,
-            animation: "none",
-          }}
-        />
-      </Stack>
+      <AppProvider>
+        <StatusBar style="light" />
+        <View style={styles.desktopBackdrop}>
+          <View style={styles.mobileShell}>
+            <AlarmTakeoverWatcher />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)/welcome" />
+              <Stack.Screen name="(auth)/phone-otp" />
+              <Stack.Screen name="(auth)/recovery-setup" />
+              <Stack.Screen name="(auth)/staff-pair-stub" />
+              <Stack.Screen name="(onboarding)/create-hotel" />
+              <Stack.Screen name="portfolio-hub" />
+              <Stack.Screen name="staff-handoff" />
+              <Stack.Screen name="(owner)" />
+              <Stack.Screen name="hardware-spike" />
+              <Stack.Screen
+                name="incoming-ring"
+                options={{
+                  presentation: "fullScreenModal",
+                  gestureEnabled: false,
+                  animation: "none",
+                }}
+              />
+            </Stack>
+          </View>
+        </View>
+      </AppProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  desktopBackdrop: {
+    flex: 1,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    alignItems: Platform.OS === "web" ? "center" : "stretch",
+  },
+  mobileShell: {
+    flex: 1,
+    width: "100%",
+    maxWidth: Platform.OS === "web" ? 430 : undefined,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderLeftWidth: Platform.OS === "web" ? 1 : 0,
+    borderRightWidth: Platform.OS === "web" ? 1 : 0,
+    borderColor: SARAI_COLORS.hairlineDark,
+    overflow: "hidden",
+  },
+});
