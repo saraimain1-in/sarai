@@ -7,7 +7,8 @@
     "start": "next start -H 127.0.0.1 -p 3001",
     "build": "next build",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node -e \"console.log('Founder admin tests arrive in Step 5')\""
+    "test": "vitest run",
+    "verify:no-secret-leak": "node ./scripts/verify-no-client-secret-leak.mjs"
   },
   "dependencies": {
     "@sarai/shared": "workspace:*",

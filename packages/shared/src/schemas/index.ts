@@ -429,8 +429,23 @@ const kitchenStockItemSchema = z.strictObject({
   is_available: z.boolean(),
 });
 
+export const adPlacementSchema = z.enum([
+  "below_rooms",
+  "below_queue",
+  "guest_post_order",
+  "disabled",
+]);
+export const adProviderModeSchema = z.enum([
+  "direct",
+  "house",
+  "admob_native",
+  "off",
+]);
+
 const sponsorCardSchema = z.strictObject({
   campaign_id: z.uuid(),
+  placement: adPlacementSchema.optional(),
+  provider_mode: adProviderModeSchema.optional(),
   headline: z.string(),
   body: z.string(),
   cta_label: z.string(),
@@ -895,6 +910,203 @@ export const ownerAlertPreferencesSchema = z.strictObject({
     }),
   ),
 });
+
+// Step 5: Local Founder Admin (127.0.0.1:3001) Schemas
+export const sponsorCampaignInputSchema = z
+  .strictObject({
+    campaign_id: z.uuid().nullable().optional(),
+    corridor_zone: z
+      .string()
+      .trim()
+      .min(2, "Corridor zone is required")
+      .max(40)
+      .transform((v) => v.toLowerCase()),
+    placement: adPlacementSchema.default("below_rooms"),
+    provider_mode: adProviderModeSchema.default("direct"),
+    headline: z.string().trim().min(2, "Headline is required").max(80),
+    body: z.string().trim().min(4, "Body copy is required").max(220),
+    cta_label: z.string().trim().min(2, "CTA label is required").max(40),
+    cta_url: z
+      .string()
+      .trim()
+      .url("CTA URL must be a valid http(s) URL")
+      .refine((v) => /^https?:\/\//i.test(v), "CTA URL must start with http:// or https://"),
+    vendor_whatsapp: z.string().trim().max(24).nullable().optional(),
+    is_active: z.boolean().default(true),
+    starts_at: z.iso.datetime().optional(),
+    ends_at: z.iso.datetime().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.starts_at && data.ends_at) {
+      if (new Date(data.ends_at).getTime() <= new Date(data.starts_at).getTime()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ends_at"],
+          message: "End time must be after start time",
+        });
+      }
+    }
+  });
+
+export const founderCampaignHotelBreakdownSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  hotel_name: z.string(),
+  corridor_zone: z.string(),
+  impressions: z.number().int().nonnegative(),
+  clicks: z.number().int().nonnegative(),
+  ctr_pct: z.number().nonnegative(),
+});
+
+export const founderCampaignRowSchema = z.strictObject({
+  id: z.uuid(),
+  corridor_zone: z.string(),
+  placement: adPlacementSchema,
+  provider_mode: adProviderModeSchema,
+  headline: z.string(),
+  body: z.string(),
+  cta_label: z.string(),
+  cta_url: z.string(),
+  vendor_whatsapp: z.string().nullable(),
+  is_active: z.boolean(),
+  starts_at: z.iso.datetime(),
+  ends_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
+  updated_at: z.iso.datetime(),
+  impressions: z.number().int().nonnegative(),
+  clicks: z.number().int().nonnegative(),
+  ctr_pct: z.number().nonnegative(),
+  hotel_breakdown: z.array(founderCampaignHotelBreakdownSchema),
+});
+
+export const founderAdStudioMetricsSchema = z.strictObject({
+  summary: z.strictObject({
+    total_campaigns: z.number().int().nonnegative(),
+    active_campaigns: z.number().int().nonnegative(),
+    total_impressions: z.number().int().nonnegative(),
+    total_clicks: z.number().int().nonnegative(),
+    blended_ctr_pct: z.number().nonnegative(),
+  }),
+  known_corridors: z.array(z.string()),
+  campaigns: z.array(founderCampaignRowSchema),
+});
+
+export const founderHotelPulseRowSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  name: z.string(),
+  city: z.string(),
+  corridor_zone: z.string(),
+  total_rooms: z.number().int().nonnegative(),
+  owner_count: z.number().int().nonnegative(),
+  active_staff_count: z.number().int().nonnegative(),
+  accepting_live_orders: z.boolean(),
+  created_at: z.iso.datetime(),
+  last_checkin_at: z.iso.datetime().nullable(),
+  days_since_last_checkin: z.number().int().nonnegative(),
+  checkins_today: z.number().int().nonnegative(),
+  checkins_7d: z.number().int().nonnegative(),
+  qr_scans_today: z.number().int().nonnegative(),
+  qr_scans_7d: z.number().int().nonnegative(),
+  is_at_risk_3d: z.boolean(),
+  never_checked_in: z.boolean(),
+});
+
+export const founderHabitPulseSchema = z.strictObject({
+  summary: z.strictObject({
+    total_hotels: z.number().int().nonnegative(),
+    at_risk_3d_count: z.number().int().nonnegative(),
+    healthy_count: z.number().int().nonnegative(),
+    active_staff_total: z.number().int().nonnegative(),
+  }),
+  hotels: z.array(founderHotelPulseRowSchema),
+});
+
+export const founderAlertTypeCountSchema = z.strictObject({
+  alert_type: alertTypeSchema,
+  total_count: z.number().int().nonnegative(),
+  open_count: z.number().int().nonnegative(),
+  resolved_count: z.number().int().nonnegative(),
+  crimson_count: z.number().int().nonnegative(),
+  amber_count: z.number().int().nonnegative(),
+});
+
+export const founderIntercomTripwireProofSchema = z.strictObject({
+  intercom: z.strictObject({
+    total_stays: z.number().int().nonnegative(),
+    stays_with_qr_activity: z.number().int().nonnegative(),
+    total_qr_scans: z.number().int().nonnegative(),
+    total_orders: z.number().int().nonnegative(),
+    scan_to_order_conversion_pct: z.number().nonnegative(),
+    kitchen_orders: z.number().int().nonnegative(),
+    room_service_orders: z.number().int().nonnegative(),
+    live_orders: z.number().int().nonnegative(),
+    morning_scheduled_orders: z.number().int().nonnegative(),
+  }),
+  tripwires: z.strictObject({
+    total_alerts: z.number().int().nonnegative(),
+    open_or_grace_alerts: z.number().int().nonnegative(),
+    resolved_alerts: z.number().int().nonnegative(),
+    crimson_alerts: z.number().int().nonnegative(),
+    amber_alerts: z.number().int().nonnegative(),
+    info_alerts: z.number().int().nonnegative(),
+    alerts_by_type: z.array(founderAlertTypeCountSchema),
+  }),
+  by_hotel: z.array(
+    z.strictObject({
+      hotel_id: z.uuid(),
+      hotel_name: z.string(),
+      corridor_zone: z.string(),
+      total_orders: z.number().int().nonnegative(),
+      kitchen_orders: z.number().int().nonnegative(),
+      room_service_orders: z.number().int().nonnegative(),
+      total_alerts: z.number().int().nonnegative(),
+      crimson_alerts: z.number().int().nonnegative(),
+    }),
+  ),
+});
+
+export const founderOptedInTravelerSchema = z.strictObject({
+  id: z.uuid(),
+  guest_name: z.string().nullable(),
+  raw_phone_e164: z.string(),
+  corridor_stay_count: z.number().int().min(1),
+  opt_in_hotel_name: z.string().nullable(),
+  opt_in_recorded_at: z.iso.datetime().nullable(),
+  last_seen_at: z.iso.datetime(),
+});
+
+export const founderDpdpTravelerPoolSchema = z.strictObject({
+  total_unique_travelers: z.number().int().nonnegative(),
+  dpdp_opt_in_count: z.number().int().nonnegative(),
+  unconsented_hashed_count: z.number().int().nonnegative(),
+  dpdp_opt_in_rate_pct: z.number().nonnegative(),
+  repeat_corridor_travelers: z.number().int().nonnegative(),
+  return_codes_issued: z.number().int().nonnegative(),
+  return_codes_redeemed: z.number().int().nonnegative(),
+  return_code_redemption_rate_pct: z.number().nonnegative(),
+  opted_in_travelers: z.array(founderOptedInTravelerSchema),
+});
+
+export const founderDashboardPayloadSchema = z.strictObject({
+  fetched_at: z.iso.datetime(),
+  ad_studio: founderAdStudioMetricsSchema,
+  habit_pulse: founderHabitPulseSchema,
+  proof: founderIntercomTripwireProofSchema,
+  dpdp_pool: founderDpdpTravelerPoolSchema,
+});
+
+export type AdPlacement = z.infer<typeof adPlacementSchema>;
+export type AdProviderMode = z.infer<typeof adProviderModeSchema>;
+export type SponsorCampaignInput = z.infer<typeof sponsorCampaignInputSchema>;
+export type FounderCampaignHotelBreakdown = z.infer<typeof founderCampaignHotelBreakdownSchema>;
+export type FounderCampaignRow = z.infer<typeof founderCampaignRowSchema>;
+export type FounderAdStudioMetrics = z.infer<typeof founderAdStudioMetricsSchema>;
+export type FounderHotelPulseRow = z.infer<typeof founderHotelPulseRowSchema>;
+export type FounderHabitPulse = z.infer<typeof founderHabitPulseSchema>;
+export type FounderAlertTypeCount = z.infer<typeof founderAlertTypeCountSchema>;
+export type FounderIntercomTripwireProof = z.infer<typeof founderIntercomTripwireProofSchema>;
+export type FounderOptedInTraveler = z.infer<typeof founderOptedInTravelerSchema>;
+export type FounderDpdpTravelerPool = z.infer<typeof founderDpdpTravelerPoolSchema>;
+export type FounderDashboardPayload = z.infer<typeof founderDashboardPayloadSchema>;
 
 export type HandleQrActionInput = z.infer<typeof handleQrActionInputSchema>;
 export type OwnerAlertResolutionDetail = z.infer<typeof ownerAlertResolutionDetailSchema>;

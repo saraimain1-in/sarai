@@ -4,6 +4,9 @@
     "jsx": "react-jsx",
     "allowJs": true,
     "incremental": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "plugins": [{ "name": "next" }]
   },
   "include": [

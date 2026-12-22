@@ -12,6 +12,7 @@ import { PostOrderAdSlot } from "./PostOrderAdSlot";
 interface GuestOrderTrackerProps {
   orders: GuestOrderStatusItemDto[];
   sponsor: GuestPostOrderSponsorDto | null;
+  qrToken?: string;
   refreshing: boolean;
   nudgingOrderId: string | null;
   nudgeFeedback: Record<string, string>;
@@ -42,6 +43,7 @@ function formatKindLabel(order: GuestOrderStatusItemDto): string {
 export function GuestOrderTracker({
   orders,
   sponsor,
+  qrToken,
   refreshing,
   nudgingOrderId,
   nudgeFeedback,
@@ -205,7 +207,7 @@ export function GuestOrderTracker({
         })}
       </div>
 
-      <PostOrderAdSlot sponsor={sponsor} />
+      <PostOrderAdSlot sponsor={sponsor} qrToken={qrToken} />
     </section>
   );
 }

@@ -780,6 +780,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         <GuestOrderTracker
           orders={trackedOrders}
           sponsor={sponsor}
+          qrToken={initialData.qr_token}
           refreshing={refreshingOrders}
           nudgingOrderId={nudgingOrderId}
           nudgeFeedback={nudgeFeedback}

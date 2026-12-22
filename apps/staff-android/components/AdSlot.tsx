@@ -1,8 +1,16 @@
+import { useEffect, useRef } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import {
+  SARAI_COLORS,
+  SARAI_RADIUS,
+  type AdPlacement,
+  type AdProviderMode,
+} from "@sarai/shared";
 
 export interface SponsorCardData {
   campaign_id: string;
+  placement?: AdPlacement;
+  provider_mode?: AdProviderMode;
   headline: string;
   body: string;
   cta_label: string;
@@ -10,19 +18,47 @@ export interface SponsorCardData {
 }
 
 /**
- * Dynamic Owner-only native sponsor slot placed strictly BELOW the room matrix.
+ * Dynamic Owner-only native sponsor slot.
+ * Renders below_queue (yielding below open Crimson Alerts) or below_rooms.
  * Collapses to 0px height when no active campaign is assigned.
+ * Deduplicates impression events per campaign_id mount.
  */
-export function AdSlot({ card }: { card: SponsorCardData | null }) {
+export function AdSlot({
+  card,
+  hotelId,
+  onTrackEvent,
+}: {
+  card: SponsorCardData | null;
+  hotelId?: string | null;
+  onTrackEvent?: (campaignId: string, clicked: boolean) => void;
+}) {
+  const trackedCampaignRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!card || !hotelId || !onTrackEvent) return;
+    if (trackedCampaignRef.current === card.campaign_id) return;
+    trackedCampaignRef.current = card.campaign_id;
+    onTrackEvent(card.campaign_id, false);
+  }, [card, hotelId, onTrackEvent]);
+
   if (!card) return null;
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.eyebrow}>SPONSORED · PARTNER OFFER</Text>
+      <Text style={styles.eyebrow}>
+        {card.provider_mode === "house"
+          ? "SARAI HOUSE · UPDATE"
+          : "SPONSORED · PARTNER OFFER"}
+      </Text>
       <Text style={styles.headline}>{card.headline}</Text>
       <Text style={styles.body}>{card.body}</Text>
       <Pressable
-        onPress={() => void Linking.openURL(card.cta_url)}
+        onPress={() => {
+          if (hotelId && onTrackEvent) {
+            onTrackEvent(card.campaign_id, true);
+          }
+          void Linking.openURL(card.cta_url);
+        }}
         style={styles.cta}
       >
         <Text style={styles.ctaText}>{card.cta_label} →</Text>
@@ -34,6 +70,7 @@ export function AdSlot({ card }: { card: SponsorCardData | null }) {
 const styles = StyleSheet.create({
   wrap: {
     marginTop: 18,
+    marginBottom: 6,
     padding: 16,
     borderWidth: 1,
     borderColor: SARAI_COLORS.inkPrimary,

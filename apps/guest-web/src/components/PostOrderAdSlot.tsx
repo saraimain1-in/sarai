@@ -1,10 +1,41 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import type { GuestPostOrderSponsorDto } from "@/lib/guest-session";
+
+function sendSponsorEvent(campaignId: string, qrToken: string, clicked: boolean) {
+  try {
+    void fetch("/api/qr/sponsor-event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        campaign_id: campaignId,
+        qr_token: qrToken,
+        clicked,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Non-blocking analytics call; never disrupt guest order tracker.
+  }
+}
 
 export function PostOrderAdSlot({
   sponsor,
+  qrToken,
 }: {
   sponsor: GuestPostOrderSponsorDto | null;
+  qrToken?: string;
 }) {
+  const trackedCampaignRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!sponsor || !qrToken) return;
+    if (trackedCampaignRef.current === sponsor.campaign_id) return;
+    trackedCampaignRef.current = sponsor.campaign_id;
+    sendSponsorEvent(sponsor.campaign_id, qrToken, false);
+  }, [sponsor, qrToken]);
+
   if (!sponsor) return null;
 
   return (
@@ -25,6 +56,11 @@ export function PostOrderAdSlot({
         href={sponsor.cta_url}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={() => {
+          if (qrToken) {
+            sendSponsorEvent(sponsor.campaign_id, qrToken, true);
+          }
+        }}
         className="inline-flex items-center justify-between w-full h-10 px-3 bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
       >
         <span>{sponsor.cta_label}</span>

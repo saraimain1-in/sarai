@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(58);
+SELECT plan(64);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -235,6 +235,62 @@ SELECT ok(
   AND NOT has_table_privilege('anon', 'public.stays', 'SELECT')
   AND NOT has_table_privilege('anon', 'public.hotels', 'SELECT'),
   'anon has zero direct SELECT privileges on orders, sponsor_campaigns, alerts, stays, and hotels'
+);
+
+-- 9. Step 5: Founder Admin enum, sponsor columns, privilege isolation & DPDP constraint
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    WHERE t.typname = 'ad_placement' AND e.enumlabel = 'below_queue'
+  ),
+  'ad_placement enum includes below_queue'
+);
+SELECT ok(
+  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sponsor_campaigns' AND column_name = 'provider_mode')
+  AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sponsor_campaigns' AND column_name = 'vendor_whatsapp')
+  AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sponsor_campaigns' AND column_name = 'updated_at'),
+  'sponsor_campaigns includes provider_mode, vendor_whatsapp, and updated_at'
+);
+SELECT ok(
+  NOT has_function_privilege('anon', 'public.founder_get_ad_studio_metrics()', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_ad_studio_metrics()', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_upsert_sponsor_campaign(uuid, text, public.ad_placement, text, text, text, text, text, text, boolean, timestamptz, timestamptz)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_upsert_sponsor_campaign(uuid, text, public.ad_placement, text, text, text, text, text, text, boolean, timestamptz, timestamptz)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_toggle_sponsor_campaign(uuid, boolean)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_toggle_sponsor_campaign(uuid, boolean)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_delete_sponsor_campaign(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_delete_sponsor_campaign(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_get_hotel_habit_pulse()', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_hotel_habit_pulse()', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_get_intercom_and_tripwire_proof()', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_intercom_and_tripwire_proof()', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_get_dpdp_traveler_pool()', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_dpdp_traveler_pool()', 'EXECUTE'),
+  'All 7 founder_* RPCs are strictly revoked from anon and authenticated'
+);
+SELECT ok(
+  has_function_privilege('anon', 'public.record_sponsor_event(uuid, uuid, uuid, boolean)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.record_sponsor_event(uuid, uuid, uuid, boolean)', 'EXECUTE'),
+  'record_sponsor_event is executable by anon and authenticated'
+);
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.platform_guests', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'public.platform_guests', 'SELECT')
+  AND EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.platform_guests'::regclass
+      AND conname = 'chk_platform_guests_dpdp_raw_phone'
+  ),
+  'platform_guests remains revoked from anon/authenticated and retains DPDP check constraint'
+);
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.sponsor_impressions', 'SELECT')
+  AND NOT has_table_privilege('anon', 'public.sponsor_impressions', 'INSERT')
+  AND NOT has_table_privilege('authenticated', 'public.sponsor_impressions', 'INSERT')
+  AND NOT has_table_privilege('authenticated', 'public.sponsor_impressions', 'DELETE'),
+  'sponsor_impressions direct DML remains revoked from anon and authenticated'
 );
 
 SELECT * FROM finish();

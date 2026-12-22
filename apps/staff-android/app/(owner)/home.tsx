@@ -161,6 +161,28 @@ export default function OwnerHomeScreen() {
   const vacantCount =
     payload?.rooms.filter((r) => r.status === "vacant" || r.status === "cleaning").length ?? 0;
 
+  const handleTrackSponsorEvent = useCallback(
+    (campaignId: string, clicked: boolean) => {
+      if (!activeHotelId) return;
+      void supabase
+        .rpc("record_sponsor_event", {
+          p_campaign_id: campaignId,
+          p_hotel_id: activeHotelId,
+          p_clicked: clicked,
+        })
+        .then(
+          () => {},
+          () => {},
+        );
+    },
+    [activeHotelId],
+  );
+
+  const showSponsorAboveRooms =
+    Boolean(payload?.sponsor_card) &&
+    payload?.sponsor_card?.placement === "below_queue" &&
+    (payload?.alerts.length ?? 0) === 0;
+
   const handleToggleNightLock = async () => {
     if (!activeHotelId || !payload) return;
     await supabase.rpc("toggle_night_lock", {
@@ -414,8 +436,16 @@ export default function OwnerHomeScreen() {
           ) : null}
         </View>
 
-        {/* STARK WHITE LOWER STAGE: 2xN ROOM MATRIX + DYNAMIC AD SLOT BELOW ROOMS */}
+        {/* STARK WHITE LOWER STAGE: 2xN ROOM MATRIX + DYNAMIC AD SLOT */}
         <View style={styles.lightSheet}>
+          {showSponsorAboveRooms ? (
+            <AdSlot
+              card={payload?.sponsor_card ?? null}
+              hotelId={activeHotelId}
+              onTrackEvent={handleTrackSponsorEvent}
+            />
+          ) : null}
+
           <View style={styles.matrixHeader}>
             <Text style={styles.matrixEyebrow}>
               LIVE ROOMS · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
@@ -508,7 +538,13 @@ export default function OwnerHomeScreen() {
           </View>
 
           {/* Dynamic Owner-only native sponsor slot BELOW rooms (0px height if null) */}
-          <AdSlot card={payload?.sponsor_card ?? null} />
+          {!showSponsorAboveRooms ? (
+            <AdSlot
+              card={payload?.sponsor_card ?? null}
+              hotelId={activeHotelId}
+              onTrackEvent={handleTrackSponsorEvent}
+            />
+          ) : null}
         </View>
       </ScrollView>
 

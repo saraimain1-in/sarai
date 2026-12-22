@@ -18,6 +18,9 @@ export type GuestRpcErrorCode =
   | "WRONG_ITEM_DEPARTMENT"
   | "ROOM_SERVICE_MUST_BE_LIVE"
   | "INVALID_QR_ACTION_TYPE"
+  | "SPONSOR_CAMPAIGN_INACTIVE"
+  | "INVALID_SPONSOR_PLACEMENT"
+  | "HOTEL_NOT_FOUND"
   | "INVALID_REQUEST"
   | "INTERNAL_ERROR";
 
@@ -112,6 +115,18 @@ const KNOWN_ERROR_MAP: Record<
   INVALID_QR_ACTION_TYPE: {
     status: 400,
     message: "Unsupported guest request type.",
+  },
+  SPONSOR_CAMPAIGN_INACTIVE: {
+    status: 404,
+    message: "Sponsor campaign is no longer active.",
+  },
+  INVALID_SPONSOR_PLACEMENT: {
+    status: 400,
+    message: "Invalid sponsor placement for this surface.",
+  },
+  HOTEL_NOT_FOUND: {
+    status: 404,
+    message: "Hotel reference not found.",
   },
 };
 

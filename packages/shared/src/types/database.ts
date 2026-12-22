@@ -577,14 +577,14 @@ isOneToOne: false
                   ]
                 },"sponsor_campaigns": {
                   Row: {
-                    "body": string,"corridor_zone": string,"created_at": string,"cta_label": string,"cta_url": string,"ends_at": string | null,"headline": string,"id": string,"is_active": boolean,"placement": Database["public"]['Enums']["ad_placement"],"starts_at": string
+                    "body": string,"corridor_zone": string,"created_at": string,"cta_label": string,"cta_url": string,"ends_at": string | null,"headline": string,"id": string,"is_active": boolean,"placement": Database["public"]['Enums']["ad_placement"],"provider_mode": string,"starts_at": string,"updated_at": string,"vendor_whatsapp": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"corridor_zone"?: string,"created_at"?: string,"cta_label": string,"cta_url": string,"ends_at"?: string | null,"headline": string,"id"?: string,"is_active"?: boolean,"placement"?: Database["public"]['Enums']["ad_placement"],"starts_at"?: string
+                    "body": string,"corridor_zone"?: string,"created_at"?: string,"cta_label": string,"cta_url": string,"ends_at"?: string | null,"headline": string,"id"?: string,"is_active"?: boolean,"placement"?: Database["public"]['Enums']["ad_placement"],"provider_mode"?: string,"starts_at"?: string,"updated_at"?: string,"vendor_whatsapp"?: string | null
                   }
                   Update: {
-                    "body"?: string,"corridor_zone"?: string,"created_at"?: string,"cta_label"?: string,"cta_url"?: string,"ends_at"?: string | null,"headline"?: string,"id"?: string,"is_active"?: boolean,"placement"?: Database["public"]['Enums']["ad_placement"],"starts_at"?: string
+                    "body"?: string,"corridor_zone"?: string,"created_at"?: string,"cta_label"?: string,"cta_url"?: string,"ends_at"?: string | null,"headline"?: string,"id"?: string,"is_active"?: boolean,"placement"?: Database["public"]['Enums']["ad_placement"],"provider_mode"?: string,"starts_at"?: string,"updated_at"?: string,"vendor_whatsapp"?: string | null
                   }
                   Relationships: [
                     
@@ -783,6 +783,27 @@ isOneToOne: false
 "escalate_expired_grace_alerts":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"founder_delete_sponsor_campaign":
+{ Args: { "p_campaign_id": string }; Returns: Json
+                           },
+"founder_get_ad_studio_metrics":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"founder_get_dpdp_traveler_pool":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"founder_get_hotel_habit_pulse":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"founder_get_intercom_and_tripwire_proof":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"founder_toggle_sponsor_campaign":
+{ Args: { "p_campaign_id": string,"p_is_active": boolean }; Returns: Json
+                           },
+"founder_upsert_sponsor_campaign":
+{ Args: { "p_body"?: string,"p_campaign_id"?: string,"p_corridor_zone"?: string,"p_cta_label"?: string,"p_cta_url"?: string,"p_ends_at"?: string,"p_headline"?: string,"p_is_active"?: boolean,"p_placement"?: Database["public"]['Enums']["ad_placement"],"p_provider_mode"?: string,"p_starts_at"?: string,"p_vendor_whatsapp"?: string }; Returns: Json
+                           },
 "get_alert_resolution_detail":
 { Args: { "p_alert_id": string,"p_hotel_id": string }; Returns: Json
                            },
@@ -834,6 +855,9 @@ isOneToOne: false
 "peek_pairing_code_membership":
 { Args: { "p_pairing_code": string }; Returns: Json
                            },
+"record_sponsor_event":
+{ Args: { "p_campaign_id": string,"p_clicked"?: boolean,"p_hotel_id"?: string,"p_qr_token"?: string }; Returns: Json
+                           },
 "regenerate_owner_recovery_code":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -884,7 +908,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "ad_placement": "below_rooms"|"disabled"|"guest_post_order","alert_severity": "info"|"amber"|"crimson","alert_status": "pending_grace"|"open"|"resolved_auto"|"acknowledged"|"false_alarm_whitelisted","alert_type": "unregistered_qr_activity"|"below_floor_tariff"|"short_stay_under_8h"|"phone_mismatch_occupied"|"overstay_or_resold_room"|"unresolved_overstay"|"zero_scan_room_streak"|"zero_scan_staff_ratio"|"tariff_or_advance_reduced"|"return_code_redeemed"|"room_renamed"|"offline_backfill_detected"|"menu_price_changed","booking_status": "confirmed"|"checked_in"|"cancelled"|"no_show","delivery_mode": "live"|"morning_scheduled","dietary_type": "veg"|"non_veg"|"egg","membership_status": "invited"|"active"|"revoked","order_department": "kitchen"|"room_service","order_status": "new"|"preparing"|"ready"|"delivered"|"cancelled","payment_mode": "cash"|"upi"|"ota_prepaid"|"card"|"unpaid","room_status": "vacant"|"occupied"|"cleaning"|"maintenance","season_mode": "off_season"|"peak_season","staff_role": "owner"|"front_desk"|"kitchen","stay_source": "walk_in"|"booking"|"ota_mmt"|"ota_booking"|"ota_other"|"direct_repeat","stay_status": "active"|"checked_out"
+            "ad_placement": "below_rooms"|"disabled"|"guest_post_order"|"below_queue","alert_severity": "info"|"amber"|"crimson","alert_status": "pending_grace"|"open"|"resolved_auto"|"acknowledged"|"false_alarm_whitelisted","alert_type": "unregistered_qr_activity"|"below_floor_tariff"|"short_stay_under_8h"|"phone_mismatch_occupied"|"overstay_or_resold_room"|"unresolved_overstay"|"zero_scan_room_streak"|"zero_scan_staff_ratio"|"tariff_or_advance_reduced"|"return_code_redeemed"|"room_renamed"|"offline_backfill_detected"|"menu_price_changed","booking_status": "confirmed"|"checked_in"|"cancelled"|"no_show","delivery_mode": "live"|"morning_scheduled","dietary_type": "veg"|"non_veg"|"egg","membership_status": "invited"|"active"|"revoked","order_department": "kitchen"|"room_service","order_status": "new"|"preparing"|"ready"|"delivered"|"cancelled","payment_mode": "cash"|"upi"|"ota_prepaid"|"card"|"unpaid","room_status": "vacant"|"occupied"|"cleaning"|"maintenance","season_mode": "off_season"|"peak_season","staff_role": "owner"|"front_desk"|"kitchen","stay_source": "walk_in"|"booking"|"ota_mmt"|"ota_booking"|"ota_other"|"direct_repeat","stay_status": "active"|"checked_out"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1000,7 +1024,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "ad_placement": ["below_rooms", "disabled", "guest_post_order"],"alert_severity": ["info", "amber", "crimson"],"alert_status": ["pending_grace", "open", "resolved_auto", "acknowledged", "false_alarm_whitelisted"],"alert_type": ["unregistered_qr_activity", "below_floor_tariff", "short_stay_under_8h", "phone_mismatch_occupied", "overstay_or_resold_room", "unresolved_overstay", "zero_scan_room_streak", "zero_scan_staff_ratio", "tariff_or_advance_reduced", "return_code_redeemed", "room_renamed", "offline_backfill_detected", "menu_price_changed"],"booking_status": ["confirmed", "checked_in", "cancelled", "no_show"],"delivery_mode": ["live", "morning_scheduled"],"dietary_type": ["veg", "non_veg", "egg"],"membership_status": ["invited", "active", "revoked"],"order_department": ["kitchen", "room_service"],"order_status": ["new", "preparing", "ready", "delivered", "cancelled"],"payment_mode": ["cash", "upi", "ota_prepaid", "card", "unpaid"],"room_status": ["vacant", "occupied", "cleaning", "maintenance"],"season_mode": ["off_season", "peak_season"],"staff_role": ["owner", "front_desk", "kitchen"],"stay_source": ["walk_in", "booking", "ota_mmt", "ota_booking", "ota_other", "direct_repeat"],"stay_status": ["active", "checked_out"]
+            "ad_placement": ["below_rooms", "disabled", "guest_post_order", "below_queue"],"alert_severity": ["info", "amber", "crimson"],"alert_status": ["pending_grace", "open", "resolved_auto", "acknowledged", "false_alarm_whitelisted"],"alert_type": ["unregistered_qr_activity", "below_floor_tariff", "short_stay_under_8h", "phone_mismatch_occupied", "overstay_or_resold_room", "unresolved_overstay", "zero_scan_room_streak", "zero_scan_staff_ratio", "tariff_or_advance_reduced", "return_code_redeemed", "room_renamed", "offline_backfill_detected", "menu_price_changed"],"booking_status": ["confirmed", "checked_in", "cancelled", "no_show"],"delivery_mode": ["live", "morning_scheduled"],"dietary_type": ["veg", "non_veg", "egg"],"membership_status": ["invited", "active", "revoked"],"order_department": ["kitchen", "room_service"],"order_status": ["new", "preparing", "ready", "delivered", "cancelled"],"payment_mode": ["cash", "upi", "ota_prepaid", "card", "unpaid"],"room_status": ["vacant", "occupied", "cleaning", "maintenance"],"season_mode": ["off_season", "peak_season"],"staff_role": ["owner", "front_desk", "kitchen"],"stay_source": ["walk_in", "booking", "ota_mmt", "ota_booking", "ota_other", "direct_repeat"],"stay_status": ["active", "checked_out"]
           }
         }
 } as const
