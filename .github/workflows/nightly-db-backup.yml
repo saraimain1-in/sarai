@@ -1,0 +1,105 @@
+name: Nightly Supabase Backup to Cloudflare R2
+
+on:
+  schedule:
+    # 20:30 UTC daily = 02:00 IST daily
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, Verify, Upload to R2 & Prune >30d
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      RETENTION_DAYS: "30"
+
+    steps:
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates gnupg jq
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Validate required secrets
+        run: |
+          for var in SUPABASE_DB_URL R2_ENDPOINT_URL R2_BUCKET_NAME AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!var}" ]; then
+              echo "Missing required secret: $var" >&2
+              exit 1
+            fi
+          done
+
+      - name: Create custom-format pg_dump backup & verify integrity
+        id: dump
+        run: |
+          TIMESTAMP=$(date -u +"%Y%m%dT%H%M%SZ")
+          DUMP_FILE="sarai-prod-${TIMESTAMP}.dump"
+          pg_dump "$SUPABASE_DB_URL" \
+            --format=custom \
+            --no-owner \
+            --no-privileges \
+            --schema=public \
+            --file="$DUMP_FILE"
+
+          # Verify non-empty archive and readable TOC
+          test -s "$DUMP_FILE"
+          pg_restore --list "$DUMP_FILE" > /dev/null
+
+          CHECKSUM=$(sha256sum "$DUMP_FILE" | awk '{print $1}')
+          echo "dump_file=$DUMP_FILE" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "Verified archive $DUMP_FILE (sha256=$CHECKSUM)"
+
+      - name: Upload backup archive & checksum to Cloudflare R2
+        run: |
+          DUMP_FILE="${{ steps.dump.outputs.dump_file }}"
+          CHECKSUM="${{ steps.dump.outputs.checksum }}"
+          echo "$CHECKSUM  $DUMP_FILE" > "${DUMP_FILE}.sha256"
+
+          aws s3 cp "$DUMP_FILE" "s3://${R2_BUCKET_NAME}/backups/${DUMP_FILE}" \
+            --endpoint-url "$R2_ENDPOINT_URL" \
+            --only-show-errors
+
+          aws s3 cp "${DUMP_FILE}.sha256" "s3://${R2_BUCKET_NAME}/backups/${DUMP_FILE}.sha256" \
+            --endpoint-url "$R2_ENDPOINT_URL" \
+            --only-show-errors
+
+      - name: Prune backups older than 30 days
+        run: |
+          CUTOFF=$(date -u -d "${RETENTION_DAYS} days ago" +"%Y-%m-%dT%H:%M:%SZ")
+          echo "Pruning R2 objects in backups/ older than $CUTOFF"
+
+          aws s3api list-objects-v2 \
+            --bucket "$R2_BUCKET_NAME" \
+            --prefix "backups/" \
+            --endpoint-url "$R2_ENDPOINT_URL" \
+            --query "Contents[?LastModified<='${CUTOFF}'].Key" \
+            --output json \
+          | jq -r '.[]?' \
+          | while IFS= read -r key; do
+              [ -z "$key" ] && continue
+              echo "Deleting expired backup object: $key"
+              aws s3api delete-object \
+                --bucket "$R2_BUCKET_NAME" \
+                --key "$key" \
+                --endpoint-url "$R2_ENDPOINT_URL"
+            done

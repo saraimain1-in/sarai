@@ -1,0 +1,2 @@
+-- Intentionally empty seed file for Checkpoint 0B-2.
+-- Integration tests create isolated Hotel A & Hotel B fixtures dynamically and clean up after themselves.

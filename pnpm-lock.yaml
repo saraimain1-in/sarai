@@ -221,6 +221,9 @@ importers:
         specifier: ^2.121.0
         version: 2.121.0
     devDependencies:
+      '@sarai/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
