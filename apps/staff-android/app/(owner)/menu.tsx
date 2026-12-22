@@ -19,7 +19,7 @@ import {
 } from "@sarai/shared";
 import { DietaryBadge } from "../../components/DietaryBadge";
 import { useAppContext } from "../../lib/app-context";
-import { extractMenuFromPhoto } from "../../lib/menu-ocr";
+import { extractMenuFromPhotos, mergeOcrMenuItems } from "../../lib/menu-ocr";
 import { supabase } from "../../lib/supabase";
 
 interface DraftMenuItem {
@@ -62,9 +62,11 @@ export default function OwnerMenuScreen() {
 
   const [tab, setTab] = useState<"builder" | "live">("builder");
   const [drafts, setDrafts] = useState<DraftMenuItem[]>(buildStarterDrafts);
+  const [draftSource, setDraftSource] = useState<"starter" | "ocr">("starter");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [published, setPublished] = useState<PublishedMenuItem[]>([]);
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -106,28 +108,48 @@ export default function OwnerMenuScreen() {
 
     const pickerRes = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      selectionLimit: 8,
       base64: true,
       quality: 0.7, // Refinement 3: compressed payload for OCR Edge Function
     });
 
-    const asset = pickerRes.assets?.[0];
-    const imageBase64 = asset?.base64;
-    if (pickerRes.canceled || !imageBase64) {
+    if (pickerRes.canceled) {
       return;
     }
 
-    const mimeRaw = asset.mimeType ?? "image/jpeg";
-    const mimeType =
-      mimeRaw === "image/png" || mimeRaw === "image/webp"
-        ? mimeRaw
-        : "image/jpeg";
+    const photos = (pickerRes.assets ?? [])
+      .filter((asset) => Boolean(asset.base64))
+      .slice(0, 8)
+      .map((asset) => {
+        const mimeRaw = asset.mimeType ?? "image/jpeg";
+        const mimeType: "image/jpeg" | "image/png" | "image/webp" =
+          mimeRaw === "image/png" || mimeRaw === "image/webp"
+            ? mimeRaw
+            : "image/jpeg";
+        return {
+          imageBase64: asset.base64!,
+          mimeType,
+          fileName: asset.fileName ?? undefined,
+        };
+      });
+
+    if (photos.length === 0) {
+      setErrorMessage("Selected image(s) could not be read. Try JPEG, PNG, or WebP.");
+      return;
+    }
 
     setOcrLoading(true);
+    setOcrProgress(photos.length > 1 ? `SCANNING 1 / ${photos.length}...` : "SCANNING...");
     try {
-      const outcome = await extractMenuFromPhoto({
+      const outcome = await extractMenuFromPhotos({
         hotelId: activeHotelId,
-        imageBase64,
-        mimeType,
+        photos,
+        onProgress: (current, total) => {
+          setOcrProgress(
+            total > 1 ? `SCANNING ${current} / ${total}...` : "SCANNING...",
+          );
+        },
       });
 
       if (!outcome.ok) {
@@ -135,8 +157,22 @@ export default function OwnerMenuScreen() {
         return;
       }
 
-      const ocrDrafts: DraftMenuItem[] = outcome.items.map((item, idx) => ({
-        key: `ocr-${Date.now()}-${idx}`,
+      const existingOcrItems =
+        draftSource === "ocr"
+          ? drafts.map((d) => ({
+              category: d.category,
+              department: d.department,
+              name: d.name,
+              price: Math.max(0, Number.parseFloat(d.price) || 0),
+              dietary: d.dietary,
+              is_morning_preorder_eligible: d.isMorningPreorderEligible,
+            }))
+          : [];
+
+      const mergedItems = mergeOcrMenuItems(existingOcrItems, outcome.items);
+      const stamp = Date.now();
+      const ocrDrafts: DraftMenuItem[] = mergedItems.map((item, idx) => ({
+        key: `ocr-${stamp}-${idx}`,
         selected: true,
         category: item.category,
         department: item.department,
@@ -146,13 +182,21 @@ export default function OwnerMenuScreen() {
         isMorningPreorderEligible: item.is_morning_preorder_eligible ?? false,
         sortOrder: idx + 1,
       }));
+
       setDrafts(ocrDrafts);
+      setDraftSource("ocr");
       setSelectedCategory("ALL");
       setStatusMessage(
-        `Scanned ${ocrDrafts.length} items from paper menu — review & publish below.`,
+        `Scanned ${outcome.scannedPages} page${outcome.scannedPages === 1 ? "" : "s"} (${ocrDrafts.length} unique item${ocrDrafts.length === 1 ? "" : "s"} ready to review & publish).`,
       );
+      if (outcome.failedPages > 0) {
+        setErrorMessage(
+          `${outcome.failedPages} page${outcome.failedPages === 1 ? "" : "s"} failed: ${outcome.warnings.join(" | ")}`,
+        );
+      }
     } finally {
       setOcrLoading(false);
+      setOcrProgress(null);
     }
   };
 
@@ -268,11 +312,18 @@ export default function OwnerMenuScreen() {
               ) : (
                 <Camera size={14} color="#0D0D0D" />
               )}
-              <Text style={styles.ocrBtnText}>SNAP PAPER MENU (OCR)</Text>
+              <Text style={styles.ocrBtnText}>
+                {ocrLoading
+                  ? ocrProgress ?? "SCANNING..."
+                  : draftSource === "ocr"
+                    ? "+ ADD MENU PAGES (OCR)"
+                    : "SNAP PAPER MENU (OCR)"}
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => {
                 setDrafts(buildStarterDrafts());
+                setDraftSource("starter");
                 setSelectedCategory("ALL");
                 setErrorMessage(null);
                 setStatusMessage("Loaded 72-item Hill-Station Starter Catalog.");
@@ -634,7 +685,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,
     paddingHorizontal: 6,
-    width: 72,
+    width: 82,
+    overflow: "hidden",
     borderRadius: SARAI_RADIUS.none,
   },
   rsPrefix: {
@@ -644,6 +696,8 @@ const styles = StyleSheet.create({
   },
   priceInput: {
     flex: 1,
+    minWidth: 0,
+    width: "100%",
     paddingVertical: 6,
     paddingLeft: 2,
     fontFamily: "JetBrainsMono_700Bold",

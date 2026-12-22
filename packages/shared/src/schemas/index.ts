@@ -483,6 +483,7 @@ export const ocrMenuItemSchema = z.strictObject({
 
 export const ocrMenuResponseSchema = z.strictObject({
   items: z.array(ocrMenuItemSchema).min(1).max(200),
+  model: z.string().min(1).max(120).optional(),
 });
 
 const ownerRoomSummarySchema = z.strictObject({

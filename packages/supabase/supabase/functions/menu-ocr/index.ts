@@ -34,6 +34,99 @@ const ocrResponseSchema = z.strictObject({
   items: z.array(ocrItemSchema).min(1).max(200),
 });
 
+const OCR_RESPONSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          category: { type: "string" },
+          department: { type: "string", enum: ["kitchen", "room_service"] },
+          name: { type: "string" },
+          price: { type: "number" },
+          dietary: { type: "string", enum: ["veg", "non_veg", "egg"] },
+          is_morning_preorder_eligible: { type: "boolean" },
+        },
+        required: ["category", "department", "name", "price", "dietary"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+function normalizeDietary(raw: unknown): "veg" | "non_veg" | "egg" {
+  const s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (s === "egg" || s === "eggetarian" || s === "contains_egg") return "egg";
+  if (
+    s === "non_veg" ||
+    s === "non-veg" ||
+    s === "nonveg" ||
+    s === "non vegetarian" ||
+    s === "non-vegetarian"
+  ) {
+    return "non_veg";
+  }
+  return "veg";
+}
+
+function normalizeDepartment(raw: unknown): "kitchen" | "room_service" {
+  const s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (
+    s === "room_service" ||
+    s === "room-service" ||
+    s === "room service" ||
+    s === "housekeeping" ||
+    s === "amenities"
+  ) {
+    return "room_service";
+  }
+  return "kitchen";
+}
+
+function normalizePrice(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+    return raw;
+  }
+  if (typeof raw === "string") {
+    const cleaned = raw.replace(/[^0-9.]/g, "");
+    const parsed = Number.parseFloat(cleaned);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return 0;
+}
+
+function normalizeRawOcrPayload(raw: unknown): { items: unknown[] } {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object" && Array.isArray((raw as { items?: unknown }).items)
+      ? (raw as { items: unknown[] }).items
+      : [];
+
+  const items = list
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
+    .map((entry) => ({
+      category:
+        typeof entry.category === "string" && entry.category.trim().length > 0
+          ? entry.category.trim().slice(0, 80)
+          : "General",
+      department: normalizeDepartment(entry.department),
+      name:
+        typeof entry.name === "string"
+          ? entry.name.trim().slice(0, 120)
+          : "",
+      price: normalizePrice(entry.price),
+      dietary: normalizeDietary(entry.dietary),
+      is_morning_preorder_eligible: Boolean(entry.is_morning_preorder_eligible),
+    }))
+    .filter((entry) => entry.name.length > 0);
+
+  return { items };
+}
+
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
@@ -153,12 +246,14 @@ Deno.serve(async (req: Request) => {
       ],
       config: {
         responseMimeType: "application/json",
+        responseJsonSchema: OCR_RESPONSE_JSON_SCHEMA,
       },
     });
 
     const text = result.text?.trim() ?? "";
     const rawParsed = JSON.parse(text);
-    const validated = ocrResponseSchema.safeParse(rawParsed);
+    const normalized = normalizeRawOcrPayload(rawParsed);
+    const validated = ocrResponseSchema.safeParse(normalized);
     if (!validated.success) {
       return jsonResponse(422, {
         code: "OCR_SCHEMA_INVALID",

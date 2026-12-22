@@ -60,6 +60,35 @@ describe("Step 1 Zod schemas (OCR, Recovery, Hotel Wizard)", () => {
     });
     expect(valid.success).toBe(true);
 
+    const validWithModel = ocrMenuResponseSchema.safeParse({
+      items: [
+        {
+          category: "Snacks",
+          department: "kitchen",
+          name: "Cheese Maggi",
+          price: 120,
+          dietary: "veg",
+        },
+      ],
+      model: "gemini-3.5-flash-lite",
+    });
+    expect(validWithModel.success).toBe(true);
+
+    const unknownExtraKey = ocrMenuResponseSchema.safeParse({
+      items: [
+        {
+          category: "Snacks",
+          department: "kitchen",
+          name: "Cheese Maggi",
+          price: 120,
+          dietary: "veg",
+        },
+      ],
+      model: "gemini-3.5-flash-lite",
+      unexpected: true,
+    });
+    expect(unknownExtraKey.success).toBe(false);
+
     const negPrice = ocrMenuResponseSchema.safeParse({
       items: [
         {
