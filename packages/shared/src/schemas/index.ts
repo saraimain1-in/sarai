@@ -179,6 +179,7 @@ export const handleQrActionInputSchema = z.discriminatedUnion("action_type", [
       department: z.literal("kitchen"),
       delivery_mode: deliveryModeSchema,
       scheduled_slot: morningSlotSchema.optional(),
+      note: z.string().trim().max(200).optional(),
       items: z.array(qrOrderItemSchema).min(1),
     })
     .superRefine((data, ctx) => {
@@ -202,6 +203,7 @@ export const handleQrActionInputSchema = z.discriminatedUnion("action_type", [
     action_type: z.literal("room_service_request"),
     department: z.literal("room_service"),
     delivery_mode: z.literal("live"),
+    note: z.string().trim().max(200).optional(),
     items: z.array(qrOrderItemSchema).min(1),
   }),
   z.strictObject({
@@ -639,6 +641,93 @@ export const roleHomePayloadSchema = z.discriminatedUnion("role", [
   kitchenHomePayloadSchema,
 ]);
 
+// Step 3: Guest Wall QR Webapp Schemas
+export const guestPostOrderSponsorSchema = sponsorCardSchema;
+
+export const guestMenuCategorySchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+  sort_order: z.number().int(),
+});
+
+export const guestMenuItemSchema = z.strictObject({
+  id: z.uuid(),
+  category_id: z.uuid().nullable(),
+  name: z.string(),
+  description: z.string().nullable(),
+  price: z.number().nonnegative(),
+  dietary: dietaryTypeSchema,
+  department: orderDepartmentSchema,
+  is_available: z.boolean(),
+  is_morning_preorder_eligible: z.boolean(),
+});
+
+export const guestQrReadonlyPayloadSchema = z.strictObject({
+  short_code: z.string().min(1).max(64),
+  hotel_name: z.string(),
+  room_label: z.string(),
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  accepting_live_orders: z.boolean(),
+  reception_phone: z.string().nullable(),
+  wifi_ssid: z.string().nullable(),
+  checkout_cutoff_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  morning_slots: z.array(morningSlotSchema),
+  categories: z.array(guestMenuCategorySchema),
+  items: z.array(guestMenuItemSchema),
+  post_order_sponsor: guestPostOrderSponsorSchema.nullable(),
+});
+
+export const guestOrderStatusItemSchema = z.strictObject({
+  id: z.uuid(),
+  department: orderDepartmentSchema,
+  delivery_mode: deliveryModeSchema,
+  request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
+  status: orderStatusSchema,
+  scheduled_slot: morningSlotSchema.nullable(),
+  total_amount: z.number().nonnegative(),
+  items: z.array(
+    z.strictObject({
+      menu_item_id: z.uuid().optional(),
+      name: z.string(),
+      quantity: z.number().int().min(1),
+      unit_price: z.number().nonnegative().optional(),
+      notes: z.string().nullable().optional(),
+    }),
+  ),
+  note: z.string().nullable(),
+  nudge_count: z.number().int().nonnegative(),
+  last_nudged_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
+  can_nudge: z.boolean(),
+});
+
+export const guestOrderStatusRequestSchema = z.strictObject({
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  order_ids: z.array(z.uuid()).max(50),
+});
+
+export const guestOrderStatusResponseSchema = z.strictObject({
+  room_label: z.string(),
+  qr_session_version: z.number().int().min(1),
+  accepting_live_orders: z.boolean(),
+  orders: z.array(guestOrderStatusItemSchema),
+  post_order_sponsor: guestPostOrderSponsorSchema.nullable(),
+});
+
+export const guestOrderNudgeRequestSchema = z.strictObject({
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  order_id: z.uuid(),
+});
+
+export const guestOrderNudgeResponseSchema = z.strictObject({
+  order_id: z.uuid(),
+  nudge_count: z.number().int().min(1),
+  last_nudged_at: z.iso.datetime(),
+});
+
 export type HandleQrActionInput = z.infer<typeof handleQrActionInputSchema>;
 export type CreateCheckinInput = z.infer<typeof createCheckinInputSchema>;
 export type OfflineMutationEnvelope = z.infer<typeof offlineMutationEnvelopeSchema>;
@@ -652,3 +741,12 @@ export type OcrMenuItem = z.infer<typeof ocrMenuItemSchema>;
 export type HotelWizardInput = z.infer<typeof hotelWizardInputSchema>;
 export type RoomSetupItem = z.infer<typeof roomSetupItemSchema>;
 export type OwnerRecoverySetup = z.infer<typeof ownerRecoverySetupSchema>;
+export type GuestPostOrderSponsor = z.infer<typeof guestPostOrderSponsorSchema>;
+export type GuestMenuCategory = z.infer<typeof guestMenuCategorySchema>;
+export type GuestMenuItem = z.infer<typeof guestMenuItemSchema>;
+export type GuestQrReadonlyPayload = z.infer<typeof guestQrReadonlyPayloadSchema>;
+export type GuestOrderStatusItem = z.infer<typeof guestOrderStatusItemSchema>;
+export type GuestOrderStatusRequest = z.infer<typeof guestOrderStatusRequestSchema>;
+export type GuestOrderStatusResponse = z.infer<typeof guestOrderStatusResponseSchema>;
+export type GuestOrderNudgeRequest = z.infer<typeof guestOrderNudgeRequestSchema>;
+export type GuestOrderNudgeResponse = z.infer<typeof guestOrderNudgeResponseSchema>;

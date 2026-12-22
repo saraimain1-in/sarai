@@ -5,21 +5,21 @@ import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "600", "700", "800"],
   variable: "--font-plus-jakarta-sans",
   display: "swap",
 });
 
 const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["500", "700"],
   variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Sarai Desk — Guest Web",
-  description: "Sarai Desk guest QR web foundation shell.",
+  title: "Sarai Desk — In-Room Guest Desk",
+  description: "Instant room Wi-Fi, food ordering, and front-desk service. Zero app install.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -28,7 +28,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={`${plusJakartaSans.variable} ${jetBrainsMono.variable}`}
     >
-      <body>{children}</body>
+      <body className="antialiased selection:bg-[#0A0A0A] selection:text-white">
+        {children}
+      </body>
     </html>
   );
 }

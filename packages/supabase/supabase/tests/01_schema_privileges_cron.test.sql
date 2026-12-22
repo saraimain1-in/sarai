@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(45);
+SELECT plan(51);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -169,6 +169,44 @@ SELECT ok(
 SELECT has_column('public', 'orders', 'moved_from_room_label', 'orders.moved_from_room_label exists');
 SELECT has_function('public', 'get_room_operational_detail', ARRAY['uuid', 'uuid'], 'get_room_operational_detail RPC exists');
 SELECT has_function('public', 'update_order_status', ARRAY['uuid', 'uuid', 'public.order_status'], 'update_order_status RPC exists');
+
+-- 15. Step 3 Guest Wall QR enum, columns, RPCs & privilege boundaries
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public'
+      AND t.typname = 'ad_placement'
+      AND e.enumlabel = 'guest_post_order'
+  ),
+  'ad_placement enum includes guest_post_order'
+);
+SELECT has_column('public', 'desk_nudges', 'order_id', 'desk_nudges.order_id exists');
+SELECT ok(
+  has_function_privilege('anon', 'public.get_guest_order_status(uuid, integer, uuid[])', 'EXECUTE')
+  AND has_function_privilege('anon', 'public.nudge_guest_order(uuid, integer, uuid)', 'EXECUTE'),
+  'anon can execute get_guest_order_status and nudge_guest_order'
+);
+SELECT ok(
+  NOT has_function_privilege('anon', 'public._filter_morning_slots(time)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public._filter_morning_slots(time)', 'EXECUTE'),
+  'internal helper _filter_morning_slots revoked from anon and authenticated'
+);
+SELECT ok(
+  NOT has_function_privilege('anon', 'public._get_active_guest_post_order_sponsor(text)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public._get_active_guest_post_order_sponsor(text)', 'EXECUTE'),
+  'internal helper _get_active_guest_post_order_sponsor revoked from anon and authenticated'
+);
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.orders', 'SELECT')
+  AND NOT has_table_privilege('anon', 'public.sponsor_campaigns', 'SELECT')
+  AND NOT has_table_privilege('anon', 'public.alerts', 'SELECT')
+  AND NOT has_table_privilege('anon', 'public.stays', 'SELECT')
+  AND NOT has_table_privilege('anon', 'public.hotels', 'SELECT'),
+  'anon has zero direct SELECT privileges on orders, sponsor_campaigns, alerts, stays, and hotels'
+);
 
 SELECT * FROM finish();
 ROLLBACK;

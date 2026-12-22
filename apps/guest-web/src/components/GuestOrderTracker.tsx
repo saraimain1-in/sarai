@@ -1,0 +1,211 @@
+"use client";
+
+import {
+  computeNudgeCountdown,
+  formatInr,
+  formatMorningSlotLabel,
+  type GuestOrderStatusItemDto,
+  type GuestPostOrderSponsorDto,
+} from "@/lib/guest-session";
+import { PostOrderAdSlot } from "./PostOrderAdSlot";
+
+interface GuestOrderTrackerProps {
+  orders: GuestOrderStatusItemDto[];
+  sponsor: GuestPostOrderSponsorDto | null;
+  refreshing: boolean;
+  nudgingOrderId: string | null;
+  nudgeFeedback: Record<string, string>;
+  nowMs: number;
+  onRefresh: () => void;
+  onNudge: (orderId: string) => void;
+}
+
+const STEPS = [
+  { key: "sent", label: "SENT" },
+  { key: "preparing", label: "PREPARING" },
+  { key: "delivered", label: "DELIVERED" },
+] as const;
+
+function getStepIndex(status: GuestOrderStatusItemDto["status"]): number {
+  if (status === "delivered") return 2;
+  if (status === "preparing" || status === "ready") return 1;
+  return 0;
+}
+
+function formatKindLabel(order: GuestOrderStatusItemDto): string {
+  if (order.request_kind === "waiter_call") return "WAITER CALL";
+  if (order.department === "room_service") return "ROOM SERVICE";
+  if (order.delivery_mode === "morning_scheduled") return "MORNING PRE-ORDER";
+  return "KITCHEN ORDER";
+}
+
+export function GuestOrderTracker({
+  orders,
+  sponsor,
+  refreshing,
+  nudgingOrderId,
+  nudgeFeedback,
+  nowMs,
+  onRefresh,
+  onNudge,
+}: GuestOrderTrackerProps) {
+  if (orders.length === 0) return null;
+
+  return (
+    <section
+      data-testid="guest-order-tracker"
+      className="bg-white border-b-8 border-[#F4F4F5] px-4 py-4"
+    >
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B]">
+            LIVE ORDER TRACKER
+          </p>
+          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#0D0D0D]">
+            Your Requests ({orders.length})
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 px-3 border border-[#0D0D0D] bg-white text-[#0D0D0D] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] disabled:opacity-50"
+        >
+          {refreshing ? "SYNCING..." : "REFRESH"}
+        </button>
+      </div>
+
+      <div className="space-y-3">
+        {orders.map((order) => {
+          const stepIdx = getStepIndex(order.status);
+          const countdown = computeNudgeCountdown(
+            order.created_at,
+            order.last_nudged_at,
+            nowMs,
+          );
+          const showNudgeSection =
+            order.delivery_mode === "live" &&
+            (order.status === "new" || order.status === "preparing");
+          const canTriggerNudge = order.can_nudge && nudgingOrderId !== order.id;
+
+          return (
+            <article
+              key={order.id}
+              data-testid={`tracked-order-${order.id}`}
+              className="border border-[#0D0D0D] bg-white p-3.5"
+            >
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div>
+                  <span className="inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 bg-[#0A0A0A] text-white">
+                    {formatKindLabel(order)}
+                  </span>
+                  {order.delivery_mode === "morning_scheduled" && order.scheduled_slot ? (
+                    <span className="ml-1.5 inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
+                      {formatMorningSlotLabel(order.scheduled_slot)}
+                    </span>
+                  ) : null}
+                </div>
+                <span className="font-mono-tabular text-[11px] font-bold text-[#0D0D0D]">
+                  {order.total_amount > 0 ? formatInr(order.total_amount) : "FREE"}
+                </span>
+              </div>
+
+              {order.items.length > 0 ? (
+                <ul className="text-[13px] text-[#0D0D0D] space-y-0.5 mb-2">
+                  {order.items.map((item, idx) => (
+                    <li key={`${order.id}-item-${idx}`} className="flex justify-between gap-2">
+                      <span>
+                        <span className="font-mono-tabular font-bold">{item.quantity}x</span>{" "}
+                        {item.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {order.note ? (
+                <p className="text-[11px] text-[#52525B] mb-2">Note: {order.note}</p>
+              ) : null}
+
+              {order.status === "cancelled" ? (
+                <p className="font-mono-tabular text-[11px] font-bold uppercase text-[#991B1B] border-t border-[#EBEBEB] pt-2">
+                  CANCELLED
+                </p>
+              ) : (
+                <div className="border-t border-[#EBEBEB] pt-2.5">
+                  <div className="grid grid-cols-3 gap-1">
+                    {STEPS.map((step, idx) => {
+                      const active = idx <= stepIdx;
+                      return (
+                        <div key={step.key}>
+                          <div
+                            className={`h-1.5 mb-1 ${
+                              active ? "bg-[#0A0A0A]" : "bg-[#E4E4E7]"
+                            }`}
+                          />
+                          <p
+                            className={`font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] ${
+                              active ? "text-[#0D0D0D]" : "text-[#A1A1AA]"
+                            }`}
+                          >
+                            {step.label}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-mono-tabular text-[#52525B]">
+                <span>
+                  {countdown.elapsedMinutes === 0
+                    ? "JUST NOW"
+                    : `${countdown.elapsedMinutes}M AGO`}
+                  {order.nudge_count > 0 ? ` · NUDGED ${order.nudge_count}x` : ""}
+                </span>
+
+                {order.status === "ready" ? (
+                  <span className="font-bold text-[#15803D] uppercase">
+                    ON THE WAY
+                  </span>
+                ) : null}
+              </div>
+
+              {showNudgeSection ? (
+                <div className="mt-2.5">
+                  {order.can_nudge ? (
+                    <button
+                      type="button"
+                      data-testid={`nudge-btn-${order.id}`}
+                      onClick={() => onNudge(order.id)}
+                      disabled={!canTriggerNudge}
+                      className="w-full h-10 bg-[#92400E] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] disabled:opacity-60"
+                    >
+                      {nudgingOrderId === order.id
+                        ? "NUDGING FRONT DESK..."
+                        : "NUDGE FRONT DESK →"}
+                    </button>
+                  ) : (
+                    <p className="font-mono-tabular text-[10px] text-[#71717A] uppercase tracking-[0.08em]">
+                      {countdown.inCooldown
+                        ? `NUDGE SENT · RETRY IN ${countdown.minutesUntilNextNudge}M`
+                        : `NUDGE UNLOCKS IN ${Math.max(1, countdown.minutesUntilEligible)}M`}
+                    </p>
+                  )}
+                  {nudgeFeedback[order.id] ? (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#15803D]">
+                      {nudgeFeedback[order.id]}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+
+      <PostOrderAdSlot sponsor={sponsor} />
+    </section>
+  );
+}

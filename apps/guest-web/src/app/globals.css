@@ -6,20 +6,35 @@
   --sarai-hairline-dark: #222226;
   --sarai-surface-light: #ffffff;
   --sarai-ink-primary: #0d0d0d;
+  --sarai-ink-secondary: #52525b;
+  --sarai-divider-light: #ebebeb;
   --sarai-radius-none: 0px;
 }
 
 * {
-  border-radius: var(--sarai-radius-none);
+  border-radius: 0px;
+  box-sizing: border-box;
 }
 
+html,
 body {
+  margin: 0;
+  padding: 0;
   background-color: var(--sarai-canvas-dark);
   color: #ffffff;
-  font-family: var(--font-plus-jakarta-sans), system-ui, sans-serif;
+  font-family: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-mono-tabular {
-  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

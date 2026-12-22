@@ -7,7 +7,9 @@
     "build": "next build",
     "build:worker": "opennextjs-cloudflare build",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node -e \"console.log('Playwright guest-web tests arrive in Step 3')\""
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",
@@ -19,6 +21,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "~19.3.0",

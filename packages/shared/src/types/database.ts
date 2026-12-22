@@ -93,14 +93,14 @@ isOneToOne: false
                   ]
                 },"desk_nudges": {
                   Row: {
-                    "created_at": string,"hotel_id": string,"id": string,"is_resolved": boolean,"message": string,"nudge_type": string,"resolved_at": string | null,"room_id": string,"stay_id": string | null
+                    "created_at": string,"hotel_id": string,"id": string,"is_resolved": boolean,"message": string,"nudge_type": string,"order_id": string | null,"resolved_at": string | null,"room_id": string,"stay_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"hotel_id": string,"id"?: string,"is_resolved"?: boolean,"message": string,"nudge_type": string,"resolved_at"?: string | null,"room_id": string,"stay_id"?: string | null
+                    "created_at"?: string,"hotel_id": string,"id"?: string,"is_resolved"?: boolean,"message": string,"nudge_type": string,"order_id"?: string | null,"resolved_at"?: string | null,"room_id": string,"stay_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"hotel_id"?: string,"id"?: string,"is_resolved"?: boolean,"message"?: string,"nudge_type"?: string,"resolved_at"?: string | null,"room_id"?: string,"stay_id"?: string | null
+                    "created_at"?: string,"hotel_id"?: string,"id"?: string,"is_resolved"?: boolean,"message"?: string,"nudge_type"?: string,"order_id"?: string | null,"resolved_at"?: string | null,"room_id"?: string,"stay_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -108,6 +108,12 @@ isOneToOne: false
       columns: ["hotel_id"]
 isOneToOne: false
       referencedRelation: "hotels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "desk_nudges_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "desk_nudges_room_id_fkey"
@@ -708,11 +714,17 @@ isOneToOne: false
             "_enqueue_owner_alert_fanout":
 { Args: { "p_alert_id": string,"p_hotel_id": string,"p_payload": Json }; Returns: number
                            },
+"_filter_morning_slots":
+{ Args: { "p_checkout_cutoff": string }; Returns: Json
+                           },
 "_fmt_utc_iso":
 { Args: { "p_ts": string }; Returns: string
                            },
 "_generate_recovery_code":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"_get_active_guest_post_order_sponsor":
+{ Args: { "p_corridor_zone": string }; Returns: Json
                            },
 "_is_phone_whitelisted":
 { Args: { "p_hotel_id": string,"p_phone_e164": string }; Returns: boolean
@@ -762,6 +774,9 @@ isOneToOne: false
 "escalate_expired_grace_alerts":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"get_guest_order_status":
+{ Args: { "p_order_ids": (string)[],"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
+                           },
 "get_owner_portfolio_summary":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -785,6 +800,9 @@ isOneToOne: false
                            },
 "manage_hotel_membership":
 { Args: { "p_action": string,"p_display_name"?: string,"p_hotel_id": string,"p_membership_id"?: string,"p_phone_e164"?: string,"p_role"?: Database["public"]['Enums']["staff_role"],"p_user_id"?: string }; Returns: Json
+                           },
+"nudge_guest_order":
+{ Args: { "p_order_id": string,"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
                            },
 "peek_pairing_code_membership":
 { Args: { "p_pairing_code": string }; Returns: Json
@@ -833,7 +851,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "ad_placement": "below_rooms"|"disabled","alert_severity": "info"|"amber"|"crimson","alert_status": "pending_grace"|"open"|"resolved_auto"|"acknowledged"|"false_alarm_whitelisted","alert_type": "unregistered_qr_activity"|"below_floor_tariff"|"short_stay_under_8h"|"phone_mismatch_occupied"|"overstay_or_resold_room"|"unresolved_overstay"|"zero_scan_room_streak"|"zero_scan_staff_ratio"|"tariff_or_advance_reduced"|"return_code_redeemed"|"room_renamed"|"offline_backfill_detected"|"menu_price_changed","booking_status": "confirmed"|"checked_in"|"cancelled"|"no_show","delivery_mode": "live"|"morning_scheduled","dietary_type": "veg"|"non_veg"|"egg","membership_status": "invited"|"active"|"revoked","order_department": "kitchen"|"room_service","order_status": "new"|"preparing"|"ready"|"delivered"|"cancelled","payment_mode": "cash"|"upi"|"ota_prepaid"|"card"|"unpaid","room_status": "vacant"|"occupied"|"cleaning"|"maintenance","season_mode": "off_season"|"peak_season","staff_role": "owner"|"front_desk"|"kitchen","stay_source": "walk_in"|"booking"|"ota_mmt"|"ota_booking"|"ota_other"|"direct_repeat","stay_status": "active"|"checked_out"
+            "ad_placement": "below_rooms"|"disabled"|"guest_post_order","alert_severity": "info"|"amber"|"crimson","alert_status": "pending_grace"|"open"|"resolved_auto"|"acknowledged"|"false_alarm_whitelisted","alert_type": "unregistered_qr_activity"|"below_floor_tariff"|"short_stay_under_8h"|"phone_mismatch_occupied"|"overstay_or_resold_room"|"unresolved_overstay"|"zero_scan_room_streak"|"zero_scan_staff_ratio"|"tariff_or_advance_reduced"|"return_code_redeemed"|"room_renamed"|"offline_backfill_detected"|"menu_price_changed","booking_status": "confirmed"|"checked_in"|"cancelled"|"no_show","delivery_mode": "live"|"morning_scheduled","dietary_type": "veg"|"non_veg"|"egg","membership_status": "invited"|"active"|"revoked","order_department": "kitchen"|"room_service","order_status": "new"|"preparing"|"ready"|"delivered"|"cancelled","payment_mode": "cash"|"upi"|"ota_prepaid"|"card"|"unpaid","room_status": "vacant"|"occupied"|"cleaning"|"maintenance","season_mode": "off_season"|"peak_season","staff_role": "owner"|"front_desk"|"kitchen","stay_source": "walk_in"|"booking"|"ota_mmt"|"ota_booking"|"ota_other"|"direct_repeat","stay_status": "active"|"checked_out"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -949,7 +967,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "ad_placement": ["below_rooms", "disabled"],"alert_severity": ["info", "amber", "crimson"],"alert_status": ["pending_grace", "open", "resolved_auto", "acknowledged", "false_alarm_whitelisted"],"alert_type": ["unregistered_qr_activity", "below_floor_tariff", "short_stay_under_8h", "phone_mismatch_occupied", "overstay_or_resold_room", "unresolved_overstay", "zero_scan_room_streak", "zero_scan_staff_ratio", "tariff_or_advance_reduced", "return_code_redeemed", "room_renamed", "offline_backfill_detected", "menu_price_changed"],"booking_status": ["confirmed", "checked_in", "cancelled", "no_show"],"delivery_mode": ["live", "morning_scheduled"],"dietary_type": ["veg", "non_veg", "egg"],"membership_status": ["invited", "active", "revoked"],"order_department": ["kitchen", "room_service"],"order_status": ["new", "preparing", "ready", "delivered", "cancelled"],"payment_mode": ["cash", "upi", "ota_prepaid", "card", "unpaid"],"room_status": ["vacant", "occupied", "cleaning", "maintenance"],"season_mode": ["off_season", "peak_season"],"staff_role": ["owner", "front_desk", "kitchen"],"stay_source": ["walk_in", "booking", "ota_mmt", "ota_booking", "ota_other", "direct_repeat"],"stay_status": ["active", "checked_out"]
+            "ad_placement": ["below_rooms", "disabled", "guest_post_order"],"alert_severity": ["info", "amber", "crimson"],"alert_status": ["pending_grace", "open", "resolved_auto", "acknowledged", "false_alarm_whitelisted"],"alert_type": ["unregistered_qr_activity", "below_floor_tariff", "short_stay_under_8h", "phone_mismatch_occupied", "overstay_or_resold_room", "unresolved_overstay", "zero_scan_room_streak", "zero_scan_staff_ratio", "tariff_or_advance_reduced", "return_code_redeemed", "room_renamed", "offline_backfill_detected", "menu_price_changed"],"booking_status": ["confirmed", "checked_in", "cancelled", "no_show"],"delivery_mode": ["live", "morning_scheduled"],"dietary_type": ["veg", "non_veg", "egg"],"membership_status": ["invited", "active", "revoked"],"order_department": ["kitchen", "room_service"],"order_status": ["new", "preparing", "ready", "delivered", "cancelled"],"payment_mode": ["cash", "upi", "ota_prepaid", "card", "unpaid"],"room_status": ["vacant", "occupied", "cleaning", "maintenance"],"season_mode": ["off_season", "peak_season"],"staff_role": ["owner", "front_desk", "kitchen"],"stay_source": ["walk_in", "booking", "ota_mmt", "ota_booking", "ota_other", "direct_repeat"],"stay_status": ["active", "checked_out"]
           }
         }
 } as const

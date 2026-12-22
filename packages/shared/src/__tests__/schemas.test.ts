@@ -5,6 +5,9 @@ import {
   SARAI_TYPOGRAPHY,
   amendStayFinancialsInputSchema,
   createCheckinInputSchema,
+  guestOrderNudgeRequestSchema,
+  guestOrderStatusResponseSchema,
+  guestQrReadonlyPayloadSchema,
   handleQrActionInputSchema,
   indianPhoneE164Schema,
   membershipInviteSchema,
@@ -541,5 +544,100 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
       sponsor_card: null,
     });
     expect(validOwner.success).toBe(true);
+  });
+});
+
+describe("Step 3 guest QR schemas", () => {
+  it("accepts valid read-only QR payload and rejects leaked wifi_password", () => {
+    const base = {
+      short_code: "MDW101",
+      hotel_name: "Hotel Midway",
+      room_label: "101",
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      accepting_live_orders: true,
+      reception_phone: "+919800000001",
+      wifi_ssid: "Midway-WiFi",
+      checkout_cutoff_time: "11:00",
+      morning_slots: ["07:30-08:00", "08:00-08:30"],
+      categories: [{ id: UUID_2, name: "Hot Drinks", sort_order: 0 }],
+      items: [
+        {
+          id: UUID_3,
+          category_id: UUID_2,
+          name: "Masala Chai",
+          description: null,
+          price: 40,
+          dietary: "veg",
+          department: "kitchen",
+          is_available: true,
+          is_morning_preorder_eligible: true,
+        },
+      ],
+      post_order_sponsor: null,
+    };
+
+    expect(guestQrReadonlyPayloadSchema.safeParse(base).success).toBe(true);
+    expect(
+      guestQrReadonlyPayloadSchema.safeParse({
+        ...base,
+        wifi_password: "secret-password",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates guest order notes, status payload, and nudge request", () => {
+    const foodWithNote = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      action_type: "food_order",
+      department: "kitchen",
+      delivery_mode: "live",
+      guest_name: "Riya",
+      guest_phone_e164: "9876543210",
+      note: "Less spicy, Extra hot",
+      items: [
+        {
+          menu_item_id: UUID_2,
+          name: "Masala Chai",
+          quantity: 1,
+          unit_price: 40,
+        },
+      ],
+    });
+    expect(foodWithNote.success).toBe(true);
+
+    const status = guestOrderStatusResponseSchema.safeParse({
+      room_label: "101",
+      qr_session_version: 1,
+      accepting_live_orders: true,
+      orders: [
+        {
+          id: UUID_2,
+          department: "kitchen",
+          delivery_mode: "live",
+          request_kind: "food_order",
+          status: "preparing",
+          scheduled_slot: null,
+          total_amount: 80,
+          items: [{ name: "Masala Chai", quantity: 2, unit_price: 40, notes: null }],
+          note: "Less spicy",
+          nudge_count: 0,
+          last_nudged_at: null,
+          created_at: ISO_NOW,
+          can_nudge: true,
+        },
+      ],
+      post_order_sponsor: null,
+    });
+    expect(status.success).toBe(true);
+
+    expect(
+      guestOrderNudgeRequestSchema.safeParse({
+        qr_token: UUID_1,
+        qr_session_version: 1,
+        order_id: UUID_2,
+      }).success,
+    ).toBe(true);
   });
 });

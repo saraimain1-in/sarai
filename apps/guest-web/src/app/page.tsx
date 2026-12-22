@@ -1,50 +1,25 @@
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
-
-export default function HealthPage() {
+export default function GuestLandingPage() {
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "24px",
-        backgroundColor: SARAI_COLORS.canvasDark,
-        color: SARAI_COLORS.inkOnDark,
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: "420px",
-          padding: "24px",
-          backgroundColor: SARAI_COLORS.surfaceDark,
-          border: `1px solid ${SARAI_COLORS.hairlineDark}`,
-          borderRadius: SARAI_RADIUS.none,
-        }}
-      >
-        <p
-          className="font-mono-tabular"
-          style={{
-            fontSize: "10px",
-            letterSpacing: "0.16em",
-            textTransform: "uppercase",
-            color: SARAI_COLORS.inkMutedOnDark,
-            marginBottom: "8px",
-          }}
-        >
-          SARAI DESK // GUEST WEB
+    <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
+      <section className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7">
+        <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-3">
+          SARAI DESK · GUEST INTERCOM
         </p>
-        <h1
-          style={{
-            fontSize: "20px",
-            fontWeight: 800,
-            letterSpacing: "-0.025em",
-          }}
-        >
-          FOUNDATION READY
+        <h1 className="text-[26px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+          Scan the QR sticker inside your room
         </h1>
-      </div>
+        <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-6">
+          Point your phone camera at the wall QR sticker to unlock room Wi-Fi, browse the live kitchen menu, order room service, or call reception. No app install required.
+        </p>
+        <div className="border-t border-[#222226] pt-4 flex items-center justify-between">
+          <span className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+            ZERO INSTALL · INSTANT ACCESS
+          </span>
+          <span className="font-mono-tabular text-[10px] font-bold text-white">
+            /c/&lt;code&gt;
+          </span>
+        </div>
+      </section>
     </main>
   );
 }
