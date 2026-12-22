@@ -139,3 +139,11 @@ export function openOemAutostartSettings(
 export function setShowWhenLocked(enabled: boolean): boolean {
   return nativeModule?.setShowWhenLocked(enabled) ?? false;
 }
+
+export function subscribeAlarmTriggered(
+  _listener: (payload: AlarmPayload) => void,
+): () => void {
+  // On Android native, lock-screen takeover is driven by Notification fullScreenIntent
+  // deep-link + AppState foreground resume checking isAlarmRinging().
+  return () => {};
+}

@@ -108,9 +108,11 @@ export default function HardwareSpikeScreen() {
         : DEFAULT_URGENT_ORDER_PAYLOAD;
     const ok = startAlarm(payload);
     setLastLog(
-      ok
-        ? `Started native USAGE_ALARM loop on ${payload.channel}.`
-        : "Native module unavailable (rebuild APK via prebuild).",
+      Platform.OS === "web"
+        ? `Started Web Audio synthesized chime loop on ${payload.channel}.`
+        : ok
+          ? `Started native USAGE_ALARM loop on ${payload.channel}.`
+          : "Native module unavailable (rebuild APK via prebuild).",
     );
     router.push(buildIncomingRingHref(payload));
   };
@@ -152,22 +154,28 @@ export default function HardwareSpikeScreen() {
       }
       openChannelSettings(CHANNEL_IDS.ordersUrgent);
       setLastLog("Opened orders_urgent_v1 notification channel settings.");
+      refreshStatus();
       return;
     }
 
     if (step.id === "battery") {
       openBatteryOptimizationSettings();
       setLastLog("Opened battery optimization settings.");
+      refreshStatus();
       return;
     }
 
     if (step.id === "oem_autostart") {
       const result = openOemAutostartSettings(oemConfig.candidates);
+      if (Platform.OS === "web") {
+        setAutostartConfirmed(true);
+      }
       setLastLog(
         result.fallback
           ? "OEM activity not found — opened App Info fallback safely."
           : `Opened OEM settings: ${result.target}`,
       );
+      refreshStatus();
       return;
     }
 
@@ -179,6 +187,7 @@ export default function HardwareSpikeScreen() {
         openChannelSettings(CHANNEL_IDS.ordersUrgent);
         setLastLog("Opened orders_urgent_v1 DND override setting.");
       }
+      refreshStatus();
     }
   };
 
@@ -190,6 +199,7 @@ export default function HardwareSpikeScreen() {
     if (step.id === "fullscreen_dnd") {
       openChannelSettings(CHANNEL_IDS.ordersUrgent);
       setLastLog("Opened orders_urgent_v1 channel DND setting.");
+      refreshStatus();
     }
   };
 
@@ -239,10 +249,16 @@ export default function HardwareSpikeScreen() {
             <Text
               style={[
                 styles.metaBadge,
-                nativeReady ? styles.metaBadgeOk : styles.metaBadgeWarn,
+                nativeReady || Platform.OS === "web"
+                  ? styles.metaBadgeOk
+                  : styles.metaBadgeWarn,
               ]}
             >
-              {nativeReady ? "NATIVE LINKED" : "JS PREVIEW"}
+              {nativeReady
+                ? "NATIVE LINKED"
+                : Platform.OS === "web"
+                  ? "WEB AUDIO SIM"
+                  : "JS PREVIEW"}
             </Text>
           </View>
 
@@ -378,6 +394,7 @@ export default function HardwareSpikeScreen() {
                 onPress={() => {
                   openUnknownSourcesSettings();
                   setLastLog("Opened Install Unknown Apps setting.");
+                  refreshStatus();
                 }}
                 style={styles.stepBtnSecondary}
               >

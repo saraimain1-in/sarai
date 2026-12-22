@@ -5,8 +5,12 @@ const config: ExpoConfig = {
   slug: "sarai-desk",
   scheme: "saraidesk",
   version: "0.1.0",
-  platforms: ["android"],
+  platforms: ["android", "web"],
   userInterfaceStyle: "dark",
+  web: {
+    bundler: "metro",
+    output: "single",
+  },
   runtimeVersion: {
     policy: "appVersion",
   },

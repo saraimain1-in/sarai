@@ -20,6 +20,7 @@ import {
   ensureChannels,
   getActiveAlarmPayload,
   isAlarmRinging,
+  subscribeAlarmTriggered,
 } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "../lib/alarm-payload";
 
@@ -49,12 +50,18 @@ export default function RootLayout() {
     };
 
     syncActiveRing();
+    const unsubTriggered = subscribeAlarmTriggered((payload) => {
+      router.push(buildIncomingRingHref(payload));
+    });
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") {
         syncActiveRing();
       }
     });
-    return () => sub.remove();
+    return () => {
+      unsubTriggered();
+      sub.remove();
+    };
   }, [pathname, router]);
 
   if (!fontsLoaded) {
