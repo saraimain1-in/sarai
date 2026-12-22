@@ -9,14 +9,14 @@ export type Database = {
           Tables: {
             "alerts": {
                   Row: {
-                    "action_count": number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at": string,"grace_expires_at": string | null,"hotel_id": string,"id": string,"metadata": NonNullable<Json>,"resolved_at": string | null,"resolved_by": string | null,"room_id": string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id": string | null,"summary": string,"trigger_phone_e164": string | null,"updated_at": string
+                    "action_count": number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at": string,"grace_expires_at": string | null,"hotel_id": string,"id": string,"metadata": NonNullable<Json>,"order_id": string | null,"resolved_at": string | null,"resolved_by": string | null,"room_id": string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id": string | null,"summary": string,"trigger_phone_e164": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action_count"?: number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id": string,"id"?: string,"metadata"?: NonNullable<Json>,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary": string,"trigger_phone_e164"?: string | null,"updated_at"?: string
+                    "action_count"?: number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id": string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary": string,"trigger_phone_e164"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "action_count"?: number,"alert_type"?: Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id"?: string,"id"?: string,"metadata"?: NonNullable<Json>,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity"?: Database["public"]['Enums']["alert_severity"],"status"?: Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary"?: string,"trigger_phone_e164"?: string | null,"updated_at"?: string
+                    "action_count"?: number,"alert_type"?: Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id"?: string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity"?: Database["public"]['Enums']["alert_severity"],"status"?: Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary"?: string,"trigger_phone_e164"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -24,6 +24,12 @@ export type Database = {
       columns: ["hotel_id"]
 isOneToOne: false
       referencedRelation: "hotels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "alerts_resolved_by_fkey"

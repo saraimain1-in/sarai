@@ -157,19 +157,23 @@ describe("07 — Step 3 Guest Wall QR RPCs, Night Lock Suppression, Order Tracke
     expect(morningRes.error).toBeNull();
     expect(morningRes.data.delivery_mode).toBe("morning_scheduled");
 
+    // Live kitchen/desk siren outbox MUST stay 0 for morning_scheduled
     const liveOutbox = await env.pg.query(
-      `SELECT COUNT(*)::int AS cnt FROM public.notification_outbox WHERE order_id = $1`,
+      `SELECT COUNT(*)::int AS cnt FROM public.notification_outbox
+       WHERE order_id = $1 AND channel IN ('fcm_desk', 'fcm_kitchen')`,
       [morningRes.data.order_id],
     );
     expect(liveOutbox.rows[0].cnt).toBe(0);
 
-    const graceAlert = await env.pg.query(
-      `SELECT status, action_count FROM public.alerts
-       WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity'`,
-      [env.hotelA.rooms.r101.id],
+    // Vacant-room order emits its OWN open Crimson alert with order_id + owner fan-out
+    const orderAlert = await env.pg.query(
+      `SELECT id, order_id, status, severity FROM public.alerts
+       WHERE room_id = $1 AND order_id = $2 AND alert_type = 'unregistered_qr_activity'`,
+      [env.hotelA.rooms.r101.id, morningRes.data.order_id],
     );
-    expect(graceAlert.rows.length).toBe(1);
-    expect(graceAlert.rows[0].status).toBe("pending_grace");
+    expect(orderAlert.rows.length).toBe(1);
+    expect(orderAlert.rows[0].status).toBe("open");
+    expect(orderAlert.rows[0].severity).toBe("crimson");
 
     const deskNudge = await env.pg.query(
       `SELECT COUNT(*)::int AS cnt FROM public.desk_nudges

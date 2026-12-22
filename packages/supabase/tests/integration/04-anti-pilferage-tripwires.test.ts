@@ -72,7 +72,25 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
     expect(outbox.rows[0].cnt).toBe(0);
   });
 
-  it("deduplicates repeat actions, enforces order idempotency_key, splits department outbox, and cancels grace alert on <10m check-in", async () => {
+  it("deduplicates wifi_unlocks, emits separate Crimson alerts for every vacant-room order/waiter call, enforces idempotency_key, splits department outbox, and clears grace alert + desk_nudges on check-in", async () => {
+    // Repeat wifi_unlock on vacant room 101 deduplicates into the SAME single pending_grace alert (action_count = 2)
+    await env.anon.rpc("handle_qr_action", {
+      p_qr_token: env.hotelA.rooms.r101.qrToken,
+      p_qr_session_version: 1,
+      p_action_type: "wifi_unlock",
+      p_guest_name: "Walk-in WiFi Guest",
+      p_guest_phone_e164: "+919811112222",
+    });
+
+    const wifiOnly = await env.pg.query(
+      `SELECT id, action_count, status FROM public.alerts
+       WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity' AND order_id IS NULL`,
+      [env.hotelA.rooms.r101.id],
+    );
+    expect(wifiOnly.rows.length).toBe(1);
+    expect(wifiOnly.rows[0].status).toBe("pending_grace");
+    expect(wifiOnly.rows[0].action_count).toBe(2);
+
     const foodKey = randomUUID();
     const firstFood = await env.anon.rpc("handle_qr_action", {
       p_qr_token: env.hotelA.rooms.r101.qrToken,
@@ -88,7 +106,7 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
     expect(firstFood.data.department).toBe("kitchen");
     expect(firstFood.data.total_amount).toBe(80);
 
-    // Retry with identical idempotency_key -> replayed, no duplicate order or action_count bump
+    // Retry with identical idempotency_key -> replayed, no duplicate order or duplicate alert
     const dupFood = await env.anon.rpc("handle_qr_action", {
       p_qr_token: env.hotelA.rooms.r101.qrToken,
       p_qr_session_version: 1,
@@ -118,19 +136,19 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
     expect(rsRes.data.department).toBe("room_service");
 
     const rsOutbox = await env.pg.query<{ channel: string }>(
-      `SELECT channel FROM public.notification_outbox WHERE order_id = $1`,
+      `SELECT channel FROM public.notification_outbox WHERE order_id = $1 AND channel IN ('fcm_desk', 'fcm_kitchen')`,
       [rsRes.data.order_id],
     );
     expect(rsOutbox.rows.map((r) => r.channel)).toEqual(["fcm_desk"]);
 
     const kitOutbox = await env.pg.query<{ channel: string }>(
-      `SELECT channel FROM public.notification_outbox WHERE order_id = $1`,
+      `SELECT channel FROM public.notification_outbox WHERE order_id = $1 AND channel IN ('fcm_desk', 'fcm_kitchen')`,
       [firstFood.data.order_id],
     );
     expect(kitOutbox.rows.map((r) => r.channel).sort()).toEqual(["fcm_desk", "fcm_kitchen"]);
 
-    // Waiter call deduplicates into same single pending_grace alert (wifi + food + room_service + waiter = 4)
-    await env.anon.rpc("handle_qr_action", {
+    // Waiter call also emits its own separate Crimson alert
+    const waiterRes = await env.anon.rpc("handle_qr_action", {
       p_qr_token: env.hotelA.rooms.r101.qrToken,
       p_qr_session_version: 1,
       p_action_type: "waiter_call",
@@ -139,16 +157,28 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
       p_delivery_mode: "live",
       p_idempotency_key: randomUUID(),
     });
+    expect(waiterRes.error).toBeNull();
 
-    const dedup = await env.pg.query(
-      `SELECT COUNT(*)::int AS cnt, MAX(action_count)::int AS acts
-       FROM public.alerts WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity'`,
+    // Separate Crimson alerts exist for food, room_service, and waiter_call (3 alerts) + 1 Wi-Fi grace alert
+    const orderAlerts = await env.pg.query(
+      `SELECT id, order_id, status, severity FROM public.alerts
+       WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity' AND order_id IS NOT NULL`,
       [env.hotelA.rooms.r101.id],
     );
-    expect(dedup.rows[0].cnt).toBe(1);
-    expect(dedup.rows[0].acts).toBe(4);
+    expect(orderAlerts.rows.length).toBe(3);
+    for (const row of orderAlerts.rows) {
+      expect(row.status).toBe("open");
+      expect(row.severity).toBe("crimson");
+      // Owner A1 (fcm+tg) + Owner A2 (fcm) = 3 owner outbox rows per order alert
+      const ownerPush = await env.pg.query(
+        `SELECT COUNT(*)::int AS cnt FROM public.notification_outbox
+         WHERE alert_id = $1 AND channel IN ('fcm_owner', 'telegram_owner')`,
+        [row.id],
+      );
+      expect(ownerPush.rows[0].cnt).toBe(3);
+    }
 
-    // Check in within 10-min grace window -> resolves alert quietly as info & links orders
+    // Check in within 10-min grace window -> resolves Wi-Fi grace alert quietly as info, links orders, and resolves desk_nudge
     const checkin = await env.frontDeskA.client.rpc("create_checkin", {
       p_hotel_id: env.hotelA.hotelId,
       p_room_id: env.hotelA.rooms.r101.id,
@@ -163,11 +193,19 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
     expect(checkin.data.linked_orders).toBe(3);
 
     const resolved = await env.pg.query(
-      `SELECT status, severity FROM public.alerts WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity'`,
+      `SELECT status, severity FROM public.alerts
+       WHERE room_id = $1 AND alert_type = 'unregistered_qr_activity' AND order_id IS NULL`,
       [env.hotelA.rooms.r101.id],
     );
     expect(resolved.rows[0].status).toBe("resolved_auto");
     expect(resolved.rows[0].severity).toBe("info");
+
+    const openNudges = await env.pg.query(
+      `SELECT COUNT(*)::int AS cnt FROM public.desk_nudges
+       WHERE room_id = $1 AND nudge_type = 'vacant_qr_checkin' AND is_resolved = false`,
+      [env.hotelA.rooms.r101.id],
+    );
+    expect(openNudges.rows[0].cnt).toBe(0);
   });
 
   it("escalates expired grace-window alert to Crimson + Owner fan-out, and supports 1-tap False Alarm Whitelist", async () => {
@@ -226,6 +264,67 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
       [env.hotelA.rooms.r102.id],
     );
     expect(openAfter.rows[0].cnt).toBe(0);
+  });
+
+  it("unconditionally auto-clears Front Desk vacant_qr_checkin nudge on check-in even after grace expiry", async () => {
+    const latePhone = "+919833339999";
+    // Use room 103 (vacant)
+    const wifiRes = await env.anon.rpc("handle_qr_action", {
+      p_qr_token: env.hotelA.rooms.r103.qrToken,
+      p_qr_session_version: 1,
+      p_action_type: "wifi_unlock",
+      p_guest_name: "Late Check-in Guest",
+      p_guest_phone_e164: latePhone,
+    });
+    expect(wifiRes.error).toBeNull();
+
+    // Expire grace window & escalate alert to 'open' (so v_resolved_grace will be 0 on check-in)
+    await env.pg.query(
+      `UPDATE public.alerts SET grace_expires_at = now() - interval '2 minutes'
+       WHERE room_id = $1 AND status = 'pending_grace'`,
+      [env.hotelA.rooms.r103.id],
+    );
+    await env.service.rpc("escalate_expired_grace_alerts");
+
+    const beforeCheckin = await env.pg.query(
+      `SELECT COUNT(*)::int AS cnt FROM public.desk_nudges
+       WHERE room_id = $1 AND nudge_type = 'vacant_qr_checkin' AND is_resolved = false`,
+      [env.hotelA.rooms.r103.id],
+    );
+    expect(beforeCheckin.rows[0].cnt).toBe(1);
+
+    const checkin = await env.frontDeskA.client.rpc("create_checkin", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r103.id,
+      p_guest_name: "Late Check-in Guest",
+      p_guest_phone_e164: latePhone,
+      p_nightly_tariff: 2000,
+      p_planned_checkout_date: tomorrowIstDate(),
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(checkin.error).toBeNull();
+    expect(checkin.data.resolved_grace_alerts).toBe(0);
+
+    const afterCheckin = await env.pg.query(
+      `SELECT COUNT(*)::int AS cnt FROM public.desk_nudges
+       WHERE room_id = $1 AND nudge_type = 'vacant_qr_checkin' AND is_resolved = false`,
+      [env.hotelA.rooms.r103.id],
+    );
+    expect(afterCheckin.rows[0].cnt).toBe(0);
+
+    // Checkout room 103 back to vacant so subsequent tests have a clean room
+    const co = await env.frontDeskA.client.rpc("checkout_stay", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: checkin.data.stay_id,
+      p_next_room_status: "vacant",
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(co.error).toBeNull();
+    // Reset room 103 qr_session_version to 1 for downstream test in this file
+    await env.pg.query(
+      `UPDATE public.rooms SET qr_session_version = 1 WHERE id = $1`,
+      [env.hotelA.rooms.r103.id],
+    );
   });
 
   it("handles seasonal floor rates, room shift & checkout STALE_QR_SESSION, <8h short stay, and same-day return-code block", async () => {

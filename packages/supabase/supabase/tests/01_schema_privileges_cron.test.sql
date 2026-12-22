@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(51);
+SELECT plan(52);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -184,6 +184,7 @@ SELECT ok(
   'ad_placement enum includes guest_post_order'
 );
 SELECT has_column('public', 'desk_nudges', 'order_id', 'desk_nudges.order_id exists');
+SELECT has_column('public', 'alerts', 'order_id', 'alerts.order_id exists');
 SELECT ok(
   has_function_privilege('anon', 'public.get_guest_order_status(uuid, integer, uuid[])', 'EXECUTE')
   AND has_function_privilege('anon', 'public.nudge_guest_order(uuid, integer, uuid)', 'EXECUTE'),

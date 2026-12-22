@@ -192,7 +192,16 @@ test.describe.serial("Step 3 Guest Wall QR Webapp E2E (390x844 mobile)", () => {
     await rest(`platform_guests?guest_name=eq.${encodeURIComponent("E2E Guest")}`, {
       method: "DELETE",
     });
-    await rest(`hotels?id=eq.${fx.hotelId}`, { method: "DELETE" });
+    // hotel_activity_logs is strictly append-only (trg_hotel_activity_logs_immutable),
+    // so PostgREST DELETE on a hotel that generated forensic audit rows returns 42501.
+    try {
+      await rest(`hotels?id=eq.${fx.hotelId}`, { method: "DELETE" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (!msg.includes("hotel_activity_logs is append-only")) {
+        throw err;
+      }
+    }
   });
 
   test("E2E-01: read-only scan leaks zero wifi_password in DOM/RSC, fires 0 alerts/nudges, zero @supabase/zod in client JS, and app assets < 80 KB gzipped", async ({
