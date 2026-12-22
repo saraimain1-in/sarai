@@ -1,0 +1,26 @@
+{
+  "name": "sarai-desk-monorepo",
+  "private": true,
+  "packageManager": "pnpm@10.23.0",
+  "scripts": {
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "build": "turbo run build",
+    "expo-doctor": "pnpm --filter @sarai/staff-android run doctor",
+    "db:start": "pnpm --filter @sarai/supabase run start",
+    "db:reset": "pnpm --filter @sarai/supabase run reset",
+    "db:types": "pnpm --filter @sarai/supabase run gen:types"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "react": "19.3.0",
+      "react-dom": "19.3.0"
+    }
+  }
+}

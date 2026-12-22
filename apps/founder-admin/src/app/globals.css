@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --sarai-canvas-dark: #0a0a0a;
+  --sarai-surface-dark: #121214;
+  --sarai-hairline-dark: #222226;
+  --sarai-surface-light: #ffffff;
+  --sarai-ink-primary: #0d0d0d;
+  --sarai-radius-none: 0px;
+}
+
+* {
+  border-radius: var(--sarai-radius-none);
+}
+
+body {
+  background-color: var(--sarai-canvas-dark);
+  color: #ffffff;
+  font-family: var(--font-plus-jakarta-sans), system-ui, sans-serif;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}

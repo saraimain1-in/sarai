@@ -1,0 +1,420 @@
+import { describe, expect, it } from "vitest";
+import {
+  SARAI_COLORS,
+  SARAI_RADIUS,
+  SARAI_TYPOGRAPHY,
+  amendStayFinancialsInputSchema,
+  createCheckinInputSchema,
+  handleQrActionInputSchema,
+  indianPhoneE164Schema,
+  membershipInviteSchema,
+  normalizeIndianPhoneE164,
+  offlineMutationEnvelopeSchema,
+  roleHomePayloadSchema,
+} from "../index";
+
+const UUID_1 = "11111111-1111-4111-8111-111111111111";
+const UUID_2 = "22222222-2222-4222-8222-222222222222";
+const UUID_3 = "33333333-3333-4333-8333-333333333333";
+const ISO_NOW = "2026-12-22T06:00:00.000Z";
+
+describe("Indian phone normalization", () => {
+  it("normalizes 10-digit, 0-prefixed, 91-prefixed, and spaced +91 numbers", () => {
+    expect(normalizeIndianPhoneE164("9876543210")).toBe("+919876543210");
+    expect(normalizeIndianPhoneE164("09876543210")).toBe("+919876543210");
+    expect(normalizeIndianPhoneE164("919876543210")).toBe("+919876543210");
+    expect(normalizeIndianPhoneE164("+91 98765-43210")).toBe("+919876543210");
+    expect(indianPhoneE164Schema.parse("98765 43210")).toBe("+919876543210");
+  });
+
+  it("rejects invalid prefixes, short numbers, and non-Indian codes", () => {
+    expect(() => normalizeIndianPhoneE164("+911234567890")).toThrow();
+    expect(() => normalizeIndianPhoneE164("5876543210")).toThrow();
+    expect(() => normalizeIndianPhoneE164("987654321")).toThrow();
+    expect(indianPhoneE164Schema.safeParse("+14155551234").success).toBe(false);
+    expect(indianPhoneE164Schema.safeParse("+910000000000").success).toBe(false);
+  });
+});
+
+describe("Sarai design tokens guard", () => {
+  it("enforces 0px border radius and approved non-serif font pairing", () => {
+    expect(SARAI_RADIUS.none).toBe(0);
+    expect(SARAI_COLORS.canvasDark).toBe("#0A0A0A");
+    expect(SARAI_COLORS.surfaceLight).toBe("#FFFFFF");
+    expect(SARAI_TYPOGRAPHY.displayFont).toBe("Plus Jakarta Sans");
+    expect(SARAI_TYPOGRAPHY.monoFont).toBe("JetBrains Mono");
+    expect(SARAI_TYPOGRAPHY.tabularNums).toBe(true);
+
+    const serialized = JSON.stringify({
+      SARAI_RADIUS,
+      SARAI_COLORS,
+      SARAI_TYPOGRAPHY,
+    }).toLowerCase();
+
+    for (const banned of [
+      "playfair",
+      "georgia",
+      "times",
+      "merriweather",
+      "serif",
+    ]) {
+      expect(serialized).not.toContain(banned);
+    }
+  });
+});
+
+describe("QR guest action & department/delivery_mode schemas", () => {
+  it("defaults sarai_marketing_opt_in to false for wifi_unlock and forbids order items", () => {
+    const parsed = handleQrActionInputSchema.parse({
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      action_type: "wifi_unlock",
+      guest_name: "Aarav",
+      guest_phone_e164: "9876543210",
+    });
+
+    expect(parsed.sarai_marketing_opt_in).toBe(false);
+    expect(parsed.guest_phone_e164).toBe("+919876543210");
+
+    const withItems = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      action_type: "wifi_unlock",
+      guest_name: "Aarav",
+      guest_phone_e164: "9876543210",
+      items: [
+        {
+          menu_item_id: UUID_2,
+          name: "Masala Chai",
+          quantity: 1,
+          unit_price: 40,
+        },
+      ],
+    });
+    expect(withItems.success).toBe(false);
+  });
+
+  it("validates food_order department='kitchen' and morning_scheduled slot requirement", () => {
+    const validMorning = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 2,
+      action_type: "food_order",
+      department: "kitchen",
+      delivery_mode: "morning_scheduled",
+      scheduled_slot: "08:00-08:30",
+      guest_name: "Meera",
+      guest_phone_e164: "9876543210",
+      items: [
+        {
+          menu_item_id: UUID_2,
+          name: "Aloo Paratha",
+          quantity: 2,
+          unit_price: 120,
+        },
+      ],
+    });
+    expect(validMorning.success).toBe(true);
+
+    const missingSlot = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 2,
+      action_type: "food_order",
+      department: "kitchen",
+      delivery_mode: "morning_scheduled",
+      guest_name: "Meera",
+      guest_phone_e164: "9876543210",
+      items: [
+        {
+          menu_item_id: UUID_2,
+          name: "Aloo Paratha",
+          quantity: 2,
+          unit_price: 120,
+        },
+      ],
+    });
+    expect(missingSlot.success).toBe(false);
+
+    const wrongDepartment = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 2,
+      action_type: "food_order",
+      department: "room_service",
+      delivery_mode: "live",
+      guest_name: "Meera",
+      guest_phone_e164: "9876543210",
+      items: [
+        {
+          menu_item_id: UUID_2,
+          name: "Maggi",
+          quantity: 1,
+          unit_price: 80,
+        },
+      ],
+    });
+    expect(wrongDepartment.success).toBe(false);
+  });
+
+  it("enforces department='room_service' and delivery_mode='live' for waiter_call and room_service_request", () => {
+    const validWaiter = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      action_type: "waiter_call",
+      department: "room_service",
+      delivery_mode: "live",
+      guest_name: "Kabir",
+      guest_phone_e164: "9876543210",
+    });
+    expect(validWaiter.success).toBe(true);
+
+    const wrongWaiterDept = handleQrActionInputSchema.safeParse({
+      qr_token: UUID_1,
+      qr_session_version: 1,
+      action_type: "waiter_call",
+      department: "kitchen",
+      delivery_mode: "live",
+      guest_name: "Kabir",
+      guest_phone_e164: "9876543210",
+    });
+    expect(wrongWaiterDept.success).toBe(false);
+  });
+});
+
+describe("Check-in, financial amendments, and membership pre-invites", () => {
+  it("rejects negative tariffs or advances in check-ins", () => {
+    const negTariff = createCheckinInputSchema.safeParse({
+      hotel_id: UUID_1,
+      room_id: UUID_2,
+      guest_name: "Rohan",
+      guest_phone_e164: "9876543210",
+      nightly_tariff: -500,
+      planned_checkout_date: "2026-12-24",
+      source: "walk_in",
+      guest_count: 2,
+      advance_paid: 0,
+      advance_payment_mode: "cash",
+      client_recorded_at: ISO_NOW,
+      mutation_uuid: UUID_3,
+    });
+    expect(negTariff.success).toBe(false);
+
+    const negAdvance = createCheckinInputSchema.safeParse({
+      hotel_id: UUID_1,
+      room_id: UUID_2,
+      guest_name: "Rohan",
+      guest_phone_e164: "9876543210",
+      nightly_tariff: 2500,
+      planned_checkout_date: "2026-12-24",
+      source: "walk_in",
+      guest_count: 2,
+      advance_paid: -100,
+      advance_payment_mode: "cash",
+      client_recorded_at: ISO_NOW,
+      mutation_uuid: UUID_3,
+    });
+    expect(negAdvance.success).toBe(false);
+  });
+
+  it("requires amendment reason and at least one changed financial field", () => {
+    const noFields = amendStayFinancialsInputSchema.safeParse({
+      hotel_id: UUID_1,
+      stay_id: UUID_2,
+      reason: "Owner approved discount",
+    });
+    expect(noFields.success).toBe(false);
+
+    const shortReason = amendStayFinancialsInputSchema.safeParse({
+      hotel_id: UUID_1,
+      stay_id: UUID_2,
+      new_nightly_tariff: 1800,
+      reason: "ok",
+    });
+    expect(shortReason.success).toBe(false);
+
+    const valid = amendStayFinancialsInputSchema.safeParse({
+      hotel_id: UUID_1,
+      stay_id: UUID_2,
+      new_nightly_tariff: 1800,
+      reason: "Early bird negotiated rate",
+    });
+    expect(valid.success).toBe(true);
+  });
+
+  it("supports pre-invited co-owner membership with nullable user_id while requiring user_id for active status", () => {
+    const invited = membershipInviteSchema.safeParse({
+      hotel_id: UUID_1,
+      user_id: null,
+      phone_e164: "9876543210",
+      role: "owner",
+      status: "invited",
+      display_name: "Co-Owner Rajesh",
+    });
+    expect(invited.success).toBe(true);
+
+    const activeWithoutUser = membershipInviteSchema.safeParse({
+      hotel_id: UUID_1,
+      user_id: null,
+      phone_e164: "9876543210",
+      role: "owner",
+      status: "active",
+      display_name: "Co-Owner Rajesh",
+    });
+    expect(activeWithoutUser.success).toBe(false);
+  });
+});
+
+describe("Offline mutation envelope & strict role payload isolation", () => {
+  it("requires mutation_uuid and ISO client_recorded_at", () => {
+    const valid = offlineMutationEnvelopeSchema.safeParse({
+      type: "toggle_night_lock",
+      mutation_uuid: UUID_1,
+      client_recorded_at: ISO_NOW,
+      payload: {
+        hotel_id: UUID_2,
+        accepting_live_orders: false,
+        client_recorded_at: ISO_NOW,
+        mutation_uuid: UUID_1,
+      },
+    });
+    expect(valid.success).toBe(true);
+
+    const missingUuid = offlineMutationEnvelopeSchema.safeParse({
+      type: "toggle_night_lock",
+      client_recorded_at: ISO_NOW,
+      payload: {
+        hotel_id: UUID_2,
+        accepting_live_orders: false,
+        client_recorded_at: ISO_NOW,
+        mutation_uuid: UUID_1,
+      },
+    });
+    expect(missingUuid.success).toBe(false);
+  });
+
+  it("rejects forbidden revenue/alert fields on front_desk payloads", () => {
+    const leaked = roleHomePayloadSchema.safeParse({
+      role: "front_desk",
+      hotel_id: UUID_1,
+      snapshot: {
+        occupied_rooms: 4,
+        total_rooms: 10,
+        upcoming_bookings_today: 1,
+        next_arrival_time: "14:00",
+        upcoming_bookings_tomorrow: 2,
+        active_kitchen_orders: 1,
+        active_room_service_orders: 0,
+        logged_revenue_today: 12000,
+      },
+      rooms: [],
+      desk_nudges: [],
+      bookings: [],
+      orders: [],
+      accepting_live_orders: true,
+    });
+    expect(leaked.success).toBe(false);
+
+    const leakedAlerts = roleHomePayloadSchema.safeParse({
+      role: "front_desk",
+      hotel_id: UUID_1,
+      snapshot: {
+        occupied_rooms: 4,
+        total_rooms: 10,
+        upcoming_bookings_today: 1,
+        next_arrival_time: "14:00",
+        upcoming_bookings_tomorrow: 2,
+        active_kitchen_orders: 1,
+        active_room_service_orders: 0,
+      },
+      rooms: [],
+      desk_nudges: [],
+      bookings: [],
+      orders: [],
+      accepting_live_orders: true,
+      alerts: [],
+    });
+    expect(leakedAlerts.success).toBe(false);
+  });
+
+  it("rejects phone numbers, room matrix, sponsor cards, and room_service orders on kitchen payloads", () => {
+    const leakedPhone = roleHomePayloadSchema.safeParse({
+      role: "kitchen",
+      hotel_id: UUID_1,
+      snapshot: {
+        new_orders: 1,
+        preparing_orders: 0,
+        done_today: 4,
+      },
+      live_orders: [
+        {
+          id: UUID_2,
+          room_label: "102",
+          department: "kitchen",
+          delivery_mode: "live",
+          scheduled_slot: null,
+          status: "new",
+          items: [{ name: "Chai", quantity: 2, notes: null }],
+          created_at: ISO_NOW,
+          guest_phone_e164: "+919876543210",
+        },
+      ],
+      morning_preorders: [],
+      menu_stock: [],
+    });
+    expect(leakedPhone.success).toBe(false);
+
+    const leakedRoomService = roleHomePayloadSchema.safeParse({
+      role: "kitchen",
+      hotel_id: UUID_1,
+      snapshot: {
+        new_orders: 1,
+        preparing_orders: 0,
+        done_today: 4,
+      },
+      live_orders: [
+        {
+          id: UUID_2,
+          room_label: "102",
+          department: "room_service",
+          delivery_mode: "live",
+          scheduled_slot: null,
+          status: "new",
+          items: [{ name: "Extra Quilt", quantity: 1, notes: null }],
+          created_at: ISO_NOW,
+        },
+      ],
+      morning_preorders: [],
+      menu_stock: [],
+    });
+    expect(leakedRoomService.success).toBe(false);
+
+    const leakedSponsor = roleHomePayloadSchema.safeParse({
+      role: "kitchen",
+      hotel_id: UUID_1,
+      snapshot: {
+        new_orders: 0,
+        preparing_orders: 0,
+        done_today: 0,
+      },
+      live_orders: [],
+      morning_preorders: [],
+      menu_stock: [],
+      sponsor_card: null,
+    });
+    expect(leakedSponsor.success).toBe(false);
+
+    const validOwner = roleHomePayloadSchema.safeParse({
+      role: "owner",
+      hotel_id: UUID_1,
+      snapshot: {
+        logged_revenue_today: 18500,
+        occupied_rooms: 7,
+        total_rooms: 10,
+        active_kitchen_orders: 2,
+        active_room_service_orders: 1,
+      },
+      alerts: [],
+      rooms: [],
+      sponsor_card: null,
+    });
+    expect(validOwner.success).toBe(true);
+  });
+});

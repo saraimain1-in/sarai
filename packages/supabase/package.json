@@ -1,0 +1,26 @@
+{
+  "name": "@sarai/supabase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "supabase start",
+    "stop": "supabase stop",
+    "reset": "supabase db reset",
+    "test:db": "supabase test db",
+    "gen:types": "supabase gen types typescript --local > ../shared/src/types/database.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"console.log('Checkpoint 0B-2 integration tests arrive in next checkpoint')\""
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "supabase": "^3.7.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
