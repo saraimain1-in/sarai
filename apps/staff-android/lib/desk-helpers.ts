@@ -97,6 +97,7 @@ export function buildWelcomeWhatsAppUrl(input: {
   roomLabel: string;
   guestName: string;
   wifiSsid?: string | null;
+  roomUrl?: string | null;
   tariff: number;
   advancePaid: number;
 }): string {
@@ -107,9 +108,35 @@ export function buildWelcomeWhatsAppUrl(input: {
     `Tariff: Rs.${input.tariff}/night · Advance logged: Rs.${input.advancePaid}`,
   ];
   if (input.wifiSsid) {
-    lines.push(`Wi-Fi: ${input.wifiSsid} (Scan wall QR in your room to connect & order)`);
+    lines.push(`Wi-Fi: ${input.wifiSsid}`);
+  }
+  if (input.roomUrl) {
+    lines.push(`In-room Wi-Fi, Menu & Room Service link: ${input.roomUrl}`);
+  } else if (input.wifiSsid) {
+    lines.push(`(Scan wall QR in your room to connect & order)`);
   }
   lines.push("Have a comfortable stay!");
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+export function buildRoomLinkWhatsAppUrl(input: {
+  phoneE164: string;
+  hotelName: string;
+  roomLabel: string;
+  guestName: string;
+  roomUrl: string;
+  wifiSsid?: string | null;
+}): string {
+  const phone = toWaDigits(input.phoneE164);
+  const lines = [
+    `Hi ${input.guestName}, here is your direct room desk link for ${input.hotelName} (Room ${input.roomLabel}):`,
+    input.roomUrl,
+  ];
+  if (input.wifiSsid) {
+    lines.push(`Open the link to unlock Wi-Fi (${input.wifiSsid}), order food, or call reception.`);
+  } else {
+    lines.push("Open the link to order food, request room service, or call reception.");
+  }
   return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 

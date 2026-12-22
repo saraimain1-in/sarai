@@ -26,6 +26,51 @@ export function buildRoomQrUrl(shortCode: string, domain = getConfiguredQrDomain
   return `https://qr.${cleanDomain || "saraidesk.in"}/c/${cleanCode}`;
 }
 
+/**
+ * Builds the guest-shareable room URL. Uses EXPO_PUBLIC_GUEST_WEB_URL when set
+ * (e.g. local Chrome testing on http://localhost:3000), otherwise falls back to
+ * the permanent owned shortlink domain (https://qr.<domain>/c/<short_code>).
+ */
+export function buildRoomShareUrl(
+  shortCode: string,
+  guestWebBaseUrl = process.env.EXPO_PUBLIC_GUEST_WEB_URL,
+  domain = getConfiguredQrDomain(),
+): string {
+  const cleanCode = encodeURIComponent(shortCode.trim());
+  const base = guestWebBaseUrl?.trim().replace(/\/+$/, "");
+  if (base) {
+    return `${base}/c/${cleanCode}`;
+  }
+  return buildRoomQrUrl(shortCode, domain);
+}
+
+/**
+ * Generates a single crisp SVG path string for react-native-svg (identical on
+ * Android and Chrome Web, avoiding SvgXml web incompatibilities).
+ */
+export function buildQrSvgPathData(url: string): { size: number; path: string } {
+  const qr = QRCode.create(url, { errorCorrectionLevel: "M" });
+  const modules = qr.modules;
+  const count = modules.size;
+  const margin = 1;
+  const parts: string[] = [];
+
+  for (let row = 0; row < count; row += 1) {
+    for (let col = 0; col < count; col += 1) {
+      if (modules.get(row, col)) {
+        const x = col + margin;
+        const y = row + margin;
+        parts.push(`M${x},${y}h1v1h-1z`);
+      }
+    }
+  }
+
+  return {
+    size: count + margin * 2,
+    path: parts.join(""),
+  };
+}
+
 export async function generateQrSvgString(url: string): Promise<string> {
   return QRCode.toString(url, {
     type: "svg",

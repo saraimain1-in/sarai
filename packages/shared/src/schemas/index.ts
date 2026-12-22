@@ -543,6 +543,7 @@ export const roomOperationalDetailSchema = z.strictObject({
     grid_order: z.number().int(),
     floor_rate_off_season: z.number().nonnegative(),
     floor_rate_peak_season: z.number().nonnegative(),
+    short_code: z.string().nullable(),
   }),
   active_season: seasonModeSchema,
   hotel_meta: z.strictObject({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckoutReturnCodeWhatsAppUrl,
+  buildRoomLinkWhatsAppUrl,
   buildWelcomeWhatsAppUrl,
   formatBookingsSnapshotCard,
   formatLockoutRemaining,
@@ -35,12 +36,25 @@ describe("Front Desk & Kitchen KDS helpers", () => {
       roomLabel: "104",
       guestName: "Vikram",
       wifiSsid: "Midway-5G",
+      roomUrl: "https://qr.saraidesk.in/c/sc104",
       tariff: 2500,
       advancePaid: 1000,
     });
     expect(welcome).toContain("https://wa.me/919876543210?text=");
     expect(decodeURIComponent(welcome)).toContain("Room: 104");
     expect(decodeURIComponent(welcome)).toContain("Midway-5G");
+    expect(decodeURIComponent(welcome)).toContain("https://qr.saraidesk.in/c/sc104");
+
+    const roomLinkWa = buildRoomLinkWhatsAppUrl({
+      phoneE164: "+919876543210",
+      hotelName: "Hotel Midway",
+      roomLabel: "104",
+      guestName: "Vikram",
+      roomUrl: "https://qr.saraidesk.in/c/sc104",
+      wifiSsid: "Midway-5G",
+    });
+    expect(roomLinkWa).toContain("https://wa.me/919876543210?text=");
+    expect(decodeURIComponent(roomLinkWa)).toContain("https://qr.saraidesk.in/c/sc104");
 
     const checkout = buildCheckoutReturnCodeWhatsAppUrl({
       phoneE164: "+919876543210",

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildRoomQrUrl, buildWallQrSheetHtml } from "../qr-pdf";
+import {
+  buildQrSvgPathData,
+  buildRoomQrUrl,
+  buildRoomShareUrl,
+  buildWallQrSheetHtml,
+} from "../qr-pdf";
 
 describe("A4 Wall QR SVG & PDF HTML generator", () => {
   it("always encodes permanent owned https://qr.<domain>/c/<short_code> URLs", () => {
@@ -12,6 +17,17 @@ describe("A4 Wall QR SVG & PDF HTML generator", () => {
     const url = buildRoomQrUrl("abc123", "saraidesk.in");
     expect(url).not.toContain("localhost");
     expect(url).not.toContain("127.0.0.1");
+
+    expect(buildRoomShareUrl("abc123", "http://localhost:3000/", "saraidesk.in")).toBe(
+      "http://localhost:3000/c/abc123",
+    );
+    expect(buildRoomShareUrl("abc123", "", "saraidesk.in")).toBe(
+      "https://qr.saraidesk.in/c/abc123",
+    );
+
+    const qrData = buildQrSvgPathData("https://qr.saraidesk.in/c/abc123");
+    expect(qrData.size).toBeGreaterThan(20);
+    expect(qrData.path.startsWith("M")).toBe(true);
   });
 
   it("embeds vector SVGs, custom room labels, paginates 4 stickers per A4 sheet, and uses zero serif fonts", async () => {

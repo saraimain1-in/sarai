@@ -512,6 +512,7 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
         grid_order: 0,
         floor_rate_off_season: 1500,
         floor_rate_peak_season: 3000,
+        short_code: "MDW101",
       },
       active_season: "off_season",
       hotel_meta: {

@@ -28,7 +28,9 @@ import {
 } from "../lib/desk-helpers";
 import type { OfflineExecuteResult } from "../lib/offline-queue/useOfflineSync";
 import type { OfflineMutationType } from "../lib/offline-queue/types";
+import { buildRoomShareUrl } from "../lib/qr-pdf";
 import { supabase } from "../lib/supabase";
+import { RoomQrCard } from "./RoomQrCard";
 
 export interface PrefillBookingInput {
   id: string;
@@ -281,6 +283,9 @@ export function RoomOperationalDrawer({
         roomLabel,
         guestName: cleanName,
         wifiSsid: detail?.hotel_meta.wifi_ssid,
+        roomUrl: detail?.room.short_code
+          ? buildRoomShareUrl(detail.room.short_code)
+          : null,
         tariff: Math.max(0, parsedTariff),
         advancePaid: advNum,
       });
@@ -630,6 +635,17 @@ export function RoomOperationalDrawer({
 
           {isOccupied && stay && !checkoutReceipt ? (
             <>
+              {detail?.room.short_code ? (
+                <RoomQrCard
+                  roomLabel={roomLabel}
+                  shortCode={detail.room.short_code}
+                  hotelName={detail.hotel_meta.name}
+                  guestName={stay.guest_name}
+                  guestPhoneE164={stay.guest_phone_e164}
+                  wifiSsid={detail.hotel_meta.wifi_ssid}
+                />
+              ) : null}
+
               <View style={styles.stayCard}>
                 <View style={styles.stayTop}>
                   <View style={{ flex: 1 }}>

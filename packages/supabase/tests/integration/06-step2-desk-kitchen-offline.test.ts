@@ -161,6 +161,16 @@ describe("06 — Step 2 Front Desk, Kitchen KDS, Pairing Race & Offline Sync", (
     expect(kitchenDetail.error).not.toBeNull();
     expect(kitchenDetail.error!.code).toBe("42501");
 
+    const deskDetail = await env.frontDeskA.client.rpc(
+      "get_room_operational_detail",
+      {
+        p_hotel_id: env.hotelA.hotelId,
+        p_room_id: env.hotelA.rooms.r101.id,
+      },
+    );
+    expect(deskDetail.error).toBeNull();
+    expect(deskDetail.data.room.short_code).toBe(env.hotelA.rooms.r101.shortCode);
+
     const kitchenCheckin = await env.kitchenA.client.rpc("create_checkin", {
       p_hotel_id: env.hotelA.hotelId,
       p_room_id: env.hotelA.rooms.r101.id,
