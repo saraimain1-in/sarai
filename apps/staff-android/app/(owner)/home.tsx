@@ -331,7 +331,17 @@ export default function OwnerHomeScreen() {
                         </Text>
                         {card.ctaRoute ? (
                           <Pressable
-                            onPress={() => router.push(card.ctaRoute!)}
+                            onPress={() => {
+                              const route = card.ctaRoute!;
+                              if (route.startsWith("/(owner)/settings/")) {
+                                router.push({
+                                  pathname: route,
+                                  params: { from: "home" },
+                                });
+                              } else {
+                                router.push(route);
+                              }
+                            }}
                             style={styles.queueCta}
                           >
                             <Text style={styles.queueCtaText}>
@@ -354,7 +364,14 @@ export default function OwnerHomeScreen() {
             <Text style={styles.matrixEyebrow}>
               LIVE ROOMS · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
-            <Pressable onPress={() => router.push("/(owner)/settings/rooms-rates")}>
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/(owner)/settings/rooms-rates",
+                  params: { from: "home" },
+                })
+              }
+            >
               <Text style={styles.matrixLink}>edit rates →</Text>
             </Pressable>
           </View>
@@ -395,7 +412,12 @@ export default function OwnerHomeScreen() {
               return (
                 <Pressable
                   key={room.id}
-                  onPress={() => router.push("/(owner)/settings/rooms-rates")}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/(owner)/settings/rooms-rates",
+                      params: { from: "home" },
+                    })
+                  }
                   style={[
                     styles.roomTile,
                     occupied && !flagged && styles.roomOccupied,

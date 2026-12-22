@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, Copy, Printer } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
@@ -19,7 +19,23 @@ import { supabase } from "../../../lib/supabase";
 
 export default function QrPrintScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
+
+  const handleBack = () => {
+    if (from === "home") {
+      if (router.canGoBack()) {
+        router.back();
+      }
+      router.navigate("/(owner)/home");
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(owner)/settings");
+    }
+  };
 
   const [rooms, setRooms] = useState<QrStickerRoom[]>([]);
   const [wifiSsid, setWifiSsid] = useState<string | null>(null);
@@ -81,7 +97,7 @@ export default function QrPrintScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={handleBack} style={styles.backBtn}>
           <ArrowLeft size={18} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.eyebrow}>VECTOR SVG · 4 STICKERS / A4 PAGE</Text>

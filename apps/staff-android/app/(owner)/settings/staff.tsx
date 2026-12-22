@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, Copy, KeyRound, Share2, Trash2 } from "lucide-react-native";
 import {
@@ -31,7 +31,23 @@ interface MemberRow {
 
 export default function StaffSettingsScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
+
+  const handleBack = () => {
+    if (from === "home") {
+      if (router.canGoBack()) {
+        router.back();
+      }
+      router.navigate("/(owner)/home");
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(owner)/settings");
+    }
+  };
 
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [name, setName] = useState("");
@@ -144,7 +160,7 @@ export default function StaffSettingsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={handleBack} style={styles.backBtn}>
           <ArrowLeft size={18} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.eyebrow}>ADDITIVE MEMBERSHIPS · AUTO-WHITELIST</Text>

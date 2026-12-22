@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
@@ -26,7 +26,23 @@ interface EditableRoom {
 
 export default function RoomsRatesScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId } = useAppContext();
+
+  const handleBack = () => {
+    if (from === "home") {
+      if (router.canGoBack()) {
+        router.back();
+      }
+      router.navigate("/(owner)/home");
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(owner)/settings");
+    }
+  };
   const [rooms, setRooms] = useState<EditableRoom[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -87,7 +103,7 @@ export default function RoomsRatesScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={handleBack} style={styles.backBtn}>
           <ArrowLeft size={18} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.eyebrow}>IMMUTABLE QR · AUDITED RENAMES</Text>
