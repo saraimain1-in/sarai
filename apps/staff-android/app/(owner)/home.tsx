@@ -18,8 +18,10 @@ import {
   type OwnerHomePayload,
 } from "@sarai/shared";
 import { AdSlot } from "../../components/AdSlot";
+import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
 import { useAppContext } from "../../lib/app-context";
+import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
 import { filterMatrixRooms, type RoomFilterPill } from "../../lib/room-presets";
 import { supabase } from "../../lib/supabase";
@@ -34,6 +36,7 @@ export default function OwnerHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<RoomFilterPill>("all");
   const [queueIdx, setQueueIdx] = useState(0);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const queueScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const shellWidth = Math.min(width, 430);
@@ -73,6 +76,10 @@ export default function OwnerHomeScreen() {
   useEffect(() => {
     loadHomeRef.current = loadHome;
   }, [loadHome]);
+
+  const offline = useOfflineSync(activeHotelId, () => {
+    void loadHomeRef.current();
+  });
 
   // Live Supabase Realtime updates (strictly safe operational tables — never order_contacts/platform_guests)
   useEffect(() => {
@@ -412,12 +419,7 @@ export default function OwnerHomeScreen() {
               return (
                 <Pressable
                   key={room.id}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/(owner)/settings/rooms-rates",
-                      params: { from: "home" },
-                    })
-                  }
+                  onPress={() => setSelectedRoomId(room.id)}
                   style={[
                     styles.roomTile,
                     occupied && !flagged && styles.roomOccupied,
@@ -460,6 +462,23 @@ export default function OwnerHomeScreen() {
           <AdSlot card={payload?.sponsor_card ?? null} />
         </View>
       </ScrollView>
+
+      <RoomOperationalDrawer
+        visible={Boolean(selectedRoomId)}
+        hotelId={activeHotelId}
+        roomId={selectedRoomId}
+        roomFallbackLabel={
+          payload?.rooms.find((r) => r.id === selectedRoomId)?.label
+        }
+        allRooms={(payload?.rooms ?? []).map((r) => ({
+          id: r.id,
+          label: r.label,
+          status: r.status,
+        }))}
+        onClose={() => setSelectedRoomId(null)}
+        onMutated={loadHome}
+        executeOrQueue={offline.executeOrQueue}
+      />
     </SafeAreaView>
   );
 }

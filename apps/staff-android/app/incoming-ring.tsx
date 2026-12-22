@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -6,6 +6,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { setShowWhenLocked, stopAlarm } from "../modules/sarai-alarm";
 import { parseIncomingRingParams } from "../lib/alarm-payload";
+import { supabase } from "../lib/supabase";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function IncomingRingScreen() {
   useKeepAwake();
@@ -16,10 +20,16 @@ export default function IncomingRingScreen() {
     subtitle?: string;
     roomLabel?: string;
     orderId?: string;
+    hotelId?: string;
   }>();
 
   const payload = parseIncomingRingParams(params);
   const isTripwire = payload.channel === "owner_tripwire";
+  const canAcceptOrder =
+    !isTripwire &&
+    Boolean(payload.hotelId) &&
+    UUID_REGEX.test(payload.orderId);
+  const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
     setShowWhenLocked(true);
@@ -28,9 +38,23 @@ export default function IncomingRingScreen() {
     };
   }, []);
 
-  const handleSilence = () => {
+  const handleSilence = async () => {
     stopAlarm();
     setShowWhenLocked(false);
+    if (canAcceptOrder && payload.hotelId) {
+      setAccepting(true);
+      try {
+        await supabase.rpc("update_order_status", {
+          p_hotel_id: payload.hotelId,
+          p_order_id: payload.orderId,
+          p_new_status: "preparing",
+        });
+      } catch {
+        // Silence still succeeds even if status update fails offline
+      } finally {
+        setAccepting(false);
+      }
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -76,9 +100,15 @@ export default function IncomingRingScreen() {
       </View>
 
       <View style={styles.footer}>
-        <Pressable onPress={handleSilence} style={styles.silenceBtn}>
+        <Pressable
+          disabled={accepting}
+          onPress={() => void handleSilence()}
+          style={[styles.silenceBtn, accepting && { opacity: 0.7 }]}
+        >
           <Text style={styles.silenceBtnText}>
-            SILENCE & ACKNOWLEDGE →
+            {canAcceptOrder
+              ? "SILENCE & ACCEPT ORDER →"
+              : "SILENCE & ACKNOWLEDGE →"}
           </Text>
         </Pressable>
       </View>

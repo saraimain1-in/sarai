@@ -52,7 +52,7 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
     ).toBe("/(auth)/welcome");
   });
 
-  it("routes invited Front Desk/Kitchen staff to /staff-handoff instead of create-hotel", () => {
+  it("routes staff-only memberships to Front Desk home or Kitchen KDS, and paired devices through staff-pin", () => {
     expect(
       resolvePostAuthRoute({
         hasSession: true,
@@ -61,7 +61,55 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
         staffMemberships: [STAFF_1],
         activeHotelId: null,
       }),
-    ).toBe("/staff-handoff");
+    ).toBe("/(desk)/home");
+
+    expect(
+      resolvePostAuthRoute({
+        hasSession: true,
+        recoverySetupCompleted: false,
+        ownerMemberships: [],
+        staffMemberships: [{ ...STAFF_1, role: "kitchen" }],
+        activeHotelId: null,
+      }),
+    ).toBe("/(kitchen)/kds");
+
+    expect(
+      resolvePostAuthRoute({
+        hasSession: true,
+        recoverySetupCompleted: false,
+        ownerMemberships: [],
+        staffMemberships: [],
+        activeHotelId: null,
+        pairedDevice: {
+          deviceId: "dev-1",
+          membershipId: "ms1",
+          hotelId: HOTEL_1.hotel_id,
+          hotelName: "Hotel Midway",
+          role: "front_desk",
+          displayName: "Reception",
+        },
+        pinUnlocked: false,
+      }),
+    ).toBe("/(auth)/staff-pin");
+
+    expect(
+      resolvePostAuthRoute({
+        hasSession: true,
+        recoverySetupCompleted: false,
+        ownerMemberships: [],
+        staffMemberships: [],
+        activeHotelId: null,
+        pairedDevice: {
+          deviceId: "dev-1",
+          membershipId: "ms2",
+          hotelId: HOTEL_1.hotel_id,
+          hotelName: "Hotel Midway",
+          role: "kitchen",
+          displayName: "Kitchen",
+        },
+        pinUnlocked: true,
+      }),
+    ).toBe("/(kitchen)/kds");
   });
 
   it("forces Owner recovery setup before hotel creation or home (including pre-invited Co-Owner)", () => {
@@ -154,9 +202,11 @@ describe("Deterministic Owner Action Queue priority", () => {
         id: "55555555-5555-4555-8555-555555555555",
         room_id: null,
         guest_name: "Rahul Verma",
+        guest_phone_e164: "+919876543210",
         check_in_date: "2026-12-23",
         expected_arrival_time: "14:00",
         planned_checkout_date: "2026-12-25",
+        quoted_tariff: 2500,
         advance_paid: 1000,
         status: "confirmed",
       },
@@ -218,6 +268,8 @@ describe("isPublicPathname auth session guard", () => {
     expect(isPublicPathname("/")).toBe(true);
     expect(isPublicPathname("/welcome")).toBe(true);
     expect(isPublicPathname("/phone-otp")).toBe(true);
+    expect(isPublicPathname("/staff-pair")).toBe(true);
+    expect(isPublicPathname("/staff-pin")).toBe(true);
     expect(isPublicPathname("/staff-pair-stub")).toBe(true);
     expect(isPublicPathname("/hardware-spike")).toBe(true);
     expect(isPublicPathname("/incoming-ring")).toBe(true);

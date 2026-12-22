@@ -38,7 +38,7 @@ export default function WelcomeScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => router.push("/(auth)/staff-pair-stub")}
+          onPress={() => router.push("/(auth)/staff-pair")}
           style={styles.staffLink}
         >
           <Text style={styles.staffLinkText}>

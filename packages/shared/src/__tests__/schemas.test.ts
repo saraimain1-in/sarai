@@ -11,6 +11,7 @@ import {
   normalizeIndianPhoneE164,
   offlineMutationEnvelopeSchema,
   roleHomePayloadSchema,
+  roomOperationalDetailSchema,
 } from "../index";
 
 const UUID_1 = "11111111-1111-4111-8111-111111111111";
@@ -294,6 +295,7 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
     const leaked = roleHomePayloadSchema.safeParse({
       role: "front_desk",
       hotel_id: UUID_1,
+      active_season: "off_season",
       snapshot: {
         occupied_rooms: 4,
         total_rooms: 10,
@@ -315,6 +317,7 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
     const leakedAlerts = roleHomePayloadSchema.safeParse({
       role: "front_desk",
       hotel_id: UUID_1,
+      active_season: "off_season",
       snapshot: {
         occupied_rooms: 4,
         total_rooms: 10,
@@ -332,6 +335,50 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
       alerts: [],
     });
     expect(leakedAlerts.success).toBe(false);
+
+    const validDesk = roleHomePayloadSchema.safeParse({
+      role: "front_desk",
+      hotel_id: UUID_1,
+      active_season: "off_season",
+      snapshot: {
+        occupied_rooms: 1,
+        total_rooms: 10,
+        upcoming_bookings_today: 1,
+        next_arrival_time: "14:00",
+        upcoming_bookings_tomorrow: 0,
+        active_kitchen_orders: 1,
+        active_room_service_orders: 0,
+      },
+      rooms: [
+        {
+          id: UUID_2,
+          label: "101",
+          tier: "deluxe",
+          status: "occupied",
+          grid_order: 0,
+          active_stay_id: UUID_3,
+          active_guest_name: "Aarav",
+        },
+      ],
+      desk_nudges: [],
+      bookings: [
+        {
+          id: UUID_3,
+          room_id: null,
+          guest_name: "Meera",
+          guest_phone_e164: "+919876543210",
+          check_in_date: "2026-12-23",
+          expected_arrival_time: "14:00",
+          planned_checkout_date: "2026-12-25",
+          quoted_tariff: 2500,
+          advance_paid: 1000,
+          status: "confirmed",
+        },
+      ],
+      orders: [],
+      accepting_live_orders: true,
+    });
+    expect(validDesk.success).toBe(true);
   });
 
   it("rejects phone numbers, room matrix, sponsor cards, and room_service orders on kitchen payloads", () => {
@@ -342,6 +389,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
         new_orders: 1,
         preparing_orders: 0,
         done_today: 4,
+        late_orders_over_20m: 0,
+        out_of_stock_count: 1,
       },
       live_orders: [
         {
@@ -351,6 +400,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
           delivery_mode: "live",
           scheduled_slot: null,
           status: "new",
+          note: null,
+          moved_from_room_label: null,
           items: [{ name: "Chai", quantity: 2, notes: null }],
           created_at: ISO_NOW,
           guest_phone_e164: "+919876543210",
@@ -368,6 +419,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
         new_orders: 1,
         preparing_orders: 0,
         done_today: 4,
+        late_orders_over_20m: 0,
+        out_of_stock_count: 0,
       },
       live_orders: [
         {
@@ -377,6 +430,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
           delivery_mode: "live",
           scheduled_slot: null,
           status: "new",
+          note: null,
+          moved_from_room_label: null,
           items: [{ name: "Extra Quilt", quantity: 1, notes: null }],
           created_at: ISO_NOW,
         },
@@ -393,6 +448,8 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
         new_orders: 0,
         preparing_orders: 0,
         done_today: 0,
+        late_orders_over_20m: 0,
+        out_of_stock_count: 0,
       },
       live_orders: [],
       morning_preorders: [],
@@ -400,6 +457,67 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
       sponsor_card: null,
     });
     expect(leakedSponsor.success).toBe(false);
+
+    const validKitchen = roleHomePayloadSchema.safeParse({
+      role: "kitchen",
+      hotel_id: UUID_1,
+      snapshot: {
+        new_orders: 1,
+        preparing_orders: 0,
+        done_today: 2,
+        late_orders_over_20m: 1,
+        out_of_stock_count: 0,
+      },
+      live_orders: [
+        {
+          id: UUID_2,
+          room_label: "103",
+          department: "kitchen",
+          delivery_mode: "live",
+          scheduled_slot: null,
+          status: "new",
+          note: "No onion",
+          moved_from_room_label: "102",
+          items: [{ name: "Pahadi Maggi", quantity: 2, notes: "Extra hot" }],
+          created_at: ISO_NOW,
+        },
+      ],
+      morning_preorders: [],
+      menu_stock: [
+        {
+          id: UUID_3,
+          name: "Masala Chai",
+          category: "Hot Beverages",
+          dietary: "veg",
+          is_available: true,
+        },
+      ],
+    });
+    expect(validKitchen.success).toBe(true);
+
+    const leakedRoomDetailAlert = roomOperationalDetailSchema.safeParse({
+      room: {
+        id: UUID_1,
+        label: "101",
+        tier: "deluxe",
+        status: "vacant",
+        grid_order: 0,
+        floor_rate_off_season: 1500,
+        floor_rate_peak_season: 3000,
+      },
+      active_season: "off_season",
+      hotel_meta: {
+        name: "Hotel Midway",
+        wifi_ssid: "Midway-5G",
+        upi_vpa: null,
+        reception_phone: "+919800000001",
+      },
+      active_stay: null,
+      room_orders: [],
+      upcoming_bookings: [],
+      alerts: [],
+    });
+    expect(leakedRoomDetailAlert.success).toBe(false);
 
     const validOwner = roleHomePayloadSchema.safeParse({
       role: "owner",

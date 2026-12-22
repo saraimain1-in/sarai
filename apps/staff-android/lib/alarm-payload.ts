@@ -22,7 +22,11 @@ export function normalizeAlarmChannel(raw?: string | null): AlarmChannel {
     : "orders_urgent";
 }
 
-export function buildIncomingRingHref(payload: AlarmPayload) {
+export interface IncomingRingPayload extends AlarmPayload {
+  hotelId?: string;
+}
+
+export function buildIncomingRingHref(payload: IncomingRingPayload) {
   return {
     pathname: "/incoming-ring" as const,
     params: {
@@ -31,6 +35,7 @@ export function buildIncomingRingHref(payload: AlarmPayload) {
       subtitle: payload.subtitle,
       roomLabel: payload.roomLabel,
       orderId: payload.orderId,
+      ...(payload.hotelId ? { hotelId: payload.hotelId } : {}),
     },
   };
 }
@@ -41,7 +46,8 @@ export function parseIncomingRingParams(params: {
   subtitle?: string | string[];
   roomLabel?: string | string[];
   orderId?: string | string[];
-}): AlarmPayload {
+  hotelId?: string | string[];
+}): IncomingRingPayload {
   const first = (value?: string | string[]) =>
     Array.isArray(value) ? value[0] : value;
 
@@ -57,5 +63,6 @@ export function parseIncomingRingParams(params: {
     subtitle: first(params.subtitle)?.trim() || fallback.subtitle,
     roomLabel: first(params.roomLabel)?.trim() || fallback.roomLabel,
     orderId: first(params.orderId)?.trim() || fallback.orderId,
+    hotelId: first(params.hotelId)?.trim() || undefined,
   };
 }

@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(42);
+SELECT plan(45);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -164,6 +164,11 @@ SELECT ok(
   ),
   'rooms and alerts are published to supabase_realtime'
 );
+
+-- 14. Step 2 additive column & operational RPCs exist
+SELECT has_column('public', 'orders', 'moved_from_room_label', 'orders.moved_from_room_label exists');
+SELECT has_function('public', 'get_room_operational_detail', ARRAY['uuid', 'uuid'], 'get_room_operational_detail RPC exists');
+SELECT has_function('public', 'update_order_status', ARRAY['uuid', 'uuid', 'public.order_status'], 'update_order_status RPC exists');
 
 SELECT * FROM finish();
 ROLLBACK;

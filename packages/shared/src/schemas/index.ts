@@ -348,6 +348,7 @@ const roomSummarySchema = z.strictObject({
   status: roomStatusSchema,
   grid_order: z.number().int(),
   active_stay_id: z.uuid().nullable(),
+  active_guest_name: z.string().nullable(),
 });
 
 const alertCardSchema = z.strictObject({
@@ -373,9 +374,11 @@ const bookingSummarySchema = z.strictObject({
   id: z.uuid(),
   room_id: z.uuid().nullable(),
   guest_name: z.string(),
+  guest_phone_e164: z.string(),
   check_in_date: z.iso.date(),
   expected_arrival_time: z.string().nullable(),
   planned_checkout_date: z.iso.date(),
+  quoted_tariff: z.number().nonnegative(),
   advance_paid: z.number().nonnegative(),
   status: bookingStatusSchema,
 });
@@ -385,6 +388,9 @@ const deskOrderSummarySchema = z.strictObject({
   room_label: z.string(),
   department: orderDepartmentSchema,
   delivery_mode: deliveryModeSchema,
+  request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
+  note: z.string().nullable(),
+  moved_from_room_label: z.string().nullable(),
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
   total_amount: z.number().nonnegative(),
@@ -398,6 +404,8 @@ const kitchenOrderCardSchema = z.strictObject({
   delivery_mode: deliveryModeSchema,
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
+  note: z.string().nullable(),
+  moved_from_room_label: z.string().nullable(),
   items: z.array(
     z.strictObject({
       name: z.string(),
@@ -411,6 +419,7 @@ const kitchenOrderCardSchema = z.strictObject({
 const kitchenStockItemSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
+  category: z.string(),
   dietary: dietaryTypeSchema,
   is_available: z.boolean(),
 });
@@ -519,9 +528,80 @@ export const ownerHomePayloadSchema = z.strictObject({
   sponsor_card: sponsorCardSchema.nullable(),
 });
 
+export const roomOperationalDetailSchema = z.strictObject({
+  room: z.strictObject({
+    id: z.uuid(),
+    label: z.string(),
+    tier: z.string(),
+    status: roomStatusSchema,
+    grid_order: z.number().int(),
+    floor_rate_off_season: z.number().nonnegative(),
+    floor_rate_peak_season: z.number().nonnegative(),
+  }),
+  active_season: seasonModeSchema,
+  hotel_meta: z.strictObject({
+    name: z.string(),
+    wifi_ssid: z.string().nullable(),
+    upi_vpa: z.string().nullable(),
+    reception_phone: z.string().nullable(),
+  }),
+  active_stay: z
+    .strictObject({
+      id: z.uuid(),
+      guest_name: z.string(),
+      guest_phone_e164: z.string(),
+      guest_count: z.number().int().min(1),
+      nightly_tariff: z.number().nonnegative(),
+      advance_paid: z.number().nonnegative(),
+      advance_payment_mode: paymentModeSchema,
+      source: staySourceSchema,
+      checked_in_at: z.iso.datetime(),
+      planned_checkout_date: z.iso.date(),
+      is_backfilled: z.boolean(),
+    })
+    .nullable(),
+  room_orders: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      department: orderDepartmentSchema,
+      delivery_mode: deliveryModeSchema,
+      request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
+      status: orderStatusSchema,
+      total_amount: z.number().nonnegative(),
+      note: z.string().nullable(),
+      moved_from_room_label: z.string().nullable(),
+      scheduled_slot: morningSlotSchema.nullable(),
+      items: z.array(
+        z.strictObject({
+          name: z.string(),
+          quantity: z.number().int().min(1),
+          notes: z.string().nullable(),
+        }),
+      ),
+      created_at: z.iso.datetime(),
+    }),
+  ),
+  upcoming_bookings: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      room_id: z.uuid().nullable(),
+      guest_name: z.string(),
+      guest_phone_e164: z.string(),
+      check_in_date: z.iso.date(),
+      expected_arrival_time: z.string().nullable(),
+      planned_checkout_date: z.iso.date(),
+      quoted_tariff: z.number().nonnegative(),
+      advance_paid: z.number().nonnegative(),
+      advance_payment_mode: paymentModeSchema,
+      status: bookingStatusSchema,
+    }),
+  ),
+});
+
 export const frontDeskHomePayloadSchema = z.strictObject({
   role: z.literal("front_desk"),
   hotel_id: z.uuid(),
+  active_season: seasonModeSchema,
   snapshot: z.strictObject({
     occupied_rooms: z.number().int().nonnegative(),
     total_rooms: z.number().int().nonnegative(),
@@ -545,6 +625,8 @@ export const kitchenHomePayloadSchema = z.strictObject({
     new_orders: z.number().int().nonnegative(),
     preparing_orders: z.number().int().nonnegative(),
     done_today: z.number().int().nonnegative(),
+    late_orders_over_20m: z.number().int().nonnegative(),
+    out_of_stock_count: z.number().int().nonnegative(),
   }),
   live_orders: z.array(kitchenOrderCardSchema),
   morning_preorders: z.array(kitchenOrderCardSchema),
@@ -562,6 +644,9 @@ export type CreateCheckinInput = z.infer<typeof createCheckinInputSchema>;
 export type OfflineMutationEnvelope = z.infer<typeof offlineMutationEnvelopeSchema>;
 export type RoleHomePayload = z.infer<typeof roleHomePayloadSchema>;
 export type OwnerHomePayload = z.infer<typeof ownerHomePayloadSchema>;
+export type FrontDeskHomePayload = z.infer<typeof frontDeskHomePayloadSchema>;
+export type KitchenHomePayload = z.infer<typeof kitchenHomePayloadSchema>;
+export type RoomOperationalDetail = z.infer<typeof roomOperationalDetailSchema>;
 export type MembershipInvite = z.infer<typeof membershipInviteSchema>;
 export type OcrMenuItem = z.infer<typeof ocrMenuItemSchema>;
 export type HotelWizardInput = z.infer<typeof hotelWizardInputSchema>;

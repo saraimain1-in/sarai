@@ -112,11 +112,15 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)/welcome" />
               <Stack.Screen name="(auth)/phone-otp" />
               <Stack.Screen name="(auth)/recovery-setup" />
+              <Stack.Screen name="(auth)/staff-pair" />
+              <Stack.Screen name="(auth)/staff-pin" />
               <Stack.Screen name="(auth)/staff-pair-stub" />
               <Stack.Screen name="(onboarding)/create-hotel" />
               <Stack.Screen name="portfolio-hub" />
               <Stack.Screen name="staff-handoff" />
               <Stack.Screen name="(owner)" />
+              <Stack.Screen name="(desk)" />
+              <Stack.Screen name="(kitchen)" />
               <Stack.Screen name="hardware-spike" />
               <Stack.Screen
                 name="incoming-ring"

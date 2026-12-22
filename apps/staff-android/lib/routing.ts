@@ -1,3 +1,5 @@
+import type { PairedStaffDevice } from "./staff-device";
+
 export interface OwnerMembershipSummary {
   membership_id: string;
   hotel_id: string;
@@ -22,10 +24,15 @@ export interface PostAuthRoutingInput {
   ownerMemberships: OwnerMembershipSummary[];
   staffMemberships: StaffMembershipSummary[];
   activeHotelId: string | null;
+  pairedDevice?: PairedStaffDevice | null;
+  pinUnlocked?: boolean;
 }
 
 export type PostAuthRoute =
   | "/(auth)/welcome"
+  | "/(auth)/staff-pin"
+  | "/(desk)/home"
+  | "/(kitchen)/kds"
   | "/staff-handoff"
   | "/(auth)/recovery-setup"
   | "/(onboarding)/create-hotel"
@@ -35,19 +42,29 @@ export type PostAuthRoute =
 /**
  * Deterministic post-authentication router.
  *
- * Refinement 1 (Invited Staff Routing Guard):
- * If a user signs in via Phone OTP with 0 owner memberships AND >= 1 active
- * front_desk or kitchen membership, NEVER route them to create-hotel (which would
- * cause invited staff to accidentally create duplicate properties). Route them
- * cleanly to /staff-handoff.
+ * - Unauthenticated -> welcome
+ * - Paired staff device without PIN unlock -> daily 4-digit PIN screen
+ * - Staff-only membership (0 owner memberships) -> Front Desk home or Kitchen KDS
+ * - Owner -> recovery-setup -> create-hotel / home / portfolio-hub
  */
 export function resolvePostAuthRoute(state: PostAuthRoutingInput): PostAuthRoute {
   if (!state.hasSession) {
     return "/(auth)/welcome";
   }
 
+  if (state.pairedDevice && !state.pinUnlocked) {
+    return "/(auth)/staff-pin";
+  }
+
+  if (state.pairedDevice && state.pinUnlocked) {
+    return state.pairedDevice.role === "kitchen"
+      ? "/(kitchen)/kds"
+      : "/(desk)/home";
+  }
+
   if (state.ownerMemberships.length === 0 && state.staffMemberships.length > 0) {
-    return "/staff-handoff";
+    const primary = state.staffMemberships[0]!;
+    return primary.role === "kitchen" ? "/(kitchen)/kds" : "/(desk)/home";
   }
 
   if (!state.recoverySetupCompleted) {
@@ -76,7 +93,9 @@ const PUBLIC_PATHNAMES = new Set<string>([
   "/",
   "/welcome",
   "/phone-otp",
+  "/staff-pair",
   "/staff-pair-stub",
+  "/staff-pin",
   "/hardware-spike",
   "/incoming-ring",
 ]);

@@ -389,14 +389,14 @@ isOneToOne: true
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"hotel_id": string,"id": string,"idempotency_key": string | null,"items": NonNullable<Json>,"last_nudged_at": string | null,"note": string | null,"nudge_count": number,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
+                    "created_at": string,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"hotel_id": string,"id": string,"idempotency_key": string | null,"items": NonNullable<Json>,"last_nudged_at": string | null,"moved_from_room_label": string | null,"note": string | null,"nudge_count": number,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"note"?: string | null,"nudge_count"?: number,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"note"?: string | null,"nudge_count"?: number,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -723,6 +723,9 @@ isOneToOne: false
 "_upsert_platform_guest":
 { Args: { "p_guest_name": string,"p_hotel_id": string,"p_opt_in": boolean,"p_phone_e164": string }; Returns: undefined
                            },
+"acknowledge_desk_nudge":
+{ Args: { "p_hotel_id": string,"p_nudge_id": string }; Returns: Json
+                           },
 "amend_stay_financials":
 { Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_reason"?: string,"p_stay_id": string }; Returns: Json
                            },
@@ -765,6 +768,9 @@ isOneToOne: false
 "get_role_home_payload":
 { Args: { "p_hotel_id": string,"p_requested_role"?: Database["public"]['Enums']["staff_role"] }; Returns: Json
                            },
+"get_room_operational_detail":
+{ Args: { "p_hotel_id": string,"p_room_id": string }; Returns: Json
+                           },
 "handle_qr_action":
 { Args: { "p_action_type": string,"p_delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"p_guest_name": string,"p_guest_phone_e164": string,"p_idempotency_key"?: string,"p_items"?: Json,"p_note"?: string,"p_qr_session_version": number,"p_qr_token": string,"p_sarai_marketing_opt_in"?: boolean,"p_scheduled_slot"?: string }; Returns: Json
                            },
@@ -780,6 +786,9 @@ isOneToOne: false
 "manage_hotel_membership":
 { Args: { "p_action": string,"p_display_name"?: string,"p_hotel_id": string,"p_membership_id"?: string,"p_phone_e164"?: string,"p_role"?: Database["public"]['Enums']["staff_role"],"p_user_id"?: string }; Returns: Json
                            },
+"peek_pairing_code_membership":
+{ Args: { "p_pairing_code": string }; Returns: Json
+                           },
 "regenerate_owner_recovery_code":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -791,6 +800,9 @@ isOneToOne: false
                            },
 "resolve_qr_readonly":
 { Args: { "p_short_code": string }; Returns: Json
+                           },
+"set_room_status":
+{ Args: { "p_hotel_id": string,"p_room_id": string,"p_status": Database["public"]['Enums']["room_status"] }; Returns: Json
                            },
 "set_staff_daily_pin":
 { Args: { "p_hotel_id": string,"p_membership_id": string,"p_pin": string }; Returns: Json
@@ -809,6 +821,9 @@ isOneToOne: false
                            },
 "update_menu_item_price_or_stock":
 { Args: { "p_hotel_id": string,"p_is_available"?: boolean,"p_menu_item_id"?: string,"p_new_price"?: number,"p_turn_all_on"?: boolean }; Returns: Json
+                           },
+"update_order_status":
+{ Args: { "p_hotel_id": string,"p_new_status": Database["public"]['Enums']["order_status"],"p_order_id": string }; Returns: Json
                            },
 "update_room_floor_rates_and_order":
 { Args: { "p_hotel_id": string,"p_rooms": Json }; Returns: Json

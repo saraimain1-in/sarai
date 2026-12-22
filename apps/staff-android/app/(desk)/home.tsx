@@ -1,0 +1,770 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  Check,
+  Lock,
+  LogOut,
+  Moon,
+  Plus,
+  RefreshCw,
+  Sun,
+  WifiOff,
+} from "lucide-react-native";
+import {
+  SARAI_COLORS,
+  SARAI_RADIUS,
+  frontDeskHomePayloadSchema,
+  type FrontDeskHomePayload,
+} from "@sarai/shared";
+import {
+  RoomOperationalDrawer,
+  type PrefillBookingInput,
+} from "../../components/RoomOperationalDrawer";
+import { useAppContext } from "../../lib/app-context";
+import {
+  formatBookingsSnapshotCard,
+  formatElapsedLabel,
+} from "../../lib/desk-helpers";
+import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
+import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
+import { createUniqueRealtimeChannelName } from "../../lib/realtime";
+import { supabase } from "../../lib/supabase";
+
+type DeskRoomFilter = "all" | "occupied" | "vacant" | "cleaning";
+
+export default function FrontDeskHomeScreen() {
+  const router = useRouter();
+  const { activeStaff, pairedDevice, lockPin, signOut } = useAppContext();
+  const hotelId = activeStaff?.hotel_id ?? null;
+
+  const [payload, setPayload] = useState<FrontDeskHomePayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<DeskRoomFilter>("all");
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [prefillBooking, setPrefillBooking] = useState<PrefillBookingInput | null>(null);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const loadDesk = useCallback(async () => {
+    if (!hotelId) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const { data, error: rpcErr } = await supabase.rpc(
+        "get_role_home_payload",
+        {
+          p_hotel_id: hotelId,
+          p_requested_role: "front_desk",
+        },
+      );
+      if (rpcErr || !data) {
+        throw new Error(rpcErr?.message ?? "Failed to load Front Desk");
+      }
+      setPayload(frontDeskHomePayloadSchema.parse(data));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Offline mode active");
+    } finally {
+      setLoading(false);
+    }
+  }, [hotelId]);
+
+  const loadDeskRef = useRef(loadDesk);
+  useEffect(() => {
+    loadDeskRef.current = loadDesk;
+  }, [loadDesk]);
+
+  const offline = useOfflineSync(hotelId, (res) => {
+    const parts: string[] = [];
+    if (res.applied > 0) parts.push(`${res.applied} synced`);
+    if (res.replayed > 0) parts.push(`${res.replayed} deduplicated`);
+    if (res.rejected > 0) parts.push(`${res.rejected} rejected`);
+    if (parts.length > 0) {
+      setSyncToast(`Queue update: ${parts.join(" · ")}`);
+    }
+    void loadDeskRef.current();
+  });
+
+  useEffect(() => {
+    void loadDesk();
+  }, [loadDesk]);
+
+  useEffect(() => {
+    if (!hotelId) return;
+    let disposed = false;
+    const onChange = () => {
+      if (!disposed) void loadDeskRef.current();
+    };
+    const channel = supabase
+      .channel(createUniqueRealtimeChannelName("desk-home", hotelId))
+      .on("postgres_changes", { event: "*", schema: "public", table: "hotels", filter: `id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "desk_nudges", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .subscribe();
+
+    return () => {
+      disposed = true;
+      void supabase.removeChannel(channel);
+    };
+  }, [hotelId]);
+
+  const roomLabelsById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const r of payload?.rooms ?? []) {
+      map[r.id] = r.label;
+    }
+    return map;
+  }, [payload?.rooms]);
+
+  const effectiveAcceptingOrders =
+    offline.pendingNightLockValue !== null
+      ? offline.pendingNightLockValue
+      : (payload?.accepting_live_orders ?? true);
+
+  useIncomingOrderAlarm({
+    hotelId,
+    role: "front_desk",
+    acceptingLiveOrders: effectiveAcceptingOrders,
+    roomLabelsById,
+  });
+
+  const handleToggleNightLock = async () => {
+    if (!hotelId) return;
+    const nextVal = !effectiveAcceptingOrders;
+    const res = await offline.executeOrQueue({
+      type: "toggle_night_lock",
+      payload: {
+        hotel_id: hotelId,
+        accepting_live_orders: nextVal,
+      },
+      onlineRun: async (mutationUuid, clientRecordedAt) => {
+        const { data, error: rpcErr } = await supabase.rpc("toggle_night_lock", {
+          p_hotel_id: hotelId,
+          p_accepting_live_orders: nextVal,
+          p_client_recorded_at: clientRecordedAt,
+          p_mutation_uuid: mutationUuid,
+        });
+        if (rpcErr) throw new Error(rpcErr.message);
+        return data;
+      },
+    });
+    if (res.mode === "queued") {
+      setSyncToast(`Night Lock (${nextVal ? "ON" : "OFF"}) queued offline.`);
+    } else {
+      await loadDesk();
+    }
+  };
+
+  const handleDismissNudge = async (nudgeId: string) => {
+    if (!hotelId) return;
+    await supabase.rpc("acknowledge_desk_nudge", {
+      p_hotel_id: hotelId,
+      p_nudge_id: nudgeId,
+    });
+    await loadDesk();
+  };
+
+  const handleMarkOrderDelivered = async (orderId: string) => {
+    if (!hotelId) return;
+    await supabase.rpc("update_order_status", {
+      p_hotel_id: hotelId,
+      p_order_id: orderId,
+      p_new_status: "delivered",
+    });
+    await loadDesk();
+  };
+
+  const handleConvertBooking = (b: FrontDeskHomePayload["bookings"][number]) => {
+    const vacant = payload?.rooms.find((r) => r.status === "vacant" || r.status === "cleaning");
+    const targetRoomId = b.room_id ?? vacant?.id ?? null;
+    if (!targetRoomId) {
+      setError("No vacant room available to check in this booking.");
+      return;
+    }
+    setPrefillBooking({
+      id: b.id,
+      guest_name: b.guest_name,
+      guest_phone_e164: b.guest_phone_e164,
+      quoted_tariff: b.quoted_tariff,
+      advance_paid: b.advance_paid,
+      planned_checkout_date: b.planned_checkout_date,
+      room_id: b.room_id,
+    });
+    setSelectedRoomId(targetRoomId);
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+    if (router.canDismiss()) router.dismissAll();
+    router.replace("/(auth)/welcome");
+  };
+
+  const bookingsCard = formatBookingsSnapshotCard(
+    payload?.snapshot.upcoming_bookings_today ?? 0,
+    payload?.snapshot.next_arrival_time ?? null,
+    payload?.snapshot.upcoming_bookings_tomorrow ?? 0,
+  );
+
+  const rooms = payload?.rooms ?? [];
+  const filteredRooms = useMemo(() => {
+    if (filter === "all") return rooms;
+    return rooms.filter((r) => r.status === filter);
+  }, [filter, rooms]);
+
+  const occCount = rooms.filter((r) => r.status === "occupied").length;
+  const vacantCount = rooms.filter((r) => r.status === "vacant").length;
+  const cleaningCount = rooms.filter((r) => r.status === "cleaning").length;
+
+  const selectedRoomObj = rooms.find((r) => r.id === selectedRoomId) ?? null;
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 32 }}>
+        <View style={styles.darkStage}>
+          <View style={styles.topRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.eyebrow}>
+                FRONT DESK · {(activeStaff?.display_name ?? "RECEPTION").toUpperCase()}
+              </Text>
+              <Text style={styles.title} numberOfLines={1}>
+                {activeStaff?.hotel_name ?? "Sarai Property"}
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => void handleToggleNightLock()}
+                style={[
+                  styles.nightPill,
+                  effectiveAcceptingOrders ? styles.nightOn : styles.nightOff,
+                ]}
+              >
+                {effectiveAcceptingOrders ? (
+                  <Sun size={11} color="#0A0A0A" />
+                ) : (
+                  <Moon size={11} color="#FFFFFF" />
+                )}
+                <Text
+                  style={[
+                    styles.nightText,
+                    effectiveAcceptingOrders ? { color: "#0A0A0A" } : { color: "#FFFFFF" },
+                  ]}
+                >
+                  {effectiveAcceptingOrders ? "LIVE" : "NIGHT"}
+                  {offline.pendingNightLockValue !== null ? " · Q" : ""}
+                </Text>
+              </Pressable>
+
+              {pairedDevice ? (
+                <Pressable
+                  onPress={() => {
+                    lockPin();
+                    router.replace("/(auth)/staff-pin");
+                  }}
+                  style={styles.iconBtn}
+                >
+                  <Lock size={14} color="#FFFFFF" />
+                </Pressable>
+              ) : null}
+              <Pressable onPress={() => void handleSignOut()} style={styles.iconBtn}>
+                <LogOut size={14} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* OFFLINE / SYNC STATUS PILL (Refinement 2) */}
+          {!offline.isOnline || offline.pendingCount > 0 || offline.rejectedCount > 0 || offline.isSyncing ? (
+            <Pressable
+              onPress={() => void offline.syncNow(offline.rejectedCount > 0)}
+              style={[
+                styles.syncPill,
+                offline.rejectedCount > 0 && styles.syncPillError,
+              ]}
+            >
+              {offline.isSyncing ? (
+                <RefreshCw size={11} color="#0A0A0A" />
+              ) : (
+                <WifiOff size={11} color={offline.rejectedCount > 0 ? "#FFFFFF" : "#0A0A0A"} />
+              )}
+              <Text
+                style={[
+                  styles.syncPillText,
+                  offline.rejectedCount > 0 && { color: "#FFFFFF" },
+                ]}
+              >
+                {offline.isSyncing
+                  ? `SYNCING ${offline.pendingCount} PENDING...`
+                  : offline.rejectedCount > 0
+                    ? `${offline.rejectedCount} SYNC REJECTED · TAP TO RETRY`
+                    : !offline.isOnline
+                      ? `OFFLINE · ${offline.pendingCount} PENDING`
+                      : `${offline.pendingCount} PENDING · TAP TO SYNC`}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {offline.pendingNightLockValue !== null ? (
+            <Text style={styles.queuedNote}>
+              QUEUED NIGHT LOCK CHANGE: Orders will switch{" "}
+              {offline.pendingNightLockValue ? "ON" : "OFF"} once online.
+            </Text>
+          ) : null}
+
+          {/* 3-CARD SNAPSHOT (ZERO REVENUE / ZERO ALERTS) */}
+          <View style={styles.snapRow}>
+            <View style={styles.snapCard}>
+              <Text style={styles.snapLabel}>ROOMS</Text>
+              <Text style={styles.snapValue}>
+                {payload?.snapshot.occupied_rooms ?? 0}/{payload?.snapshot.total_rooms ?? 0}
+              </Text>
+              <Text style={styles.snapSub}>{vacantCount} vacant now</Text>
+            </View>
+
+            <Pressable
+              onPress={() => router.push("/(desk)/bookings")}
+              style={styles.snapCard}
+            >
+              <Text style={styles.snapLabel}>BOOKINGS</Text>
+              <Text style={styles.snapValue}>{bookingsCard.value}</Text>
+              <Text
+                style={[
+                  styles.snapSub,
+                  bookingsCard.isActionableEmpty && { color: SARAI_COLORS.amberAccent },
+                ]}
+              >
+                {bookingsCard.sub}
+              </Text>
+            </Pressable>
+
+            <View style={styles.snapCard}>
+              <Text style={styles.snapLabel}>ORDERS</Text>
+              <Text style={styles.snapValue}>
+                {(payload?.snapshot.active_kitchen_orders ?? 0) +
+                  (payload?.snapshot.active_room_service_orders ?? 0)}
+              </Text>
+              <Text style={styles.snapSub}>
+                {payload?.snapshot.active_kitchen_orders ?? 0} kit ·{" "}
+                {payload?.snapshot.active_room_service_orders ?? 0} rm
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.lightSheet}>
+          {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} /> : null}
+          {syncToast ? <Text style={styles.toast}>{syncToast}</Text> : null}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          {/* ACTIVE DESK NUDGES (soft check-in reminders, never owner tripwires) */}
+          {(payload?.desk_nudges ?? []).map((nudge) => (
+            <View key={nudge.id} style={styles.nudgeCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.nudgeEyebrow}>ACTION REMINDER</Text>
+                <Text style={styles.nudgeMsg}>{nudge.message}</Text>
+              </View>
+              <View style={styles.nudgeBtns}>
+                <Pressable
+                  onPress={() => {
+                    setPrefillBooking(null);
+                    setSelectedRoomId(nudge.room_id);
+                  }}
+                  style={styles.nudgeCta}
+                >
+                  <Text style={styles.nudgeCtaText}>CHECK IN</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleDismissNudge(nudge.id)}
+                  style={styles.nudgeDismiss}
+                >
+                  <Text style={styles.nudgeDismissText}>OK</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+
+          {/* UPCOMING BOOKINGS QUICK CONVERT */}
+          {(payload?.bookings ?? []).slice(0, 2).map((b) => (
+            <View key={b.id} style={styles.bookingCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bookingEyebrow}>
+                  UPCOMING · {b.check_in_date}
+                  {b.expected_arrival_time ? ` · ${b.expected_arrival_time}` : ""}
+                </Text>
+                <Text style={styles.bookingName}>{b.guest_name}</Text>
+                <Text style={styles.bookingMeta}>
+                  Balance due: ₹{Math.max(0, b.quoted_tariff - b.advance_paid)} · Adv ₹
+                  {b.advance_paid}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => handleConvertBooking(b)}
+                style={styles.convertBtn}
+              >
+                <Text style={styles.convertBtnText}>CHECK IN →</Text>
+              </Pressable>
+            </View>
+          ))}
+
+          {/* LIVE ROOM MATRIX */}
+          <View style={styles.matrixHeader}>
+            <Text style={styles.matrixEyebrow}>LIVE ROOMS</Text>
+            <Pressable
+              onPress={() => router.push("/(desk)/bookings")}
+              style={styles.addBookingLink}
+            >
+              <Plus size={12} color={SARAI_COLORS.inkPrimary} />
+              <Text style={styles.addBookingLinkText}>ADD BOOKING</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.filterRow}>
+            {(
+              [
+                { id: "all", label: `all (${rooms.length})` },
+                { id: "occupied", label: `occ (${occCount})` },
+                { id: "vacant", label: `vac (${vacantCount})` },
+                { id: "cleaning", label: `clean (${cleaningCount})` },
+              ] as const
+            ).map((pill) => (
+              <Pressable
+                key={pill.id}
+                onPress={() => setFilter(pill.id)}
+                style={[styles.filterPill, filter === pill.id && styles.filterPillActive]}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    filter === pill.id && styles.filterTextActive,
+                  ]}
+                >
+                  {pill.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <View style={styles.roomGrid}>
+            {filteredRooms.map((room) => {
+              const occupied = room.status === "occupied";
+              return (
+                <Pressable
+                  key={room.id}
+                  onPress={() => {
+                    setPrefillBooking(null);
+                    setSelectedRoomId(room.id);
+                  }}
+                  style={[styles.roomTile, occupied && styles.roomOccupied]}
+                >
+                  <Text style={[styles.roomLabel, occupied && styles.onDark]} numberOfLines={1}>
+                    {room.label}
+                  </Text>
+                  <Text style={[styles.roomStatus, occupied && styles.onDarkMuted]} numberOfLines={1}>
+                    {occupied
+                      ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
+                      : room.status}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* ACTIVE ORDERS (ROOM SERVICE + KITCHEN) */}
+          <Text style={[styles.matrixEyebrow, { marginTop: 18, marginBottom: 8 }]}>
+            ACTIVE ORDERS ({payload?.orders.length ?? 0})
+          </Text>
+          {(payload?.orders ?? []).length === 0 ? (
+            <Text style={styles.muted}>No pending kitchen or room-service calls.</Text>
+          ) : (
+            (payload?.orders ?? []).map((ord) => (
+              <View key={ord.id} style={styles.orderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.orderTitle}>
+                    RM {ord.room_label} ·{" "}
+                    {ord.department === "room_service"
+                      ? ord.request_kind === "waiter_call"
+                        ? "WAITER CALL"
+                        : "RM SVC"
+                      : "KITCHEN"}
+                  </Text>
+                  <Text style={styles.orderSub}>
+                    {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
+                    {ord.total_amount > 0 ? ` · ₹${ord.total_amount}` : ""}
+                  </Text>
+                  {ord.moved_from_room_label ? (
+                    <Text style={styles.movedTag}>
+                      MOVED: {ord.moved_from_room_label} → {ord.room_label}
+                    </Text>
+                  ) : null}
+                  {ord.note ? <Text style={styles.orderNote}>{ord.note}</Text> : null}
+                </View>
+                <Pressable
+                  onPress={() => void handleMarkOrderDelivered(ord.id)}
+                  style={styles.doneBtn}
+                >
+                  <Check size={13} color="#FFFFFF" />
+                  <Text style={styles.doneBtnText}>DONE</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
+
+      <RoomOperationalDrawer
+        visible={Boolean(selectedRoomId)}
+        hotelId={hotelId}
+        roomId={selectedRoomId}
+        roomFallbackLabel={selectedRoomObj?.label}
+        allRooms={rooms.map((r) => ({ id: r.id, label: r.label, status: r.status }))}
+        initialBooking={prefillBooking}
+        onClose={() => {
+          setSelectedRoomId(null);
+          setPrefillBooking(null);
+        }}
+        onMutated={loadDesk}
+        executeOrQueue={offline.executeOrQueue}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
+  scroll: { flex: 1, backgroundColor: "#FFFFFF" },
+  darkStage: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
+  },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  eyebrow: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.inkMutedOnDark,
+  },
+  title: {
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 21,
+    letterSpacing: -0.5,
+    color: "#FFFFFF",
+  },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  nightPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  nightOn: { backgroundColor: "#FFFFFF" },
+  nightOff: { borderWidth: 1, borderColor: SARAI_COLORS.hairlineDark },
+  nightText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, letterSpacing: 0.8 },
+  iconBtn: {
+    width: 32,
+    height: 32,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: SARAI_COLORS.amberAccent,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginBottom: 10,
+  },
+  syncPillError: { backgroundColor: SARAI_COLORS.crimsonBg },
+  syncPillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 0.8,
+    color: "#0A0A0A",
+  },
+  queuedNote: {
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 9,
+    color: SARAI_COLORS.amberAccent,
+    marginBottom: 8,
+  },
+  snapRow: { flexDirection: "row", gap: 8 },
+  snapCard: {
+    flex: 1,
+    backgroundColor: SARAI_COLORS.surfaceDark,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    padding: 10,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  snapLabel: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    letterSpacing: 1,
+    color: SARAI_COLORS.inkMutedOnDark,
+  },
+  snapValue: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 19,
+    color: "#FFFFFF",
+    marginVertical: 3,
+    fontVariant: ["tabular-nums"],
+  },
+  snapSub: { fontFamily: "JetBrainsMono_500Medium", fontSize: 9, color: SARAI_COLORS.inkMutedOnDark },
+  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 16 },
+  toast: {
+    backgroundColor: "#DCFCE7",
+    borderWidth: 1,
+    borderColor: "#86EFAC",
+    padding: 8,
+    marginBottom: 10,
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 12,
+    color: "#166534",
+  },
+  error: {
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+    padding: 8,
+    marginBottom: 10,
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 12,
+    color: SARAI_COLORS.crimsonBg,
+  },
+  nudgeCard: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.amberAccent,
+    backgroundColor: "#FFFBEB",
+    padding: 10,
+    marginBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  nudgeEyebrow: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#92400E" },
+  nudgeMsg: { fontFamily: "PlusJakartaSans_600SemiBold", fontSize: 12, color: SARAI_COLORS.inkPrimary },
+  nudgeBtns: { gap: 4 },
+  nudgeCta: { backgroundColor: SARAI_COLORS.canvasDark, paddingHorizontal: 8, paddingVertical: 5 },
+  nudgeCtaText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#FFFFFF" },
+  nudgeDismiss: { borderWidth: 1, borderColor: "#92400E", paddingHorizontal: 8, paddingVertical: 4, alignItems: "center" },
+  nudgeDismissText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#92400E" },
+  bookingCard: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    padding: 10,
+    marginBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  bookingEyebrow: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkSecondary },
+  bookingName: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 14, color: SARAI_COLORS.inkPrimary },
+  bookingMeta: { fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: SARAI_COLORS.inkSecondary },
+  convertBtn: { backgroundColor: SARAI_COLORS.canvasDark, paddingHorizontal: 10, paddingVertical: 9 },
+  convertBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: "#FFFFFF" },
+  matrixHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  matrixEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.inkSecondary,
+  },
+  addBookingLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  addBookingLinkText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkPrimary },
+  filterRow: { flexDirection: "row", gap: 6, marginBottom: 10, flexWrap: "wrap" },
+  filterPill: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  filterPillActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  filterText: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, color: SARAI_COLORS.inkPrimary },
+  filterTextActive: { color: "#FFFFFF" },
+  roomGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  roomTile: {
+    width: "18.8%",
+    minWidth: 62,
+    minHeight: 62,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    padding: 7,
+    justifyContent: "space-between",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  roomOccupied: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  roomLabel: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 13,
+    color: SARAI_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  roomStatus: {
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 8.5,
+    color: SARAI_COLORS.inkSecondary,
+  },
+  onDark: { color: "#FFFFFF" },
+  onDarkMuted: { color: SARAI_COLORS.inkMutedOnDark },
+  orderRow: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    padding: 10,
+    marginBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  orderTitle: { fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary },
+  orderSub: { fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: SARAI_COLORS.inkSecondary },
+  movedTag: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#92400E", marginTop: 2 },
+  orderNote: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 11, color: SARAI_COLORS.inkSecondary },
+  doneBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  doneBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#FFFFFF" },
+  muted: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 12, color: SARAI_COLORS.inkSecondary },
+});
