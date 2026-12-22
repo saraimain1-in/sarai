@@ -7,6 +7,9 @@
   "include": [
     "app/**/*.ts",
     "app/**/*.tsx",
-    "app.config.ts"
+    "lib/**/*.ts",
+    "modules/**/*.ts",
+    "app.config.ts",
+    "vitest.config.ts"
   ]
 }

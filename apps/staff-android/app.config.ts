@@ -10,8 +10,14 @@ const config: ExpoConfig = {
   runtimeVersion: {
     policy: "appVersion",
   },
+  updates: {
+    enabled: true,
+    checkAutomatically: "ON_LOAD",
+    fallbackToCacheTimeout: 0,
+  },
   android: {
     package: "com.saraidesk.staff",
+    versionCode: 1,
     adaptiveIcon: {
       backgroundColor: "#0A0A0A",
     },
@@ -21,6 +27,7 @@ const config: ExpoConfig = {
     "expo-sqlite",
     "expo-font",
     "expo-secure-store",
+    "./plugins/withSaraiAlarm",
   ],
   experiments: {
     typedRoutes: true,
