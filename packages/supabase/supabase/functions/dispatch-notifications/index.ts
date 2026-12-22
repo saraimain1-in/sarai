@@ -1,0 +1,369 @@
+// Supabase Edge Function: dispatch-notifications
+// Drains notification_outbox (telegram_owner, fcm_owner, fcm_desk, fcm_kitchen)
+// with atomic FOR UPDATE SKIP LOCKED claiming, retry backoff, and safe local
+// 'release' (no retry_count increment) when credentials are unset.
+// Also supports authenticated Owner 'test_telegram' ping from Settings.
+
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { z } from "npm:zod@4.6.7";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-sarai-cron-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const requestSchema = z.discriminatedUnion("mode", [
+  z.strictObject({
+    mode: z.literal("test_telegram"),
+    hotel_id: z.uuid(),
+  }),
+  z.strictObject({
+    mode: z.literal("drain").optional().default("drain"),
+    limit: z.number().int().min(1).max(100).optional().default(25),
+  }),
+]);
+
+interface ClaimedOutboxRow {
+  id: string;
+  hotel_id: string;
+  hotel_name: string;
+  alert_id: string | null;
+  order_id: string | null;
+  channel: "fcm_owner" | "telegram_owner" | "fcm_desk" | "fcm_kitchen";
+  recipient_user_id: string | null;
+  recipient_telegram_chat_id: string | null;
+  recipient_fcm_token: string | null;
+  payload: Record<string, unknown>;
+  retry_count: number;
+}
+
+function jsonResponse(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
+}
+
+function formatTelegramMessage(row: ClaimedOutboxRow): string {
+  const alertType = String(row.payload.alert_type ?? row.channel).replaceAll("_", " ").toUpperCase();
+  const room = String(row.payload.room_label ?? "—");
+  const severity = String(row.payload.severity ?? "info").toUpperCase();
+  const summary = typeof row.payload.summary === "string" ? `\n${row.payload.summary}` : "";
+  return `🚨 [${severity}] ${row.hotel_name}\n${alertType} · Room ${room}${summary}`;
+}
+
+async function sendTelegramMessage(
+  botToken: string,
+  chatId: string,
+  text: string,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text }),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      return { ok: false, error: `TELEGRAM_HTTP_${res.status}: ${errText.slice(0, 180)}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 180) : "TELEGRAM_FETCH_ERROR" };
+  }
+}
+
+async function sendFcmV1Message(
+  projectId: string,
+  accessToken: string,
+  fcmToken: string,
+  row: ClaimedOutboxRow,
+): Promise<{ ok: boolean; error?: string }> {
+  const isOwnerTripwire = row.channel === "fcm_owner";
+  const channelId = isOwnerTripwire ? "owner_tripwire_v1" : "orders_urgent_v1";
+  const title = isOwnerTripwire
+    ? `${row.hotel_name} — ${String(row.payload.alert_type ?? "ALERT").replaceAll("_", " ").toUpperCase()}`
+    : `${row.hotel_name} — Room ${String(row.payload.room_label ?? "")}`;
+  const body =
+    typeof row.payload.summary === "string"
+      ? row.payload.summary
+      : isOwnerTripwire
+        ? `Check Room ${String(row.payload.room_label ?? "—")} in Sarai Desk`
+        : "New incoming room request";
+
+  try {
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          message: {
+            token: fcmToken,
+            notification: { title, body },
+            data: {
+              channel: isOwnerTripwire ? "owner_tripwire" : "orders_urgent",
+              hotelId: row.hotel_id,
+              alertId: row.alert_id ?? "",
+              orderId: row.order_id ?? "",
+              roomLabel: String(row.payload.room_label ?? ""),
+            },
+            android: {
+              priority: "HIGH",
+              notification: {
+                channel_id: channelId,
+                sound: isOwnerTripwire ? "owner_tripwire_chime" : "orders_urgent_chime",
+              },
+            },
+          },
+        }),
+      },
+    );
+    if (!res.ok) {
+      const errText = await res.text();
+      return { ok: false, error: `FCM_HTTP_${res.status}: ${errText.slice(0, 180)}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 180) : "FCM_FETCH_ERROR" };
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CORS_HEADERS });
+  }
+  if (req.method !== "POST") {
+    return jsonResponse(405, { code: "METHOD_NOT_ALLOWED", message: "Use POST" });
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    return jsonResponse(500, { code: "SERVER_MISCONFIGURED", message: "Supabase env vars missing." });
+  }
+
+  let rawBody: unknown = { mode: "drain" };
+  try {
+    const txt = await req.text();
+    if (txt.trim()) {
+      rawBody = JSON.parse(txt);
+    }
+  } catch {
+    return jsonResponse(400, { code: "INVALID_JSON", message: "Request body must be valid JSON." });
+  }
+
+  const parsed = requestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonResponse(400, {
+      code: "INVALID_REQUEST",
+      message: parsed.error.issues[0]?.message ?? "Invalid request payload.",
+    });
+  }
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim() || "";
+  const fcmProjectId = Deno.env.get("FCM_PROJECT_ID")?.trim() || "";
+  const fcmAccessToken = Deno.env.get("FCM_ACCESS_TOKEN")?.trim() || "";
+
+  // Mode A: Owner test Telegram ping
+  if (parsed.data.mode === "test_telegram") {
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      return jsonResponse(401, { code: "UNAUTHORIZED", message: "Owner session required." });
+    }
+
+    const { data: userRes, error: userErr } = await adminClient.auth.getUser(jwt);
+    if (userErr || !userRes.user) {
+      return jsonResponse(401, { code: "UNAUTHORIZED", message: "Invalid Owner session." });
+    }
+
+    const { data: membership, error: memErr } = await adminClient
+      .from("hotel_memberships")
+      .select("id, telegram_chat_id, hotels(name)")
+      .eq("hotel_id", parsed.data.hotel_id)
+      .eq("user_id", userRes.user.id)
+      .eq("role", "owner")
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (memErr || !membership) {
+      return jsonResponse(403, { code: "FORBIDDEN", message: "Owner access required for this hotel." });
+    }
+
+    const chatId = membership.telegram_chat_id?.trim() ?? "";
+    if (!chatId) {
+      return jsonResponse(400, {
+        code: "TELEGRAM_CHAT_ID_MISSING",
+        message: "Save your Telegram Chat ID first before sending a test alert.",
+      });
+    }
+
+    if (!telegramBotToken) {
+      return jsonResponse(503, {
+        code: "NOT_CONFIGURED",
+        message:
+          "TELEGRAM_BOT_TOKEN is not configured on this local server. Your Chat ID is saved and ready for production.",
+      });
+    }
+
+    const hotelName =
+      (membership.hotels as unknown as { name?: string } | null)?.name ?? "Sarai Hotel";
+    const sendRes = await sendTelegramMessage(
+      telegramBotToken,
+      chatId,
+      `✅ Sarai Desk Telegram test connected for ${hotelName}. Tripwire alerts will arrive here.`,
+    );
+    if (!sendRes.ok) {
+      return jsonResponse(502, {
+        code: "TELEGRAM_SEND_FAILED",
+        message: sendRes.error ?? "Failed to send Telegram test message.",
+      });
+    }
+    return jsonResponse(200, { sent: true, hotel_name: hotelName });
+  }
+
+  // Mode B: Batch drain (service_role or cron secret)
+  const cronSecret = Deno.env.get("DISPATCH_CRON_SECRET")?.trim();
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const reqCronSecret = req.headers.get("x-sarai-cron-secret")?.trim();
+  const authorizedDrain =
+    authHeader === `Bearer ${serviceRoleKey}` ||
+    (Boolean(cronSecret) && reqCronSecret === cronSecret);
+
+  if (!authorizedDrain) {
+    return jsonResponse(401, { code: "UNAUTHORIZED", message: "Service role or cron secret required." });
+  }
+
+  const { data: claimedData, error: claimErr } = await adminClient.rpc(
+    "claim_notification_outbox_batch",
+    { p_limit: parsed.data.limit },
+  );
+  if (claimErr) {
+    return jsonResponse(500, { code: "CLAIM_FAILED", message: "Failed to claim notification batch." });
+  }
+
+  const rows = (claimedData ?? []) as ClaimedOutboxRow[];
+  if (rows.length === 0) {
+    return jsonResponse(200, { claimed: 0, sent: 0, released: 0, retried: 0, failed: 0 });
+  }
+
+  let sent = 0;
+  let released = 0;
+  let retried = 0;
+  let failed = 0;
+  let sawUnconfigured = false;
+
+  for (const row of rows) {
+    if (row.channel === "telegram_owner") {
+      if (!telegramBotToken) {
+        sawUnconfigured = true;
+        // Refinement 1: release back to 'pending' WITHOUT incrementing retry_count
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "release",
+          p_error: "TELEGRAM_NOT_CONFIGURED",
+        });
+        released += 1;
+        continue;
+      }
+
+      if (!row.recipient_telegram_chat_id) {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "failed",
+          p_error: "NO_TELEGRAM_CHAT_ID",
+        });
+        failed += 1;
+        continue;
+      }
+
+      const res = await sendTelegramMessage(
+        telegramBotToken,
+        row.recipient_telegram_chat_id,
+        formatTelegramMessage(row),
+      );
+      if (res.ok) {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "sent",
+        });
+        sent += 1;
+      } else {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "retry",
+          p_error: res.error ?? "TELEGRAM_ERROR",
+        });
+        retried += 1;
+      }
+      continue;
+    }
+
+    // FCM channels (fcm_owner, fcm_desk, fcm_kitchen)
+    if (!fcmProjectId || !fcmAccessToken) {
+      sawUnconfigured = true;
+      // Refinement 1: release back to 'pending' WITHOUT incrementing retry_count
+      await adminClient.rpc("mark_notification_outbox_result", {
+        p_outbox_id: row.id,
+        p_status: "release",
+        p_error: "FCM_NOT_CONFIGURED",
+      });
+      released += 1;
+      continue;
+    }
+
+    if (!row.recipient_fcm_token) {
+      await adminClient.rpc("mark_notification_outbox_result", {
+        p_outbox_id: row.id,
+        p_status: "failed",
+        p_error: "NO_FCM_TOKEN",
+      });
+      failed += 1;
+      continue;
+    }
+
+    const res = await sendFcmV1Message(fcmProjectId, fcmAccessToken, row.recipient_fcm_token, row);
+    if (res.ok) {
+      await adminClient.rpc("mark_notification_outbox_result", {
+        p_outbox_id: row.id,
+        p_status: "sent",
+      });
+      sent += 1;
+    } else {
+      await adminClient.rpc("mark_notification_outbox_result", {
+        p_outbox_id: row.id,
+        p_status: "retry",
+        p_error: res.error ?? "FCM_ERROR",
+      });
+      retried += 1;
+    }
+  }
+
+  if (sent === 0 && released > 0 && sawUnconfigured) {
+    return jsonResponse(503, {
+      code: "NOT_CONFIGURED",
+      claimed: rows.length,
+      sent,
+      released,
+      retried,
+      failed,
+    });
+  }
+
+  return jsonResponse(200, {
+    claimed: rows.length,
+    sent,
+    released,
+    retried,
+    failed,
+  });
+});

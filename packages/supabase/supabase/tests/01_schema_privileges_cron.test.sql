@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(52);
+SELECT plan(58);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -185,6 +185,34 @@ SELECT ok(
 );
 SELECT has_column('public', 'desk_nudges', 'order_id', 'desk_nudges.order_id exists');
 SELECT has_column('public', 'alerts', 'order_id', 'alerts.order_id exists');
+SELECT has_column('public', 'alerts', 'owner_note', 'alerts.owner_note exists');
+SELECT has_column('public', 'notification_outbox', 'retry_count', 'notification_outbox.retry_count exists');
+SELECT ok(
+  has_function_privilege('authenticated', 'public.resolve_owner_alert(uuid, uuid, text, text)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.get_owner_forensic_calendar(uuid, integer, date)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.get_owner_forensic_day_detail(uuid, date)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.manage_whitelisted_phone(uuid, text, text, text, uuid)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.update_owner_alert_preferences(uuid, text, jsonb, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.resolve_owner_alert(uuid, uuid, text, text)', 'EXECUTE'),
+  'Step 4 Owner forensic RPCs are executable by authenticated and denied to anon'
+);
+SELECT ok(
+  NOT has_function_privilege('anon', 'public.claim_notification_outbox_batch(integer)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.claim_notification_outbox_batch(integer)', 'EXECUTE'),
+  'claim_notification_outbox_batch is revoked from anon and authenticated'
+);
+SELECT ok(
+  NOT has_function_privilege('anon', 'public.mark_notification_outbox_result(uuid, text, text)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.mark_notification_outbox_result(uuid, text, text)', 'EXECUTE'),
+  'mark_notification_outbox_result is revoked from anon and authenticated'
+);
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.notification_outbox', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'public.notification_outbox', 'UPDATE')
+  AND NOT has_table_privilege('authenticated', 'public.alerts', 'UPDATE')
+  AND NOT has_table_privilege('authenticated', 'public.hotel_activity_logs', 'UPDATE'),
+  'Direct UPDATE/SELECT on notification_outbox, alerts, and hotel_activity_logs remains revoked'
+);
 SELECT ok(
   has_function_privilege('anon', 'public.get_guest_order_status(uuid, integer, uuid[])', 'EXECUTE')
   AND has_function_privilege('anon', 'public.nudge_guest_order(uuid, integer, uuid)', 'EXECUTE'),

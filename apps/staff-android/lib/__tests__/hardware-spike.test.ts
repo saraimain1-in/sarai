@@ -129,6 +129,14 @@ describe("Alarm payload & deep-link serialization", () => {
 
     expect(normalizeAlarmChannel("owner_tripwire_v1")).toBe("owner_tripwire");
     expect(normalizeAlarmChannel("unknown")).toBe("orders_urgent");
+
+    const tripwireWithAlert = {
+      ...DEFAULT_OWNER_TRIPWIRE_PAYLOAD,
+      alertId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      hotelId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    };
+    const tripwireHref = buildIncomingRingHref(tripwireWithAlert);
+    expect(parseIncomingRingParams(tripwireHref.params)).toEqual(tripwireWithAlert);
   });
 });
 

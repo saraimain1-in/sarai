@@ -21,10 +21,12 @@ export default function IncomingRingScreen() {
     roomLabel?: string;
     orderId?: string;
     hotelId?: string;
+    alertId?: string;
   }>();
 
   const payload = parseIncomingRingParams(params);
   const isTripwire = payload.channel === "owner_tripwire";
+  const canOpenAlert = isTripwire && Boolean(payload.alertId);
   const canAcceptOrder =
     !isTripwire &&
     Boolean(payload.hotelId) &&
@@ -54,6 +56,13 @@ export default function IncomingRingScreen() {
       } finally {
         setAccepting(false);
       }
+    }
+    if (canOpenAlert && payload.alertId) {
+      router.replace({
+        pathname: "/(owner)/home",
+        params: { openAlertId: payload.alertId },
+      });
+      return;
     }
     if (router.canGoBack()) {
       router.back();
@@ -106,9 +115,11 @@ export default function IncomingRingScreen() {
           style={[styles.silenceBtn, accepting && { opacity: 0.7 }]}
         >
           <Text style={styles.silenceBtnText}>
-            {canAcceptOrder
-              ? "SILENCE & ACCEPT ORDER →"
-              : "SILENCE & ACKNOWLEDGE →"}
+            {canOpenAlert
+              ? "SILENCE & OPEN ALERT →"
+              : canAcceptOrder
+                ? "SILENCE & ACCEPT ORDER →"
+                : "SILENCE & ACKNOWLEDGE →"}
           </Text>
         </Pressable>
       </View>

@@ -17,6 +17,7 @@ import {
   KeyRound,
   LogOut,
   QrCode,
+  ShieldCheck,
   SlidersHorizontal,
   Users,
 } from "lucide-react-native";
@@ -108,6 +109,8 @@ export default function OwnerSettingsScreen() {
               { label: "Rooms & Seasonal Floor Rates", sub: "Rename labels, grid order & off/peak floors", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
               { label: "Print A4 Wall QR Stickers", sub: "Vector SVG QR sheet (4 per page)", route: "/(owner)/settings/qr-print", Icon: QrCode },
               { label: "Staff & Pairing Codes", sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
+              { label: "Telegram & Alert Preferences", sub: "Per-owner Chat ID, FCM & Crimson siren toggles", route: "/(owner)/settings/alerts", Icon: BellRing },
+              { label: "Whitelisted Phones", sub: "Manage numbers that bypass vacant-room QR alerts", route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
               { label: "Multi-Hotel Portfolio Hub", sub: "Switch or add another hotel", route: "/portfolio-hub", Icon: Building2 },
               { label: "Hardware Ring Readiness (0A)", sub: "USAGE_ALARM siren & OEM battery wizard", route: "/hardware-spike", Icon: BellRing },
             ] as const

@@ -11,6 +11,9 @@ export interface ActionQueueCard {
   ctaLabel: string;
   ctaRoute?: "/(owner)/menu" | "/(owner)/settings/staff" | "/(owner)/log";
   timestamp?: string;
+  alertId?: string;
+  roomLabel?: string | null;
+  actionCount?: number;
 }
 
 /**
@@ -38,7 +41,9 @@ export function buildOwnerActionQueue(payload: OwnerHomePayload): ActionQueueCar
           : `NOTICE · ${alert.alert_type.replaceAll("_", " ").toUpperCase()}`,
       title:
         alert.alert_type === "unregistered_qr_activity"
-          ? "Unregistered QR activity"
+          ? alert.room_label
+            ? `Unregistered QR · RM ${alert.room_label}`
+            : "Unregistered QR activity"
           : alert.alert_type === "below_floor_tariff"
             ? "Below floor tariff"
             : alert.alert_type === "short_stay_under_8h"
@@ -46,9 +51,14 @@ export function buildOwnerActionQueue(payload: OwnerHomePayload): ActionQueueCar
               : alert.alert_type === "unresolved_overstay"
                 ? "Unresolved overstay"
                 : alert.alert_type.replaceAll("_", " "),
-      body: alert.summary,
-      ctaLabel: "View Log →",
-      ctaRoute: "/(owner)/log",
+      body:
+        alert.action_count > 1
+          ? `${alert.summary} (${alert.action_count}× events)`
+          : alert.summary,
+      ctaLabel: "REVIEW & RESOLVE →",
+      alertId: alert.id,
+      roomLabel: alert.room_label,
+      actionCount: alert.action_count,
       timestamp: timeLabel,
     });
   }

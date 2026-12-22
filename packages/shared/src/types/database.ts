@@ -9,14 +9,14 @@ export type Database = {
           Tables: {
             "alerts": {
                   Row: {
-                    "action_count": number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at": string,"grace_expires_at": string | null,"hotel_id": string,"id": string,"metadata": NonNullable<Json>,"order_id": string | null,"resolved_at": string | null,"resolved_by": string | null,"room_id": string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id": string | null,"summary": string,"trigger_phone_e164": string | null,"updated_at": string
+                    "action_count": number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at": string,"grace_expires_at": string | null,"hotel_id": string,"id": string,"metadata": NonNullable<Json>,"order_id": string | null,"owner_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"room_id": string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id": string | null,"summary": string,"trigger_phone_e164": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action_count"?: number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id": string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary": string,"trigger_phone_e164"?: string | null,"updated_at"?: string
+                    "action_count"?: number,"alert_type": Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id": string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"owner_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity": Database["public"]['Enums']["alert_severity"],"status": Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary": string,"trigger_phone_e164"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "action_count"?: number,"alert_type"?: Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id"?: string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity"?: Database["public"]['Enums']["alert_severity"],"status"?: Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary"?: string,"trigger_phone_e164"?: string | null,"updated_at"?: string
+                    "action_count"?: number,"alert_type"?: Database["public"]['Enums']["alert_type"],"created_at"?: string,"grace_expires_at"?: string | null,"hotel_id"?: string,"id"?: string,"metadata"?: NonNullable<Json>,"order_id"?: string | null,"owner_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"room_id"?: string | null,"severity"?: Database["public"]['Enums']["alert_severity"],"status"?: Database["public"]['Enums']["alert_status"],"stay_id"?: string | null,"summary"?: string,"trigger_phone_e164"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -311,14 +311,14 @@ isOneToOne: false
                   ]
                 },"notification_outbox": {
                   Row: {
-                    "alert_id": string | null,"channel": string,"created_at": string,"hotel_id": string,"id": string,"order_id": string | null,"payload": NonNullable<Json>,"recipient_user_id": string | null,"sent_at": string | null,"status": string
+                    "alert_id": string | null,"channel": string,"claimed_at": string | null,"created_at": string,"hotel_id": string,"id": string,"last_error": string | null,"next_retry_at": string | null,"order_id": string | null,"payload": NonNullable<Json>,"recipient_user_id": string | null,"retry_count": number,"sent_at": string | null,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alert_id"?: string | null,"channel": string,"created_at"?: string,"hotel_id": string,"id"?: string,"order_id"?: string | null,"payload": NonNullable<Json>,"recipient_user_id"?: string | null,"sent_at"?: string | null,"status"?: string
+                    "alert_id"?: string | null,"channel": string,"claimed_at"?: string | null,"created_at"?: string,"hotel_id": string,"id"?: string,"last_error"?: string | null,"next_retry_at"?: string | null,"order_id"?: string | null,"payload": NonNullable<Json>,"recipient_user_id"?: string | null,"retry_count"?: number,"sent_at"?: string | null,"status"?: string
                   }
                   Update: {
-                    "alert_id"?: string | null,"channel"?: string,"created_at"?: string,"hotel_id"?: string,"id"?: string,"order_id"?: string | null,"payload"?: NonNullable<Json>,"recipient_user_id"?: string | null,"sent_at"?: string | null,"status"?: string
+                    "alert_id"?: string | null,"channel"?: string,"claimed_at"?: string | null,"created_at"?: string,"hotel_id"?: string,"id"?: string,"last_error"?: string | null,"next_retry_at"?: string | null,"order_id"?: string | null,"payload"?: NonNullable<Json>,"recipient_user_id"?: string | null,"retry_count"?: number,"sent_at"?: string | null,"status"?: string
                   }
                   Relationships: [
                     {
@@ -762,6 +762,9 @@ isOneToOne: false
 "claim_invited_memberships":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"claim_notification_outbox_batch":
+{ Args: { "p_limit"?: number }; Returns: Json
+                           },
 "complete_owner_recovery_setup":
 { Args: { "p_full_name": string,"p_phone_e164"?: string,"p_recovery_email": string }; Returns: Json
                            },
@@ -780,8 +783,20 @@ isOneToOne: false
 "escalate_expired_grace_alerts":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"get_alert_resolution_detail":
+{ Args: { "p_alert_id": string,"p_hotel_id": string }; Returns: Json
+                           },
 "get_guest_order_status":
 { Args: { "p_order_ids": (string)[],"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
+                           },
+"get_owner_alert_preferences":
+{ Args: { "p_hotel_id": string }; Returns: Json
+                           },
+"get_owner_forensic_calendar":
+{ Args: { "p_days"?: number,"p_hotel_id": string,"p_month_start"?: string }; Returns: Json
+                           },
+"get_owner_forensic_day_detail":
+{ Args: { "p_date": string,"p_hotel_id": string }; Returns: Json
                            },
 "get_owner_portfolio_summary":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -807,6 +822,12 @@ isOneToOne: false
 "manage_hotel_membership":
 { Args: { "p_action": string,"p_display_name"?: string,"p_hotel_id": string,"p_membership_id"?: string,"p_phone_e164"?: string,"p_role"?: Database["public"]['Enums']["staff_role"],"p_user_id"?: string }; Returns: Json
                            },
+"manage_whitelisted_phone":
+{ Args: { "p_action": string,"p_hotel_id": string,"p_phone_e164"?: string,"p_reason"?: string,"p_whitelist_id"?: string }; Returns: Json
+                           },
+"mark_notification_outbox_result":
+{ Args: { "p_error"?: string,"p_outbox_id": string,"p_status": string }; Returns: Json
+                           },
 "nudge_guest_order":
 { Args: { "p_order_id": string,"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
                            },
@@ -821,6 +842,9 @@ isOneToOne: false
                            },
 "resolve_alert_whitelist_phone":
 { Args: { "p_alert_id": string,"p_hotel_id": string }; Returns: Json
+                           },
+"resolve_owner_alert":
+{ Args: { "p_action": string,"p_alert_id": string,"p_hotel_id": string,"p_owner_note"?: string }; Returns: Json
                            },
 "resolve_qr_readonly":
 { Args: { "p_short_code": string }; Returns: Json
@@ -848,6 +872,9 @@ isOneToOne: false
                            },
 "update_order_status":
 { Args: { "p_hotel_id": string,"p_new_status": Database["public"]['Enums']["order_status"],"p_order_id": string }; Returns: Json
+                           },
+"update_owner_alert_preferences":
+{ Args: { "p_alert_prefs"?: Json,"p_fcm_token"?: string,"p_hotel_id": string,"p_telegram_chat_id"?: string }; Returns: Json
                            },
 "update_room_floor_rates_and_order":
 { Args: { "p_hotel_id": string,"p_rooms": Json }; Returns: Json

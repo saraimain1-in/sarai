@@ -7,6 +7,8 @@ export default function OwnerSettingsStack() {
       <Stack.Screen name="rooms-rates" />
       <Stack.Screen name="qr-print" />
       <Stack.Screen name="staff" />
+      <Stack.Screen name="whitelist" />
+      <Stack.Screen name="alerts" />
     </Stack>
   );
 }

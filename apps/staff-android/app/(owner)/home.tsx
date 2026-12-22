@@ -8,7 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ArrowRight, Bell, ChevronDown, Moon, Sun } from "lucide-react-native";
 import {
@@ -18,6 +18,7 @@ import {
   type OwnerHomePayload,
 } from "@sarai/shared";
 import { AdSlot } from "../../components/AdSlot";
+import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
 import { useAppContext } from "../../lib/app-context";
@@ -25,9 +26,11 @@ import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
 import { filterMatrixRooms, type RoomFilterPill } from "../../lib/room-presets";
 import { supabase } from "../../lib/supabase";
+import { useOwnerTripwireAlarm } from "../../lib/tripwire-ring-listener";
 
 export default function OwnerHomeScreen() {
   const router = useRouter();
+  const { openAlertId } = useLocalSearchParams<{ openAlertId?: string }>();
   const { width } = useWindowDimensions();
   const { activeHotelId, activeHotel, profile } = useAppContext();
 
@@ -37,7 +40,44 @@ export default function OwnerHomeScreen() {
   const [filter, setFilter] = useState<RoomFilterPill>("all");
   const [queueIdx, setQueueIdx] = useState(0);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [activeAlertId, setActiveAlertId] = useState<string | null>(null);
+  const [crimsonAlarmEnabled, setCrimsonAlarmEnabled] = useState(true);
   const queueScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    if (openAlertId && typeof openAlertId === "string") {
+      setActiveAlertId(openAlertId);
+    }
+  }, [openAlertId]);
+
+  useEffect(() => {
+    if (!activeHotelId) return;
+    let active = true;
+    void supabase
+      .rpc("get_owner_alert_preferences", { p_hotel_id: activeHotelId })
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const prefs = (data as { alert_prefs?: { crimson_alarm?: boolean } }).alert_prefs;
+        setCrimsonAlarmEnabled(prefs?.crimson_alarm !== false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeHotelId]);
+
+  const roomLabelsById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const r of payload?.rooms ?? []) {
+      map[r.id] = r.label;
+    }
+    return map;
+  }, [payload?.rooms]);
+
+  useOwnerTripwireAlarm({
+    hotelId: activeHotelId,
+    enabled: crimsonAlarmEnabled,
+    roomLabelsById,
+  });
 
   const shellWidth = Math.min(width, 430);
   const cardWidth = Math.max(260, Math.round((shellWidth - 40) * 0.88));
@@ -336,7 +376,16 @@ export default function OwnerHomeScreen() {
                         <Text style={styles.queueDesc} numberOfLines={2}>
                           {card.body}
                         </Text>
-                        {card.ctaRoute ? (
+                        {card.alertId ? (
+                          <Pressable
+                            onPress={() => setActiveAlertId(card.alertId ?? null)}
+                            style={styles.queueCta}
+                          >
+                            <Text style={styles.queueCtaText}>
+                              {card.ctaLabel}
+                            </Text>
+                          </Pressable>
+                        ) : card.ctaRoute ? (
                           <Pressable
                             onPress={() => {
                               const route = card.ctaRoute!;
@@ -478,6 +527,14 @@ export default function OwnerHomeScreen() {
         onClose={() => setSelectedRoomId(null)}
         onMutated={loadHome}
         executeOrQueue={offline.executeOrQueue}
+      />
+
+      <OwnerAlertResolutionModal
+        visible={Boolean(activeAlertId)}
+        hotelId={activeHotelId}
+        alertId={activeAlertId}
+        onClose={() => setActiveAlertId(null)}
+        onResolved={loadHome}
       />
     </SafeAreaView>
   );

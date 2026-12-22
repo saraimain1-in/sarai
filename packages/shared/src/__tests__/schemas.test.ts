@@ -5,6 +5,8 @@ import {
   SARAI_TYPOGRAPHY,
   amendStayFinancialsInputSchema,
   createCheckinInputSchema,
+  forensicCalendarResponseSchema,
+  forensicDayDetailSchema,
   guestOrderNudgeRequestSchema,
   guestOrderStatusResponseSchema,
   guestQrReadonlyPayloadSchema,
@@ -13,8 +15,11 @@ import {
   membershipInviteSchema,
   normalizeIndianPhoneE164,
   offlineMutationEnvelopeSchema,
+  ownerAlertPreferencesSchema,
+  ownerAlertResolutionDetailSchema,
   roleHomePayloadSchema,
   roomOperationalDetailSchema,
+  whitelistedPhonesListSchema,
 } from "../index";
 
 const UUID_1 = "11111111-1111-4111-8111-111111111111";
@@ -525,6 +530,7 @@ describe("Offline mutation envelope & strict role payload isolation", () => {
     const validOwner = roleHomePayloadSchema.safeParse({
       role: "owner",
       hotel_id: UUID_1,
+      reception_phone: "+919800000001",
       accepting_live_orders: true,
       active_season: "off_season",
       snapshot: {
@@ -637,6 +643,126 @@ describe("Step 3 guest QR schemas", () => {
         qr_token: UUID_1,
         qr_session_version: 1,
         order_id: UUID_2,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("Step 4 Owner forensic, whitelist, and alert preference schemas", () => {
+  it("validates alert detail, whitelist list, forensic calendar, day detail, and alert prefs", () => {
+    expect(
+      ownerAlertResolutionDetailSchema.safeParse({
+        id: UUID_1,
+        hotel_id: UUID_2,
+        room_id: UUID_3,
+        room_label: "103",
+        alert_type: "unregistered_qr_activity",
+        severity: "crimson",
+        status: "open",
+        summary: "Room 103 placed kitchen order while vacant",
+        trigger_phone_e164: "+919876543210",
+        is_phone_whitelisted: false,
+        action_count: 1,
+        grace_expires_at: null,
+        owner_note: null,
+        metadata: { total_amount: 80 },
+        reception_phone: "+919800000001",
+        resolved_by_name: null,
+        resolved_at: null,
+        created_at: ISO_NOW,
+        linked_stay: null,
+        linked_order: null,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      whitelistedPhonesListSchema.safeParse({
+        manual: [
+          {
+            id: UUID_1,
+            phone_e164: "+919876543210",
+            reason: "Owner wife phone",
+            created_at: ISO_NOW,
+          },
+        ],
+        staff_auto: [
+          {
+            membership_id: UUID_2,
+            display_name: "Reception",
+            role: "front_desk",
+            phone_e164: "+919800000002",
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      forensicCalendarResponseSchema.safeParse({
+        window_days: 60,
+        today_ist: "2026-12-22",
+        month_start: "2026-12-01",
+        month_end: "2026-12-31",
+        alert_days_count: 1,
+        alert_dates: ["2026-12-22"],
+        days: [
+          {
+            date: "2026-12-22",
+            critical_count: 1,
+            override_count: 0,
+            clean_activity_count: 3,
+            occupied_stays_count: 2,
+            orders_count: 4,
+            day_status: "critical",
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      forensicDayDetailSchema.safeParse({
+        date: "2026-12-22",
+        context: {
+          total_rooms: 10,
+          occupied_rooms_count: 2,
+          checkins_count: 1,
+          checkouts_count: 0,
+          orders_count: 3,
+          kitchen_orders_count: 2,
+          room_service_orders_count: 1,
+          critical_count: 1,
+          override_count: 0,
+        },
+        alerts_on_day: [],
+        timeline: [
+          {
+            id: UUID_1,
+            event_type: "checkin_created",
+            severity: "amber",
+            summary: "Checked in guest",
+            room_label: "101",
+            actor_role: "front_desk",
+            actor_name: "Reception",
+            client_recorded_at: ISO_NOW,
+            server_received_at: ISO_NOW,
+            is_backfilled: true,
+            gap_minutes: 12.5,
+            payload: { nightly_tariff: 2000 },
+            owner_note: null,
+            created_at: ISO_NOW,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ownerAlertPreferencesSchema.safeParse({
+        membership_id: UUID_1,
+        hotel_id: UUID_2,
+        hotel_name: "Hotel Midway",
+        telegram_chat_id: "123456789",
+        alert_prefs: { fcm: true, telegram: true, crimson_alarm: true },
+        fcm_token_registered: false,
+        recent_deliveries: [],
       }).success,
     ).toBe(true);
   });

@@ -356,6 +356,9 @@ const roomSummarySchema = z.strictObject({
 const alertCardSchema = z.strictObject({
   id: z.uuid(),
   room_id: z.uuid().nullable(),
+  room_label: z.string().nullable(),
+  trigger_phone_e164: z.string().nullable(),
+  order_id: z.uuid().nullable(),
   alert_type: alertTypeSchema,
   severity: alertSeveritySchema,
   status: alertStatusSchema,
@@ -511,6 +514,7 @@ const ownerRoomSummarySchema = z.strictObject({
 export const ownerHomePayloadSchema = z.strictObject({
   role: z.literal("owner"),
   hotel_id: z.uuid(),
+  reception_phone: z.string().nullable(),
   accepting_live_orders: z.boolean(),
   active_season: seasonModeSchema,
   snapshot: z.strictObject({
@@ -728,7 +732,178 @@ export const guestOrderNudgeResponseSchema = z.strictObject({
   last_nudged_at: z.iso.datetime(),
 });
 
+// Step 4: Owner Alert Resolution, Whitelisting, Forensic Calendar & Alert Preferences
+export const ownerAlertResolutionDetailSchema = z.strictObject({
+  id: z.uuid(),
+  hotel_id: z.uuid(),
+  room_id: z.uuid().nullable(),
+  room_label: z.string().nullable(),
+  alert_type: alertTypeSchema,
+  severity: alertSeveritySchema,
+  status: alertStatusSchema,
+  summary: z.string(),
+  trigger_phone_e164: z.string().nullable(),
+  is_phone_whitelisted: z.boolean(),
+  action_count: z.number().int().min(1),
+  grace_expires_at: z.iso.datetime().nullable(),
+  owner_note: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  reception_phone: z.string().nullable(),
+  resolved_by_name: z.string().nullable(),
+  resolved_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
+  linked_stay: z
+    .strictObject({
+      id: z.uuid(),
+      guest_name: z.string(),
+      guest_phone_e164: z.string(),
+      nightly_tariff: z.number().nonnegative(),
+      advance_paid: z.number().nonnegative(),
+      status: stayStatusSchema,
+      checked_in_at: z.iso.datetime(),
+      planned_checkout_date: z.iso.date(),
+      checked_out_at: z.iso.datetime().nullable(),
+    })
+    .nullable(),
+  linked_order: z
+    .strictObject({
+      id: z.uuid(),
+      department: orderDepartmentSchema,
+      delivery_mode: deliveryModeSchema,
+      request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
+      status: orderStatusSchema,
+      total_amount: z.number().nonnegative(),
+      items: z.array(z.record(z.string(), z.unknown())),
+      note: z.string().nullable(),
+      created_at: z.iso.datetime(),
+    })
+    .nullable(),
+});
+
+export const whitelistedPhonesListSchema = z.strictObject({
+  manual: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      phone_e164: z.string(),
+      reason: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+  ),
+  staff_auto: z.array(
+    z.strictObject({
+      membership_id: z.uuid(),
+      display_name: z.string(),
+      role: staffRoleSchema,
+      phone_e164: z.string(),
+    }),
+  ),
+});
+
+export const forensicDayStatusSchema = z.enum(["critical", "override", "clean", "empty"]);
+
+export const forensicCalendarDaySchema = z.strictObject({
+  date: z.iso.date(),
+  critical_count: z.number().int().nonnegative(),
+  override_count: z.number().int().nonnegative(),
+  clean_activity_count: z.number().int().nonnegative(),
+  occupied_stays_count: z.number().int().nonnegative(),
+  orders_count: z.number().int().nonnegative(),
+  day_status: forensicDayStatusSchema,
+});
+
+export const forensicCalendarResponseSchema = z.strictObject({
+  window_days: z.union([z.literal(30), z.literal(60), z.literal(90)]),
+  today_ist: z.iso.date(),
+  month_start: z.iso.date(),
+  month_end: z.iso.date(),
+  alert_days_count: z.number().int().nonnegative(),
+  alert_dates: z.array(z.iso.date()),
+  days: z.array(forensicCalendarDaySchema),
+});
+
+export const forensicDayAlertSchema = z.strictObject({
+  id: z.uuid(),
+  room_id: z.uuid().nullable(),
+  room_label: z.string().nullable(),
+  alert_type: alertTypeSchema,
+  severity: alertSeveritySchema,
+  status: alertStatusSchema,
+  summary: z.string(),
+  trigger_phone_e164: z.string().nullable(),
+  owner_note: z.string().nullable(),
+  resolved_by_name: z.string().nullable(),
+  resolved_at: z.iso.datetime().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  created_at: z.iso.datetime(),
+});
+
+export const forensicTimelineEventSchema = z.strictObject({
+  id: z.uuid(),
+  event_type: z.string(),
+  severity: alertSeveritySchema,
+  summary: z.string(),
+  room_label: z.string().nullable(),
+  actor_role: staffRoleSchema.nullable(),
+  actor_name: z.string().nullable(),
+  client_recorded_at: z.iso.datetime().nullable(),
+  server_received_at: z.iso.datetime(),
+  is_backfilled: z.boolean(),
+  gap_minutes: z.number().nonnegative(),
+  payload: z.record(z.string(), z.unknown()),
+  owner_note: z.string().nullable(),
+  created_at: z.iso.datetime(),
+});
+
+export const forensicDayDetailSchema = z.strictObject({
+  date: z.iso.date(),
+  context: z.strictObject({
+    total_rooms: z.number().int().nonnegative(),
+    occupied_rooms_count: z.number().int().nonnegative(),
+    checkins_count: z.number().int().nonnegative(),
+    checkouts_count: z.number().int().nonnegative(),
+    orders_count: z.number().int().nonnegative(),
+    kitchen_orders_count: z.number().int().nonnegative(),
+    room_service_orders_count: z.number().int().nonnegative(),
+    critical_count: z.number().int().nonnegative(),
+    override_count: z.number().int().nonnegative(),
+  }),
+  alerts_on_day: z.array(forensicDayAlertSchema),
+  timeline: z.array(forensicTimelineEventSchema),
+});
+
+export const ownerAlertPreferencesSchema = z.strictObject({
+  membership_id: z.uuid(),
+  hotel_id: z.uuid(),
+  hotel_name: z.string(),
+  telegram_chat_id: z.string().nullable(),
+  alert_prefs: z.strictObject({
+    fcm: z.boolean(),
+    telegram: z.boolean(),
+    crimson_alarm: z.boolean(),
+  }),
+  fcm_token_registered: z.boolean(),
+  recent_deliveries: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      channel: z.string(),
+      status: z.enum(["pending", "processing", "sent", "failed"]),
+      retry_count: z.number().int().nonnegative(),
+      last_error: z.string().nullable(),
+      created_at: z.iso.datetime(),
+      sent_at: z.iso.datetime().nullable(),
+    }),
+  ),
+});
+
 export type HandleQrActionInput = z.infer<typeof handleQrActionInputSchema>;
+export type OwnerAlertResolutionDetail = z.infer<typeof ownerAlertResolutionDetailSchema>;
+export type WhitelistedPhonesList = z.infer<typeof whitelistedPhonesListSchema>;
+export type ForensicCalendarDay = z.infer<typeof forensicCalendarDaySchema>;
+export type ForensicCalendarResponse = z.infer<typeof forensicCalendarResponseSchema>;
+export type ForensicDayAlert = z.infer<typeof forensicDayAlertSchema>;
+export type ForensicTimelineEvent = z.infer<typeof forensicTimelineEventSchema>;
+export type ForensicDayDetail = z.infer<typeof forensicDayDetailSchema>;
+export type OwnerAlertPreferences = z.infer<typeof ownerAlertPreferencesSchema>;
 export type CreateCheckinInput = z.infer<typeof createCheckinInputSchema>;
 export type OfflineMutationEnvelope = z.infer<typeof offlineMutationEnvelopeSchema>;
 export type RoleHomePayload = z.infer<typeof roleHomePayloadSchema>;

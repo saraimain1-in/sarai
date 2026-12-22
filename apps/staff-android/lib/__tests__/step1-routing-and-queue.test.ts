@@ -171,6 +171,7 @@ describe("Deterministic Owner Action Queue priority", () => {
   const basePayload: OwnerHomePayload = {
     role: "owner",
     hotel_id: HOTEL_1.hotel_id,
+    reception_phone: "+919800000001",
     accepting_live_orders: true,
     active_season: "off_season",
     snapshot: {
@@ -188,6 +189,9 @@ describe("Deterministic Owner Action Queue priority", () => {
       {
         id: "33333333-3333-4333-8333-333333333333",
         room_id: "44444444-4444-4444-8444-444444444444",
+        room_label: "104",
+        trigger_phone_e164: "+919876543210",
+        order_id: null,
         alert_type: "unregistered_qr_activity",
         severity: "crimson",
         status: "open",
