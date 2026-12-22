@@ -20,6 +20,7 @@ import {
 import { AdSlot } from "../../components/AdSlot";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
 import { useAppContext } from "../../lib/app-context";
+import { createUniqueRealtimeChannelName } from "../../lib/realtime";
 import { filterMatrixRooms, type RoomFilterPill } from "../../lib/room-presets";
 import { supabase } from "../../lib/supabase";
 
@@ -68,23 +69,35 @@ export default function OwnerHomeScreen() {
     void loadHome();
   }, [loadHome]);
 
+  const loadHomeRef = useRef(loadHome);
+  useEffect(() => {
+    loadHomeRef.current = loadHome;
+  }, [loadHome]);
+
   // Live Supabase Realtime updates (strictly safe operational tables — never order_contacts/platform_guests)
   useEffect(() => {
     if (!activeHotelId) return;
+    let disposed = false;
+    const handleChange = () => {
+      if (!disposed) {
+        void loadHomeRef.current();
+      }
+    };
     const channel = supabase
-      .channel(`owner-home-${activeHotelId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "hotels", filter: `id=eq.${activeHotelId}` }, () => void loadHome())
-      .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `hotel_id=eq.${activeHotelId}` }, () => void loadHome())
-      .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${activeHotelId}` }, () => void loadHome())
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${activeHotelId}` }, () => void loadHome())
-      .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter: `hotel_id=eq.${activeHotelId}` }, () => void loadHome())
-      .on("postgres_changes", { event: "*", schema: "public", table: "menu_items", filter: `hotel_id=eq.${activeHotelId}` }, () => void loadHome())
+      .channel(createUniqueRealtimeChannelName("owner-home", activeHotelId))
+      .on("postgres_changes", { event: "*", schema: "public", table: "hotels", filter: `id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "menu_items", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .subscribe();
 
     return () => {
+      disposed = true;
       void supabase.removeChannel(channel);
     };
-  }, [activeHotelId, loadHome]);
+  }, [activeHotelId]);
 
   const queueCards = useMemo(
     () => (payload ? buildOwnerActionQueue(payload) : []),

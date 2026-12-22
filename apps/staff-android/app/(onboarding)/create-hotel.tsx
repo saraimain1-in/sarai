@@ -152,6 +152,9 @@ export default function CreateHotelScreen() {
       const created = data as unknown as { hotel_id: string };
       await refreshProfile();
       selectHotel(created.hotel_id);
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
       router.replace("/(owner)/home");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create hotel");

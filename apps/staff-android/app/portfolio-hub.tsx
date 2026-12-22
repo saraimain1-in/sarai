@@ -50,6 +50,9 @@ export default function PortfolioHubScreen() {
 
   const handleOpenHotel = (hotelId: string) => {
     selectHotel(hotelId);
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
     router.replace("/(owner)/home");
   };
 
