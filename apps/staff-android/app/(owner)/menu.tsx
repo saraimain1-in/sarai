@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,15 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Camera, Check, RefreshCw } from "lucide-react-native";
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react-native";
 import {
   HILL_STATION_STARTER_CATALOG,
   SARAI_COLORS,
@@ -37,10 +45,87 @@ interface DraftMenuItem {
 interface PublishedMenuItem {
   id: string;
   name: string;
+  category: string;
   price: number;
   dietary: "veg" | "non_veg" | "egg";
   department: "kitchen" | "room_service";
   is_available: boolean;
+  is_morning_preorder_eligible: boolean;
+}
+
+interface CategoryStripProps {
+  categories: string[];
+  selected: string;
+  totalCount: number;
+  onSelect: (category: string) => void;
+}
+
+function CategoryStrip({
+  categories,
+  selected,
+  totalCount,
+  onSelect,
+}: CategoryStripProps) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollXRef = useRef(0);
+
+  const slideBy = (delta: number) => {
+    const nextX = Math.max(0, scrollXRef.current + delta);
+    scrollXRef.current = nextX;
+    scrollRef.current?.scrollTo({ x: nextX, animated: true });
+  };
+
+  return (
+    <View style={styles.catStripRow}>
+      <Pressable
+        accessibilityLabel="Scroll categories left"
+        onPress={() => slideBy(-180)}
+        style={styles.catNavBtn}
+      >
+        <ChevronLeft size={14} color={SARAI_COLORS.inkPrimary} />
+      </Pressable>
+
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollXRef.current = e.nativeEvent.contentOffset.x;
+        }}
+        style={styles.catScroll}
+        contentContainerStyle={styles.catScrollContent}
+      >
+        {categories.map((cat) => (
+          <Pressable
+            key={cat}
+            onPress={() => onSelect(cat)}
+            style={[
+              styles.catPill,
+              selected === cat && styles.catPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.catPillText,
+                selected === cat && styles.catPillTextActive,
+              ]}
+            >
+              {cat === "ALL" ? `ALL (${totalCount})` : cat}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <Pressable
+        accessibilityLabel="Scroll categories right"
+        onPress={() => slideBy(180)}
+        style={styles.catNavBtn}
+      >
+        <ChevronRight size={14} color={SARAI_COLORS.inkPrimary} />
+      </Pressable>
+    </View>
+  );
 }
 
 function buildStarterDrafts(): DraftMenuItem[] {
@@ -64,10 +149,21 @@ export default function OwnerMenuScreen() {
   const [drafts, setDrafts] = useState<DraftMenuItem[]>(buildStarterDrafts);
   const [draftSource, setDraftSource] = useState<"starter" | "ocr">("starter");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [liveCategory, setLiveCategory] = useState<string>("ALL");
   const [published, setPublished] = useState<PublishedMenuItem[]>([]);
+  const [livePriceDrafts, setLivePriceDrafts] = useState<Record<string, string>>({});
+  const [savingPriceId, setSavingPriceId] = useState<string | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPrice, setNewPrice] = useState("");
+  const [newCategory, setNewCategory] = useState("Specials");
+  const [newDepartment, setNewDepartment] = useState<"kitchen" | "room_service">("kitchen");
+  const [newDietary, setNewDietary] = useState<"veg" | "non_veg" | "egg">("veg");
+  const [newMorning, setNewMorning] = useState(false);
+  const [addingItem, setAddingItem] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -75,10 +171,38 @@ export default function OwnerMenuScreen() {
     if (!activeHotelId) return;
     const { data } = await supabase
       .from("menu_items")
-      .select("id, name, price, dietary, department, is_available")
+      .select(
+        "id, name, price, dietary, department, is_available, is_morning_preorder_eligible, menu_categories(name)",
+      )
       .eq("hotel_id", activeHotelId)
       .order("sort_order", { ascending: true });
-    setPublished((data ?? []) as PublishedMenuItem[]);
+
+    const rows = (data ?? []).map((row) => {
+      const catRel = row.menu_categories as
+        | { name?: string | null }
+        | { name?: string | null }[]
+        | null;
+      const categoryName = Array.isArray(catRel)
+        ? catRel[0]?.name ?? "General"
+        : catRel?.name ?? "General";
+      return {
+        id: row.id,
+        name: row.name,
+        category: categoryName,
+        price: Number(row.price),
+        dietary: row.dietary,
+        department: row.department,
+        is_available: row.is_available,
+        is_morning_preorder_eligible: row.is_morning_preorder_eligible,
+      } satisfies PublishedMenuItem;
+    });
+
+    setPublished(rows);
+    const nextPriceDrafts: Record<string, string> = {};
+    for (const item of rows) {
+      nextPriceDrafts[item.id] = String(item.price);
+    }
+    setLivePriceDrafts(nextPriceDrafts);
   }, [activeHotelId]);
 
   useEffect(() => {
@@ -94,10 +218,29 @@ export default function OwnerMenuScreen() {
     return ["ALL", ...ordered, ...extras];
   }, [drafts]);
 
+  const liveCategories = useMemo(() => {
+    const dynamic = Array.from(new Set(published.map((d) => d.category)));
+    const ordered = STARTER_MENU_CATEGORIES.filter((c) => dynamic.includes(c));
+    const extras = dynamic.filter(
+      (c) => !(STARTER_MENU_CATEGORIES as readonly string[]).includes(c),
+    );
+    return ["ALL", ...ordered, ...extras];
+  }, [published]);
+
   const visibleDrafts = useMemo(() => {
     if (selectedCategory === "ALL") return drafts;
     return drafts.filter((d) => d.category === selectedCategory);
   }, [drafts, selectedCategory]);
+
+  const visiblePublished = useMemo(() => {
+    if (liveCategory === "ALL") return published;
+    return published.filter((d) => d.category === liveCategory);
+  }, [published, liveCategory]);
+
+  const activeTabCategories = useMemo(
+    () => (tab === "builder" ? categories : liveCategories).filter((c) => c !== "ALL"),
+    [categories, liveCategories, tab],
+  );
 
   const selectedCount = drafts.filter((d) => d.selected).length;
 
@@ -265,6 +408,128 @@ export default function OwnerMenuScreen() {
     await loadPublished();
   };
 
+  const handleSaveLivePrice = async (item: PublishedMenuItem) => {
+    if (!activeHotelId) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const raw = (livePriceDrafts[item.id] ?? "").trim();
+    const parsedPrice = Number.parseFloat(raw);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setErrorMessage(`Enter a valid price for ${item.name}.`);
+      return;
+    }
+
+    setSavingPriceId(item.id);
+    try {
+      const { error } = await supabase.rpc("update_menu_item_price_or_stock", {
+        p_hotel_id: activeHotelId,
+        p_menu_item_id: item.id,
+        p_new_price: parsedPrice,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      setStatusMessage(`Updated ${item.name} to ₹${parsedPrice}.`);
+      await loadPublished();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not update item price.",
+      );
+    } finally {
+      setSavingPriceId(null);
+    }
+  };
+
+  const openAddItemForm = () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const activeCat = tab === "builder" ? selectedCategory : liveCategory;
+    setNewCategory(activeCat !== "ALL" ? activeCat : "Specials");
+    setNewName("");
+    setNewPrice("");
+    setNewDepartment("kitchen");
+    setNewDietary("veg");
+    setNewMorning(false);
+    setShowAddForm(true);
+  };
+
+  const handleSubmitNewItem = async () => {
+    if (!activeHotelId) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const trimmedName = newName.trim();
+    const trimmedCategory = newCategory.trim() || "Specials";
+    const parsedPrice = Number.parseFloat(newPrice.trim());
+
+    if (trimmedName.length < 1) {
+      setErrorMessage("Enter an item name.");
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setErrorMessage("Enter a valid non-negative price (0 for complimentary).");
+      return;
+    }
+
+    if (tab === "builder") {
+      const newDraft: DraftMenuItem = {
+        key: `manual-${Date.now()}`,
+        selected: true,
+        category: trimmedCategory,
+        department: newDepartment,
+        name: trimmedName,
+        price: String(parsedPrice),
+        dietary: newDietary,
+        isMorningPreorderEligible: newMorning,
+        sortOrder: 0,
+      };
+      setDrafts((prev) => [newDraft, ...prev]);
+      if (selectedCategory !== "ALL" && selectedCategory !== trimmedCategory) {
+        setSelectedCategory("ALL");
+      }
+      setShowAddForm(false);
+      setStatusMessage(
+        `Added ${trimmedName} (₹${parsedPrice}) to BUILD list. Publish to make it live.`,
+      );
+      return;
+    }
+
+    setAddingItem(true);
+    try {
+      const { error } = await supabase.rpc("bulk_upsert_menu_items", {
+        p_hotel_id: activeHotelId,
+        p_items: [
+          {
+            category: trimmedCategory,
+            department: newDepartment,
+            name: trimmedName,
+            price: parsedPrice,
+            dietary: newDietary,
+            is_morning_preorder_eligible: newMorning,
+            sort_order: 0,
+            is_available: true,
+          },
+        ],
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      setShowAddForm(false);
+      if (liveCategory !== "ALL" && liveCategory !== trimmedCategory) {
+        setLiveCategory(trimmedCategory);
+      }
+      setStatusMessage(`Added ${trimmedName} (₹${parsedPrice}) to live menu.`);
+      await loadPublished();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not add menu item.",
+      );
+    } finally {
+      setAddingItem(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
@@ -301,43 +566,73 @@ export default function OwnerMenuScreen() {
         </View>
 
         {tab === "builder" ? (
-          <View style={styles.ocrRow}>
+          <View style={styles.controlsStack}>
+            <View style={styles.ocrRow}>
+              <Pressable
+                disabled={ocrLoading}
+                onPress={() => void handleSnapPaperMenu()}
+                style={styles.ocrBtn}
+              >
+                {ocrLoading ? (
+                  <ActivityIndicator color="#0D0D0D" size="small" />
+                ) : (
+                  <Camera size={14} color="#0D0D0D" />
+                )}
+                <Text style={styles.ocrBtnText}>
+                  {ocrLoading
+                    ? ocrProgress ?? "SCANNING..."
+                    : draftSource === "ocr"
+                      ? "+ ADD MENU PAGES (OCR)"
+                      : "SNAP PAPER MENU (OCR)"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setDrafts(buildStarterDrafts());
+                  setDraftSource("starter");
+                  setSelectedCategory("ALL");
+                  setErrorMessage(null);
+                  setStatusMessage("Loaded 72-item Hill-Station Starter Catalog.");
+                }}
+                style={styles.resetBtn}
+              >
+                <RefreshCw size={13} color="#FFFFFF" />
+                <Text style={styles.resetBtnText}>72-ITEM CATALOG</Text>
+              </Pressable>
+            </View>
             <Pressable
-              disabled={ocrLoading}
-              onPress={() => void handleSnapPaperMenu()}
-              style={styles.ocrBtn}
+              onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
+              style={styles.darkOutlineBtn}
             >
-              {ocrLoading ? (
-                <ActivityIndicator color="#0D0D0D" size="small" />
+              {showAddForm ? (
+                <X size={13} color="#FFFFFF" />
               ) : (
-                <Camera size={14} color="#0D0D0D" />
+                <Plus size={13} color="#FFFFFF" />
               )}
-              <Text style={styles.ocrBtnText}>
-                {ocrLoading
-                  ? ocrProgress ?? "SCANNING..."
-                  : draftSource === "ocr"
-                    ? "+ ADD MENU PAGES (OCR)"
-                    : "SNAP PAPER MENU (OCR)"}
+              <Text style={styles.darkOutlineBtnText}>
+                {showAddForm ? "CANCEL NEW ITEM" : "ADD ITEM MANUALLY"}
               </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setDrafts(buildStarterDrafts());
-                setDraftSource("starter");
-                setSelectedCategory("ALL");
-                setErrorMessage(null);
-                setStatusMessage("Loaded 72-item Hill-Station Starter Catalog.");
-              }}
-              style={styles.resetBtn}
-            >
-              <RefreshCw size={13} color="#FFFFFF" />
-              <Text style={styles.resetBtnText}>72-ITEM CATALOG</Text>
             </Pressable>
           </View>
         ) : (
-          <Pressable onPress={() => void handleTurnAllOn()} style={styles.turnOnBtn}>
-            <Text style={styles.turnOnBtnText}>TURN ALL BACK ON</Text>
-          </Pressable>
+          <View style={styles.ocrRow}>
+            <Pressable onPress={() => void handleTurnAllOn()} style={[styles.darkOutlineBtn, { flex: 1 }]}>
+              <Text style={styles.darkOutlineBtnText}>TURN ALL BACK ON</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
+              style={styles.liveAddBtn}
+            >
+              {showAddForm ? (
+                <X size={13} color="#0D0D0D" />
+              ) : (
+                <Plus size={13} color="#0D0D0D" />
+              )}
+              <Text style={styles.liveAddBtnText}>
+                {showAddForm ? "CANCEL" : "ADD ITEM"}
+              </Text>
+            </Pressable>
+          </View>
         )}
       </View>
 
@@ -353,34 +648,159 @@ export default function OwnerMenuScreen() {
           </View>
         ) : null}
 
-        {tab === "builder" ? (
-          <>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.catScroll}
-              contentContainerStyle={{ gap: 6, paddingHorizontal: 16 }}
-            >
-              {categories.map((cat) => (
-                <Pressable
-                  key={cat}
-                  onPress={() => setSelectedCategory(cat)}
-                  style={[
-                    styles.catPill,
-                    selectedCategory === cat && styles.catPillActive,
-                  ]}
-                >
-                  <Text
+        {showAddForm ? (
+          <View style={styles.addCard}>
+            <Text style={styles.addCardTitle}>
+              {tab === "builder" ? "ADD ITEM TO BUILD LIST" : "ADD ITEM TO LIVE MENU"}
+            </Text>
+
+            <View style={styles.addRow}>
+              <TextInput
+                style={[styles.addInput, { flex: 1 }]}
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="Item name (e.g. Aloo Paratha)"
+                placeholderTextColor="#A1A1AA"
+              />
+              <View style={styles.addPriceBox}>
+                <Text style={styles.rsPrefix}>₹</Text>
+                <TextInput
+                  style={styles.priceInput}
+                  value={newPrice}
+                  keyboardType="number-pad"
+                  placeholder="0"
+                  placeholderTextColor="#A1A1AA"
+                  onChangeText={(val) => setNewPrice(val.replace(/[^0-9.]/g, ""))}
+                />
+              </View>
+            </View>
+
+            <TextInput
+              style={[styles.addInput, { marginTop: 8 }]}
+              value={newCategory}
+              onChangeText={setNewCategory}
+              placeholder="Category (e.g. Breakfast, Specials)"
+              placeholderTextColor="#A1A1AA"
+            />
+
+            {activeTabCategories.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginTop: 6, maxHeight: 30 }}
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {activeTabCategories.map((cat) => (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setNewCategory(cat)}
                     style={[
-                      styles.catPillText,
-                      selectedCategory === cat && styles.catPillTextActive,
+                      styles.quickChip,
+                      newCategory === cat && styles.quickChipActive,
                     ]}
                   >
-                    {cat === "ALL" ? `ALL (${drafts.length})` : cat}
+                    <Text
+                      style={[
+                        styles.quickChipText,
+                        newCategory === cat && styles.quickChipTextActive,
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+
+            <View style={styles.addOptionsRow}>
+              <View style={styles.toggleGroup}>
+                {(["kitchen", "room_service"] as const).map((dept) => (
+                  <Pressable
+                    key={dept}
+                    onPress={() => setNewDepartment(dept)}
+                    style={[
+                      styles.miniToggle,
+                      newDepartment === dept && styles.miniToggleActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.miniToggleText,
+                        newDepartment === dept && styles.miniToggleTextActive,
+                      ]}
+                    >
+                      {dept === "kitchen" ? "KITCHEN" : "RM SVC"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={styles.toggleGroup}>
+                {(["veg", "egg", "non_veg"] as const).map((diet) => (
+                  <Pressable
+                    key={diet}
+                    onPress={() => setNewDietary(diet)}
+                    style={[
+                      styles.miniToggle,
+                      newDietary === diet && styles.miniToggleActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.miniToggleText,
+                        newDietary === diet && styles.miniToggleTextActive,
+                      ]}
+                    >
+                      {diet === "non_veg" ? "NON-VEG" : diet.toUpperCase()}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.addFooterRow}>
+              <Pressable
+                onPress={() => setNewMorning((prev) => !prev)}
+                style={[
+                  styles.miniToggle,
+                  newMorning && styles.miniToggleActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.miniToggleText,
+                    newMorning && styles.miniToggleTextActive,
+                  ]}
+                >
+                  {newMorning ? "✓ MORNING PRE-ORDER" : "MORNING PRE-ORDER"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                disabled={addingItem}
+                onPress={() => void handleSubmitNewItem()}
+                style={[styles.addSubmitBtn, addingItem && { opacity: 0.6 }]}
+              >
+                {addingItem ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.addSubmitBtnText}>
+                    {tab === "builder" ? "ADD TO BUILD →" : "SAVE LIVE ITEM →"}
                   </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {tab === "builder" ? (
+          <>
+            <CategoryStrip
+              categories={categories}
+              selected={selectedCategory}
+              totalCount={drafts.length}
+              onSelect={setSelectedCategory}
+            />
 
             <ScrollView
               style={{ flex: 1 }}
@@ -457,59 +877,111 @@ export default function OwnerMenuScreen() {
             </View>
           </>
         ) : (
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }}
-          >
-            {published.length === 0 ? (
-              <Text style={styles.emptyText}>
-                No published menu items yet. Switch to BUILD to publish the
-                72-item Starter Catalog in 1 tap.
-              </Text>
-            ) : (
-              published.map((item) => (
-                <View key={item.id} style={styles.itemRow}>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <DietaryBadge dietary={item.dietary} />
-                      <Text
-                        style={[
-                          styles.itemName,
-                          !item.is_available && { color: "#A1A1AA" },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.name}
-                      </Text>
-                    </View>
-                    <Text style={styles.itemMeta}>
-                      ₹{Number(item.price)} ·{" "}
-                      {item.department === "room_service" ? "RM SVC" : "KITCHEN"}
-                    </Text>
-                  </View>
+          <>
+            {published.length > 0 ? (
+              <CategoryStrip
+                categories={liveCategories}
+                selected={liveCategory}
+                totalCount={published.length}
+                onSelect={setLiveCategory}
+              />
+            ) : null}
 
-                  <Pressable
-                    onPress={() => void handleToggleStock(item)}
-                    style={[
-                      styles.stockToggle,
-                      item.is_available ? styles.stockIn : styles.stockOut,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.stockToggleText,
-                        item.is_available
-                          ? styles.stockInText
-                          : styles.stockOutText,
-                      ]}
-                    >
-                      {item.is_available ? "IN STOCK" : "OUT"}
-                    </Text>
-                  </Pressable>
-                </View>
-              ))
-            )}
-          </ScrollView>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }}
+            >
+              {published.length === 0 ? (
+                <Text style={styles.emptyText}>
+                  No published menu items yet. Switch to BUILD to publish the
+                  72-item Starter Catalog, or tap ADD ITEM above.
+                </Text>
+              ) : (
+                visiblePublished.map((item) => {
+                  const draftPriceStr = livePriceDrafts[item.id] ?? String(item.price);
+                  const draftParsed = Number.parseFloat(draftPriceStr);
+                  const isPriceDirty =
+                    Number.isFinite(draftParsed) && draftParsed !== Number(item.price);
+
+                  return (
+                    <View key={item.id} style={styles.itemRow}>
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <DietaryBadge dietary={item.dietary} />
+                          <Text
+                            style={[
+                              styles.itemName,
+                              !item.is_available && { color: "#A1A1AA" },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {item.name}
+                          </Text>
+                        </View>
+                        <Text style={styles.itemMeta}>
+                          {item.department === "room_service" ? "RM SVC" : "KITCHEN"}
+                          {item.is_morning_preorder_eligible ? " · MORNING" : ""}
+                        </Text>
+                      </View>
+
+                      <View style={styles.liveControlsRow}>
+                        <View style={styles.livePriceBox}>
+                          <Text style={styles.rsPrefix}>₹</Text>
+                          <TextInput
+                            style={styles.priceInput}
+                            value={draftPriceStr}
+                            keyboardType="number-pad"
+                            returnKeyType="done"
+                            onSubmitEditing={() => void handleSaveLivePrice(item)}
+                            onChangeText={(val) =>
+                              setLivePriceDrafts((prev) => ({
+                                ...prev,
+                                [item.id]: val.replace(/[^0-9.]/g, ""),
+                              }))
+                            }
+                          />
+                        </View>
+
+                        {isPriceDirty ? (
+                          <Pressable
+                            disabled={savingPriceId === item.id}
+                            onPress={() => void handleSaveLivePrice(item)}
+                            style={[
+                              styles.savePriceBtn,
+                              savingPriceId === item.id && { opacity: 0.6 },
+                            ]}
+                          >
+                            <Text style={styles.savePriceBtnText}>
+                              {savingPriceId === item.id ? "..." : "SAVE"}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        <Pressable
+                          onPress={() => void handleToggleStock(item)}
+                          style={[
+                            styles.stockToggle,
+                            item.is_available ? styles.stockIn : styles.stockOut,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.stockToggleText,
+                              item.is_available
+                                ? styles.stockInText
+                                : styles.stockOutText,
+                            ]}
+                          >
+                            {item.is_available ? "IN" : "OUT"}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+          </>
         )}
       </View>
     </SafeAreaView>
@@ -558,7 +1030,41 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkMutedOnDark,
   },
   modeTabTextActive: { color: SARAI_COLORS.inkPrimary },
+  controlsStack: { gap: 8 },
   ocrRow: { flexDirection: "row", gap: 8 },
+  darkOutlineBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  darkOutlineBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: "#FFFFFF",
+  },
+  liveAddBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  liveAddBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: SARAI_COLORS.inkPrimary,
+  },
   ocrBtn: {
     flex: 1,
     flexDirection: "row",
@@ -629,7 +1135,153 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: SARAI_COLORS.crimsonBg,
   },
-  catScroll: { maxHeight: 40, marginBottom: 8 },
+  catStripRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    gap: 6,
+    marginBottom: 8,
+  },
+  catNavBtn: {
+    width: 30,
+    height: 32,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  catScroll: { flex: 1, maxHeight: 34 },
+  catScrollContent: { gap: 6, alignItems: "center" },
+  addCard: {
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FAFAFA",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  addCardTitle: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1,
+    color: SARAI_COLORS.inkPrimary,
+    marginBottom: 8,
+  },
+  addRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  addInput: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 12,
+    color: SARAI_COLORS.inkPrimary,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  addPriceBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 6,
+    width: 82,
+    overflow: "hidden",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  quickChip: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  quickChipActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  quickChipText: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  quickChipTextActive: { color: "#FFFFFF" },
+  addOptionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  toggleGroup: { flexDirection: "row", gap: 4 },
+  miniToggle: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  miniToggleActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  miniToggleText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  miniToggleTextActive: { color: "#FFFFFF" },
+  addFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 10,
+  },
+  addSubmitBtn: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  addSubmitBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: "#FFFFFF",
+    letterSpacing: 0.6,
+  },
+  liveControlsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  livePriceBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    paddingHorizontal: 6,
+    width: 72,
+    overflow: "hidden",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  savePriceBtn: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  savePriceBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#FFFFFF",
+    letterSpacing: 0.5,
+  },
   catPill: {
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,

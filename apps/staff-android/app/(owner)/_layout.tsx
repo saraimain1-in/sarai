@@ -11,20 +11,25 @@ export default function OwnerTabsLayout() {
           backgroundColor: SARAI_COLORS.canvasDark,
           borderTopWidth: 1,
           borderTopColor: SARAI_COLORS.hairlineDark,
-          height: 68,
-          paddingBottom: 10,
-          paddingTop: 6,
+          height: 72,
+          paddingBottom: 6,
+          paddingTop: 4,
         },
         tabBarItemStyle: {
           paddingVertical: 2,
+        },
+        tabBarIconStyle: {
+          marginBottom: 0,
         },
         tabBarActiveTintColor: "#FFFFFF",
         tabBarInactiveTintColor: "#71717A",
         tabBarLabelStyle: {
           fontFamily: "JetBrainsMono_700Bold",
-          fontSize: 9,
-          letterSpacing: 1.2,
-          marginTop: 2,
+          fontSize: 10,
+          letterSpacing: 1,
+          lineHeight: 14,
+          marginTop: 0,
+          marginBottom: 2,
         },
       }}
     >
@@ -32,34 +37,28 @@ export default function OwnerTabsLayout() {
         name="home"
         options={{
           title: "HOME",
-          tabBarIcon: ({ color, size }) => <Home size={size - 4} color={color} />,
+          tabBarIcon: ({ color }) => <Home size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="menu"
         options={{
           title: "MENU",
-          tabBarIcon: ({ color, size }) => (
-            <UtensilsCrossed size={size - 4} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <UtensilsCrossed size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="log"
         options={{
           title: "LOG",
-          tabBarIcon: ({ color, size }) => (
-            <CalendarDays size={size - 4} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <CalendarDays size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: "SETTINGS",
-          tabBarIcon: ({ color, size }) => (
-            <Settings size={size - 4} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Settings size={18} color={color} />,
         }}
       />
     </Tabs>
