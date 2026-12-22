@@ -56,6 +56,14 @@ export default function PortfolioHubScreen() {
     router.replace("/(owner)/home");
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace("/(auth)/welcome");
+  };
+
   return (
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 28 }}>
@@ -132,7 +140,7 @@ export default function PortfolioHubScreen() {
             <Text style={styles.addBtnText}>Add Another Hotel →</Text>
           </Pressable>
 
-          <Pressable onPress={() => void signOut()} style={styles.signOutBtn}>
+          <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
             <Text style={styles.signOutText}>SIGN OUT</Text>
           </Pressable>
         </View>

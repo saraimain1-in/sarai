@@ -71,3 +71,20 @@ export function resolvePostAuthRoute(state: PostAuthRoutingInput): PostAuthRoute
 
   return "/portfolio-hub";
 }
+
+const PUBLIC_PATHNAMES = new Set<string>([
+  "/",
+  "/welcome",
+  "/phone-otp",
+  "/staff-pair-stub",
+  "/hardware-spike",
+  "/incoming-ring",
+]);
+
+/**
+ * Returns true for routes reachable without an active authenticated session.
+ */
+export function isPublicPathname(pathname: string): boolean {
+  const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  return PUBLIC_PATHNAMES.has(normalized);
+}

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { useAppContext } from "../lib/app-context";
@@ -9,8 +10,17 @@ import { useAppContext } from "../lib/app-context";
  * 0 owner memberships and >= 1 active staff membership (prevents accidental hotel creation).
  */
 export default function StaffHandoffScreen() {
+  const router = useRouter();
   const { profile, signOut } = useAppContext();
   const primary = profile?.staff_memberships[0];
+
+  const handleSignOut = async () => {
+    await signOut();
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace("/(auth)/welcome");
+  };
 
   return (
     <SafeAreaView style={styles.root}>
@@ -44,7 +54,7 @@ export default function StaffHandoffScreen() {
           </View>
         ))}
 
-        <Pressable onPress={() => void signOut()} style={styles.signOutBtn}>
+        <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
           <Text style={styles.signOutText}>SIGN OUT →</Text>
         </Pressable>
       </View>

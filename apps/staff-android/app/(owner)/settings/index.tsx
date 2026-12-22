@@ -84,6 +84,14 @@ export default function OwnerSettingsScreen() {
     setMsg("New 8-character Recovery Code generated & copied.");
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace("/(auth)/welcome");
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
@@ -186,7 +194,7 @@ export default function OwnerSettingsScreen() {
 
           {msg ? <Text style={styles.msg}>{msg}</Text> : null}
 
-          <Pressable onPress={() => void signOut()} style={styles.signOutBtn}>
+          <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
             <LogOut size={14} color={SARAI_COLORS.crimsonBg} />
             <Text style={styles.signOutText}>SIGN OUT</Text>
           </Pressable>

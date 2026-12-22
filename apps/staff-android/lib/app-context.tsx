@@ -121,11 +121,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-    setSession(null);
-    setProfile(null);
-    setActiveHotelId(null);
-    setBootstrapError(null);
+    try {
+      await supabase.removeAllChannels();
+      await supabase.auth.signOut();
+    } catch {
+      // Always clear local auth state even if offline or token already expired.
+    } finally {
+      setSession(null);
+      setProfile(null);
+      setActiveHotelId(null);
+      setBootstrapError(null);
+    }
   }, []);
 
   const activeHotel = useMemo(() => {

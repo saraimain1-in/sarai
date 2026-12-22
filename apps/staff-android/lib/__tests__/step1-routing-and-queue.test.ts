@@ -8,6 +8,7 @@ import {
   type MatrixRoomItem,
 } from "../room-presets";
 import {
+  isPublicPathname,
   resolvePostAuthRoute,
   type OwnerMembershipSummary,
   type StaffMembershipSummary,
@@ -209,5 +210,23 @@ describe("Room presets & 2xN matrix filters", () => {
     expect(filterMatrixRooms(rooms, "flagged").map((r) => r.label)).toEqual(["104"]);
     expect(filterMatrixRooms(rooms, "occupied").map((r) => r.label)).toEqual(["101"]);
     expect(filterMatrixRooms(rooms, "vacant").map((r) => r.label)).toEqual(["102", "104"]);
+  });
+});
+
+describe("isPublicPathname auth session guard", () => {
+  it("treats only unauthenticated and hardware test routes as public", () => {
+    expect(isPublicPathname("/")).toBe(true);
+    expect(isPublicPathname("/welcome")).toBe(true);
+    expect(isPublicPathname("/phone-otp")).toBe(true);
+    expect(isPublicPathname("/staff-pair-stub")).toBe(true);
+    expect(isPublicPathname("/hardware-spike")).toBe(true);
+    expect(isPublicPathname("/incoming-ring")).toBe(true);
+
+    expect(isPublicPathname("/home")).toBe(false);
+    expect(isPublicPathname("/settings")).toBe(false);
+    expect(isPublicPathname("/portfolio-hub")).toBe(false);
+    expect(isPublicPathname("/staff-handoff")).toBe(false);
+    expect(isPublicPathname("/create-hotel")).toBe(false);
+    expect(isPublicPathname("/recovery-setup")).toBe(false);
   });
 });

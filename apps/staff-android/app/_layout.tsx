@@ -25,7 +25,26 @@ import {
   subscribeAlarmTriggered,
 } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "../lib/alarm-payload";
-import { AppProvider } from "../lib/app-context";
+import { AppProvider, useAppContext } from "../lib/app-context";
+import { isPublicPathname } from "../lib/routing";
+
+function AuthSessionGuard() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { initializing, session } = useAppContext();
+
+  useEffect(() => {
+    if (initializing || session) return;
+    if (!isPublicPathname(pathname)) {
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
+      router.replace("/(auth)/welcome");
+    }
+  }, [initializing, pathname, router, session]);
+
+  return null;
+}
 
 function AlarmTakeoverWatcher() {
   const router = useRouter();
@@ -86,6 +105,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <View style={styles.desktopBackdrop}>
           <View style={styles.mobileShell}>
+            <AuthSessionGuard />
             <AlarmTakeoverWatcher />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
