@@ -101,6 +101,7 @@ describe("Step 6B unified hub routing, skipped email card & alert gating", () =>
     const basePayload = {
       role: "owner" as const,
       hotel_id: "11111111-1111-4111-8111-111111111111",
+      checkin_short_code: null,
       reception_phone: null,
       accepting_live_orders: true,
       active_season: "off_season" as const,
@@ -118,6 +119,7 @@ describe("Step 6B unified hub routing, skipped email card & alert gating", () =>
       alerts: [],
       upcoming_bookings: [],
       rooms: [],
+      pending_checkins: [],
       sponsor_card: null,
     };
 

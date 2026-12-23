@@ -64,6 +64,7 @@ export interface MatrixRoomItem {
   has_open_alert: boolean;
   pending_orders_count?: number;
   oldest_pending_order_at?: string | null;
+  pending_checkin_count?: number;
 }
 
 export function filterMatrixRooms(

@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(70);
+SELECT plan(76);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -25,7 +25,8 @@ FROM unnest(ARRAY[
   'hotel_activity_logs',
   'offline_mutation_receipts',
   'notification_outbox',
-  'sponsor_impressions'
+  'sponsor_impressions',
+  'self_checkin_requests'
 ]) AS t;
 
 -- 2. RLS enabled on core & sensitive tables
@@ -335,6 +336,41 @@ SELECT ok(
   AND has_function_privilege('authenticated', 'public.update_member_alert_preferences(uuid, public.staff_role, boolean, text, boolean)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.update_member_alert_preferences(uuid, public.staff_role, boolean, text, boolean)', 'EXECUTE'),
   'per-member alert preference RPCs executable by authenticated and revoked from anon'
+);
+
+-- 12. Step 6C: Guest Register, Hotel Self-Check-in QR, private guest-kyc bucket & Owner Records RPC
+SELECT col_not_null('public', 'hotels', 'checkin_short_code', 'hotels.checkin_short_code is NOT NULL');
+SELECT ok(
+  (SELECT relreplident FROM pg_class WHERE oid = 'public.self_checkin_requests'::regclass) = 'f'
+  AND EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'self_checkin_requests'
+  )
+  AND NOT has_table_privilege('anon', 'public.self_checkin_requests', 'DELETE')
+  AND NOT has_table_privilege('authenticated', 'public.self_checkin_requests', 'DELETE'),
+  'self_checkin_requests uses REPLICA IDENTITY FULL, is published to Realtime, and revokes DELETE'
+);
+SELECT ok(
+  has_function_privilege('authenticated', 'public.get_owner_checkin_records(uuid, text, integer)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.get_owner_checkin_records(uuid, text, integer)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.approve_self_checkin_request(uuid, uuid, numeric, numeric, public.payment_mode, integer, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.approve_self_checkin_request(uuid, uuid, numeric, numeric, public.payment_mode, integer, text)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.reject_self_checkin_request(uuid, uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.reject_self_checkin_request(uuid, uuid, text)', 'EXECUTE'),
+  'Owner/Staff self-check-in & records RPCs executable by authenticated and revoked from anon'
+);
+SELECT ok(
+  has_function_privilege('anon', 'public.resolve_hotel_checkin_qr(text)', 'EXECUTE')
+  AND has_function_privilege('anon', 'public.submit_self_checkin_request(text, uuid, text, text, text, text, text, text, timestamptz, timestamptz, text, text, text, text, text, uuid, text, text, boolean)', 'EXECUTE')
+  AND has_function_privilege('anon', 'public.get_self_checkin_status(text, uuid)', 'EXECUTE'),
+  'Guest self-check-in RPCs are executable by anon'
+);
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM storage.buckets
+    WHERE id = 'guest-kyc' AND public = false
+  ),
+  'Private guest-kyc storage bucket exists with public = false'
 );
 
 SELECT * FROM finish();

@@ -11,12 +11,15 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as ImagePicker from "expo-image-picker";
 import { Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
   normalizeIndianPhoneE164,
   roomOperationalDetailSchema,
+  type Json,
+  type KycIdType,
   type RoomOperationalDetail,
 } from "@sarai/shared";
 import {
@@ -31,7 +34,16 @@ import type { OfflineMutationType } from "../lib/offline-queue/types";
 import { buildRoomShareUrl } from "../lib/qr-pdf";
 import { formatRoomStatusDisplay } from "../lib/room-presets";
 import { supabase } from "../lib/supabase";
+import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { RoomQrCard } from "./RoomQrCard";
+
+const REGISTER_ID_TYPES: Array<{ value: KycIdType; label: string }> = [
+  { value: "aadhaar", label: "Aadhaar" },
+  { value: "passport", label: "Passport" },
+  { value: "driving_licence", label: "DL" },
+  { value: "voter_id", label: "Voter ID" },
+  { value: "govt_id", label: "Govt ID" },
+];
 
 export interface PrefillBookingInput {
   id: string;
@@ -105,6 +117,19 @@ export function RoomOperationalDrawer({
   const [bookingArrivalDate, setBookingArrivalDate] = useState(() => addDaysToIstDate(0));
   const [bookingArrivalTime, setBookingArrivalTime] = useState("14:00");
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+
+  // Optional Guest / Police Register fields for manual staff check-in (only Name + Phone mandatory)
+  const [regOpen, setRegOpen] = useState(false);
+  const [regFatherName, setRegFatherName] = useState("");
+  const [regNationality, setRegNationality] = useState("Indian");
+  const [regAddress, setRegAddress] = useState("");
+  const [regComingFrom, setRegComingFrom] = useState("");
+  const [regGoingTo, setRegGoingTo] = useState("");
+  const [regVehicle, setRegVehicle] = useState("");
+  const [regIdType, setRegIdType] = useState<KycIdType | null>(null);
+  const [regIdFrontPath, setRegIdFrontPath] = useState<string | null>(null);
+  const [regIdBackPath, setRegIdBackPath] = useState<string | null>(null);
+  const [uploadingKyc, setUploadingKyc] = useState<"front" | "back" | null>(null);
 
   // Occupied tabs
   const [occTab, setOccTab] = useState<"orders" | "shift" | "amend" | "checkout">("orders");
@@ -181,6 +206,16 @@ export function RoomOperationalDrawer({
     setTargetRoomId(null);
     setAmendReason("");
     setReturnCodeInput("");
+    setRegOpen(false);
+    setRegFatherName("");
+    setRegNationality("Indian");
+    setRegAddress("");
+    setRegComingFrom("");
+    setRegGoingTo("");
+    setRegVehicle("");
+    setRegIdType(null);
+    setRegIdFrontPath(null);
+    setRegIdBackPath(null);
     if (initialBooking) {
       setGuestName(initialBooking.guest_name);
       setGuestPhone(initialBooking.guest_phone_e164.replace(/^\+91/, ""));
@@ -217,6 +252,41 @@ export function RoomOperationalDrawer({
   const roomLabel = detail?.room.label ?? roomFallbackLabel ?? "ROOM";
   const isOccupied = Boolean(detail?.active_stay) || detail?.room.status === "occupied";
 
+  const handleUploadStaffKyc = async (side: "front" | "back") => {
+    if (!hotelId) return;
+    setError(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setError("Photo library permission is needed to attach ID images.");
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.7,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    setUploadingKyc(side);
+    try {
+      const response = await fetch(asset.uri);
+      const blob = await response.blob();
+      const mime = asset.mimeType || blob.type || "image/jpeg";
+      const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
+      const folderUuid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+      const objectPath = `${hotelId}/${folderUuid}/id-${side}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("guest-kyc")
+        .upload(objectPath, blob, { contentType: mime, upsert: true });
+      if (upErr) throw new Error(upErr.message);
+      if (side === "front") setRegIdFrontPath(objectPath);
+      else setRegIdBackPath(objectPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload ID photo.");
+    } finally {
+      setUploadingKyc(null);
+    }
+  };
+
   const handleCheckIn = async () => {
     if (!hotelId || !roomId) return;
     setError(null);
@@ -236,6 +306,17 @@ export function RoomOperationalDrawer({
     const advNum = Math.max(0, Number.parseFloat(advancePaid) || 0);
     const mode: PaymentMode = advNum > 0 && advanceMode === "unpaid" ? "cash" : advanceMode;
     const checkoutDate = addDaysToIstDate(nights);
+    const registerData: Record<string, unknown> = {};
+    if (regFatherName.trim()) registerData.father_name = regFatherName.trim();
+    if (regNationality.trim() && regNationality.trim() !== "Indian") registerData.nationality = regNationality.trim();
+    if (regAddress.trim()) registerData.guest_address = regAddress.trim();
+    if (regComingFrom.trim()) registerData.coming_from = regComingFrom.trim();
+    if (regGoingTo.trim()) registerData.going_to = regGoingTo.trim();
+    if (regVehicle.trim()) registerData.vehicle_number = regVehicle.trim().toUpperCase();
+    if (regIdType) registerData.id_type = regIdType;
+    if (regIdFrontPath) registerData.id_front_path = regIdFrontPath;
+    if (regIdBackPath) registerData.id_back_path = regIdBackPath;
+    const hasRegisterData = Object.keys(registerData).length > 0;
 
     setSubmitting(true);
     try {
@@ -273,6 +354,7 @@ export function RoomOperationalDrawer({
               : undefined,
             p_client_recorded_at: clientRecordedAt,
             p_mutation_uuid: mutationUuid,
+            p_register_data: hasRegisterData ? (registerData as Json) : undefined,
           });
           if (rpcErr) throw new Error(rpcErr.message);
           return data;
@@ -917,6 +999,21 @@ export function RoomOperationalDrawer({
             </>
           ) : !checkoutReceipt ? (
             <>
+              {detail?.pending_self_checkin ? (
+                <PendingSelfCheckinCard
+                  hotelId={hotelId ?? ""}
+                  roomLabel={roomLabel}
+                  request={detail.pending_self_checkin}
+                  defaultTariff={activeSeasonFloor || 2000}
+                  floorRate={activeSeasonFloor}
+                  onProcessed={async () => {
+                    setNotice(`Updated self check-in request for Room ${roomLabel}.`);
+                    await onMutated();
+                    await loadDetail();
+                  }}
+                />
+              ) : null}
+
               {detail?.room.status === "maintenance" ? (
                 <View style={styles.dnbBanner}>
                   <Text style={styles.dnbBannerTitle}>
@@ -1111,6 +1208,94 @@ export function RoomOperationalDrawer({
                         placeholder="SARAI-XXXXXX"
                         placeholderTextColor="#A1A1AA"
                       />
+
+                      <Pressable
+                        onPress={() => setRegOpen((v) => !v)}
+                        style={{
+                          marginTop: 12,
+                          marginBottom: 8,
+                          borderWidth: 1,
+                          borderColor: "#D4D4D8",
+                          paddingVertical: 10,
+                          paddingHorizontal: 12,
+                          backgroundColor: "#FAFAFA",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: "JetBrainsMono_700Bold",
+                            fontSize: 10,
+                            color: SARAI_COLORS.inkPrimary,
+                          }}
+                        >
+                          {regOpen ? "− Hide" : "+ Guest"} Register &amp; ID Details (Optional)
+                        </Text>
+                      </Pressable>
+
+                      {regOpen ? (
+                        <View
+                          style={{
+                            borderWidth: 1,
+                            borderColor: "#EBEBEB",
+                            padding: 10,
+                            marginBottom: 10,
+                            backgroundColor: "#FAFAFA",
+                          }}
+                        >
+                          <Text style={styles.label}>FATHER&apos;S / GUARDIAN&apos;S NAME</Text>
+                          <TextInput style={styles.input} value={regFatherName} onChangeText={setRegFatherName} placeholder="Optional" placeholderTextColor="#A1A1AA" />
+                          <Text style={styles.label}>NATIONALITY</Text>
+                          <TextInput style={styles.input} value={regNationality} onChangeText={setRegNationality} placeholder="Indian" placeholderTextColor="#A1A1AA" />
+                          <Text style={styles.label}>HOME ADDRESS</Text>
+                          <TextInput style={styles.input} value={regAddress} onChangeText={setRegAddress} placeholder="City, State" placeholderTextColor="#A1A1AA" />
+                          <View style={styles.twoCol}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.label}>COMING FROM</Text>
+                              <TextInput style={styles.input} value={regComingFrom} onChangeText={setRegComingFrom} placeholder="City" placeholderTextColor="#A1A1AA" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.label}>GOING TO</Text>
+                              <TextInput style={styles.input} value={regGoingTo} onChangeText={setRegGoingTo} placeholder="Next stop" placeholderTextColor="#A1A1AA" />
+                            </View>
+                          </View>
+                          <Text style={styles.label}>VEHICLE NUMBER</Text>
+                          <TextInput style={styles.input} value={regVehicle} autoCapitalize="characters" onChangeText={setRegVehicle} placeholder="UK07AB1234" placeholderTextColor="#A1A1AA" />
+                          <Text style={styles.label}>ID TYPE</Text>
+                          <View style={styles.chipsWrap}>
+                            {REGISTER_ID_TYPES.map((opt) => (
+                              <Pressable
+                                key={opt.value}
+                                onPress={() => setRegIdType(regIdType === opt.value ? null : opt.value)}
+                                style={[styles.chip, regIdType === opt.value && styles.chipActive]}
+                              >
+                                <Text style={[styles.chipText, regIdType === opt.value && styles.chipTextActive]}>
+                                  {opt.label.toUpperCase()}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                          <View style={[styles.twoCol, { marginTop: 10 }]}>
+                            <Pressable
+                              disabled={uploadingKyc !== null}
+                              onPress={() => void handleUploadStaffKyc("front")}
+                              style={[styles.chip, { flex: 1, alignItems: "center", paddingVertical: 10 }]}
+                            >
+                              <Text style={styles.chipText}>
+                                {uploadingKyc === "front" ? "UPLOADING..." : regIdFrontPath ? "✓ ID FRONT" : "+ ID FRONT"}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              disabled={uploadingKyc !== null}
+                              onPress={() => void handleUploadStaffKyc("back")}
+                              style={[styles.chip, { flex: 1, alignItems: "center", paddingVertical: 10 }]}
+                            >
+                              <Text style={styles.chipText}>
+                                {uploadingKyc === "back" ? "UPLOADING..." : regIdBackPath ? "✓ ID BACK" : "+ ID BACK"}
+                              </Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : null}
                     </>
                   ) : null}
 

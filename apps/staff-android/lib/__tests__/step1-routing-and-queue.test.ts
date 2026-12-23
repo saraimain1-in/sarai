@@ -154,6 +154,7 @@ describe("Deterministic Owner Action Queue priority", () => {
   const basePayload: OwnerHomePayload = {
     role: "owner",
     hotel_id: HOTEL_1.hotel_id,
+    checkin_short_code: "h-deadbeef",
     reception_phone: "+919800000001",
     accepting_live_orders: true,
     active_season: "off_season",
@@ -168,6 +169,7 @@ describe("Deterministic Owner Action Queue priority", () => {
       menu_items_count: 0,
       non_owner_staff_count: 0,
     },
+    pending_checkins: [],
     alerts: [
       {
         id: "33333333-3333-4333-8333-333333333333",

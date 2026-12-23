@@ -21,6 +21,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  QrCode,
   RefreshCw,
   Sun,
   WifiOff,
@@ -34,12 +35,14 @@ import {
 } from "@sarai/shared";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
 } from "../../components/RoomOperationalDrawer";
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
+import { useSelfCheckinAlarm } from "../../lib/checkin-ring-listener";
 import {
   formatBookingsSnapshotCard,
   formatElapsedLabel,
@@ -71,6 +74,7 @@ export default function FrontDeskHomeScreen() {
   const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
+  const [checkinQrOpen, setCheckinQrOpen] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -132,6 +136,7 @@ export default function FrontDeskHomeScreen() {
       .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "self_checkin_requests", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "desk_nudges", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .subscribe((status) => {
         if (!disposed && status === "SUBSCRIBED") {
@@ -225,6 +230,16 @@ export default function FrontDeskHomeScreen() {
     }),
     roomLabelsById,
     ordersSnapshot: payload?.orders ?? null,
+    onReconnect: () => {
+      void loadDeskRef.current();
+    },
+  });
+
+  useSelfCheckinAlarm({
+    hotelId,
+    enabled: !alertsMuted,
+    roomLabelsById,
+    pendingSnapshot: payload?.pending_checkins ?? null,
     onReconnect: () => {
       void loadDeskRef.current();
     },
@@ -481,6 +496,29 @@ export default function FrontDeskHomeScreen() {
           {syncToast ? <Text style={styles.toast}>{syncToast}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
+          {/* PENDING SELF CHECK-IN APPROVALS (Always visible even when muted) */}
+          {(payload?.pending_checkins ?? []).map((req) => (
+            <View key={req.id} style={styles.approvalCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.approvalEyebrow}>
+                  SELF CHECK-IN · {req.checkin_mode === "booking" ? "VIA BOOKING" : "WALK-IN"}
+                </Text>
+                <Text style={styles.approvalTitle}>
+                  Room {req.room_label} · {req.guest_name}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  setPrefillBooking(null);
+                  setSelectedRoomId(req.room_id);
+                }}
+                style={styles.approvalCta}
+              >
+                <Text style={styles.approvalCtaText}>REVIEW →</Text>
+              </Pressable>
+            </View>
+          ))}
+
           {/* ACTIVE DESK NUDGES (soft check-in reminders, never owner tripwires) */}
           {(payload?.desk_nudges ?? []).map((nudge) => (
             <View key={nudge.id} style={styles.nudgeCard}>
@@ -534,13 +572,24 @@ export default function FrontDeskHomeScreen() {
           {/* LIVE ROOM MATRIX */}
           <View style={styles.matrixHeader}>
             <Text style={styles.matrixEyebrow}>LIVE ROOMS</Text>
-            <Pressable
-              onPress={() => router.push("/(desk)/bookings")}
-              style={styles.addBookingLink}
-            >
-              <Plus size={12} color={SARAI_COLORS.inkPrimary} />
-              <Text style={styles.addBookingLinkText}>ADD BOOKING</Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {payload?.checkin_short_code ? (
+                <Pressable
+                  onPress={() => setCheckinQrOpen(true)}
+                  style={styles.checkinQrBtn}
+                >
+                  <QrCode size={12} color="#FFFFFF" />
+                  <Text style={styles.checkinQrBtnText}>CHECK-IN QR</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => router.push("/(desk)/bookings")}
+                style={styles.addBookingLink}
+              >
+                <Plus size={12} color={SARAI_COLORS.inkPrimary} />
+                <Text style={styles.addBookingLinkText}>ADD BOOKING</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.filterRow}>
@@ -634,6 +683,13 @@ export default function FrontDeskHomeScreen() {
                       </Text>
                     </View>
                   ) : null}
+                  {(room.pending_checkin_count ?? 0) > 0 ? (
+                    <View style={styles.approvalBadge}>
+                      <Text style={styles.approvalBadgeText} numberOfLines={1}>
+                        APPROVAL
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -702,6 +758,13 @@ export default function FrontDeskHomeScreen() {
         muted={alertsMuted}
         onUpdated={(next) => setAlertsMuted(next.muted)}
         onClose={() => setAlertQuickOpen(false)}
+      />
+
+      <HotelCheckinQrModal
+        visible={checkinQrOpen}
+        hotelName={activeStaff?.hotel_name ?? "Sarai Hotel"}
+        checkinShortCode={payload?.checkin_short_code ?? null}
+        onClose={() => setCheckinQrOpen(false)}
       />
 
       <ConfirmModal
@@ -939,6 +1002,65 @@ const styles = StyleSheet.create({
   orderBadgeText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 8,
+    color: "#FFFFFF",
+  },
+  approvalBadge: {
+    marginTop: 3,
+    backgroundColor: SARAI_COLORS.amberAccent,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    alignSelf: "flex-start",
+  },
+  approvalBadgeText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8,
+    letterSpacing: 0.5,
+    color: "#FFFFFF",
+  },
+  approvalCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 2,
+    borderColor: SARAI_COLORS.amberAccent,
+    backgroundColor: "#FFFBEB",
+    padding: 12,
+    marginBottom: 10,
+  },
+  approvalEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 1.2,
+    color: "#92400E",
+    marginBottom: 2,
+  },
+  approvalTitle: {
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 13,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  approvalCta: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  approvalCtaText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: "#FFFFFF",
+  },
+  checkinQrBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  checkinQrBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 0.6,
     color: "#FFFFFF",
   },
   roomLabel: {

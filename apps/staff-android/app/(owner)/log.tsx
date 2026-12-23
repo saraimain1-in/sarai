@@ -19,6 +19,7 @@ import {
   type ForensicDayDetail,
 } from "@sarai/shared";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
+import { OwnerCheckinRecordsTab } from "../../components/OwnerCheckinRecordsTab";
 import { useAppContext } from "../../lib/app-context";
 import {
   buildMonthCalendarGrid,
@@ -36,6 +37,7 @@ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 export default function OwnerForensicLogScreen() {
   const { activeHotelId, activeHotel } = useAppContext();
 
+  const [recordsTab, setRecordsTab] = useState<"checkins" | "logs">("checkins");
   const [windowDays, setWindowDays] = useState<30 | 60 | 90>(30);
   const [monthStart, setMonthStart] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -160,6 +162,57 @@ export default function OwnerForensicLogScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+      {/* TOP RECORDS SWITCHER: CHECK-INS (Digital Guest Register) | LOGS (Forensic Calendar) */}
+      <View
+        style={{
+          flexDirection: "row",
+          backgroundColor: SARAI_COLORS.canvasDark,
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: 10,
+          gap: 8,
+          borderBottomWidth: 1,
+          borderBottomColor: SARAI_COLORS.hairlineDark,
+        }}
+      >
+        {(
+          [
+            { id: "checkins", label: "CHECK-INS" },
+            { id: "logs", label: "LOGS" },
+          ] as const
+        ).map((tab) => {
+          const active = recordsTab === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              onPress={() => setRecordsTab(tab.id)}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                borderWidth: 1,
+                borderColor: active ? "#FFFFFF" : SARAI_COLORS.hairlineDark,
+                backgroundColor: active ? "#FFFFFF" : "transparent",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "JetBrainsMono_700Bold",
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  color: active ? SARAI_COLORS.inkPrimary : SARAI_COLORS.inkMutedOnDark,
+                }}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {recordsTab === "checkins" ? (
+        <OwnerCheckinRecordsTab hotelId={activeHotelId} />
+      ) : (
       <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
         {/* PITCH-BLACK TOP STAGE: 30/60/90D + DOT CALENDAR */}
         <View style={styles.darkStage}>
@@ -474,6 +527,7 @@ export default function OwnerForensicLogScreen() {
           ) : null}
         </View>
       </ScrollView>
+      )}
 
       <OwnerAlertResolutionModal
         visible={activeAlertId !== null}

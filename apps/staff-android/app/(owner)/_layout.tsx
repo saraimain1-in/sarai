@@ -50,7 +50,7 @@ export default function OwnerTabsLayout() {
       <Tabs.Screen
         name="log"
         options={{
-          title: "LOG",
+          title: "RECORDS",
           tabBarIcon: ({ color }) => <CalendarDays size={18} color={color} />,
         }}
       />

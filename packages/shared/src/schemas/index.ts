@@ -342,6 +342,96 @@ export const offlineMutationEnvelopeSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+export const kycIdTypeSchema = z.enum([
+  "aadhaar",
+  "passport",
+  "driving_licence",
+  "voter_id",
+  "govt_id",
+]);
+
+export const guestRegisterOptionalSchema = z.strictObject({
+  father_name: z.string().trim().max(100).nullable().optional(),
+  nationality: z.string().trim().max(60).nullable().optional(),
+  guest_address: z.string().trim().max(300).nullable().optional(),
+  checkin_datetime: z.iso.datetime().nullable().optional(),
+  checkout_datetime: z.iso.datetime().nullable().optional(),
+  coming_from: z.string().trim().max(120).nullable().optional(),
+  going_to: z.string().trim().max(120).nullable().optional(),
+  id_type: kycIdTypeSchema.nullable().optional(),
+  id_front_path: z.string().trim().max(300).nullable().optional(),
+  id_back_path: z.string().trim().max(300).nullable().optional(),
+  vehicle_number: z.string().trim().max(30).nullable().optional(),
+  signature_path: z.string().trim().max(300).nullable().optional(),
+});
+
+export const pendingSelfCheckinSummarySchema = z.strictObject({
+  id: z.uuid(),
+  room_id: z.uuid(),
+  room_label: z.string(),
+  guest_name: z.string(),
+  checkin_mode: z.enum(["walk_in", "booking"]),
+  created_at: z.iso.datetime(),
+});
+
+export const pendingSelfCheckinDetailSchema = z.strictObject({
+  id: z.uuid(),
+  room_id: z.uuid(),
+  booking_id: z.uuid().nullable(),
+  checkin_mode: z.enum(["walk_in", "booking"]),
+  guest_name: z.string(),
+  father_name: z.string(),
+  nationality: z.string(),
+  guest_address: z.string(),
+  guest_phone_e164: z.string(),
+  checkin_datetime: z.iso.datetime(),
+  checkout_datetime: z.iso.datetime(),
+  coming_from: z.string(),
+  going_to: z.string(),
+  id_type: kycIdTypeSchema,
+  id_front_path: z.string(),
+  id_back_path: z.string().nullable(),
+  vehicle_number: z.string().nullable(),
+  no_vehicle: z.boolean(),
+  signature_path: z.string(),
+  created_at: z.iso.datetime(),
+});
+
+export const ownerCheckinRecordSchema = z.strictObject({
+  stay_id: z.uuid(),
+  room_id: z.uuid(),
+  room_label: z.string(),
+  status: stayStatusSchema,
+  guest_name: z.string(),
+  father_name: z.string().nullable(),
+  nationality: z.string().nullable(),
+  guest_address: z.string().nullable(),
+  guest_phone_e164: z.string(),
+  guest_count: z.number().int().min(1),
+  checkin_datetime: z.iso.datetime().nullable(),
+  checkout_datetime: z.iso.datetime().nullable(),
+  checked_in_at: z.iso.datetime(),
+  planned_checkout_date: z.iso.date(),
+  checked_out_at: z.iso.datetime().nullable(),
+  coming_from: z.string().nullable(),
+  going_to: z.string().nullable(),
+  vehicle_number: z.string().nullable(),
+  id_type: kycIdTypeSchema.nullable(),
+  id_front_path: z.string().nullable(),
+  id_back_path: z.string().nullable(),
+  signature_path: z.string().nullable(),
+  nightly_tariff: z.number().nonnegative(),
+  advance_paid: z.number().nonnegative(),
+  advance_payment_mode: paymentModeSchema,
+  source: staySourceSchema,
+  checked_in_by_name: z.string(),
+});
+
+export const ownerCheckinRecordsResponseSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  records: z.array(ownerCheckinRecordSchema),
+});
+
 // Strict Role-Isolated Home Payload Schemas (.strict() rejects leaked forbidden fields)
 const roomSummarySchema = z.strictObject({
   id: z.uuid(),
@@ -353,6 +443,7 @@ const roomSummarySchema = z.strictObject({
   active_guest_name: z.string().nullable(),
   pending_orders_count: z.number().int().nonnegative().default(0),
   oldest_pending_order_at: z.iso.datetime().nullable().default(null),
+  pending_checkin_count: z.number().int().nonnegative().default(0),
 });
 
 const alertCardSchema = z.strictObject({
@@ -528,6 +619,7 @@ const ownerRoomSummarySchema = z.strictObject({
   has_open_alert: z.boolean(),
   pending_orders_count: z.number().int().nonnegative().default(0),
   oldest_pending_order_at: z.iso.datetime().nullable().default(null),
+  pending_checkin_count: z.number().int().nonnegative().default(0),
 });
 
 export const addHotelRoomInputSchema = z.strictObject({
@@ -542,6 +634,7 @@ export type AddHotelRoomInput = z.infer<typeof addHotelRoomInputSchema>;
 export const ownerHomePayloadSchema = z.strictObject({
   role: z.literal("owner"),
   hotel_id: z.uuid(),
+  checkin_short_code: z.string().nullable().default(null),
   reception_phone: z.string().nullable(),
   accepting_live_orders: z.boolean(),
   active_season: seasonModeSchema,
@@ -559,6 +652,7 @@ export const ownerHomePayloadSchema = z.strictObject({
   alerts: z.array(alertCardSchema),
   upcoming_bookings: z.array(bookingSummarySchema),
   rooms: z.array(ownerRoomSummarySchema),
+  pending_checkins: z.array(pendingSelfCheckinSummarySchema).default([]),
   sponsor_card: sponsorCardSchema.nullable(),
 });
 
@@ -595,6 +689,7 @@ export const roomOperationalDetailSchema = z.strictObject({
       is_backfilled: z.boolean(),
     })
     .nullable(),
+  pending_self_checkin: pendingSelfCheckinDetailSchema.nullable().default(null),
   room_orders: z.array(
     z.strictObject({
       id: z.uuid(),
@@ -636,6 +731,7 @@ export const roomOperationalDetailSchema = z.strictObject({
 export const frontDeskHomePayloadSchema = z.strictObject({
   role: z.literal("front_desk"),
   hotel_id: z.uuid(),
+  checkin_short_code: z.string().nullable().default(null),
   active_season: seasonModeSchema,
   snapshot: z.strictObject({
     occupied_rooms: z.number().int().nonnegative(),
@@ -650,6 +746,7 @@ export const frontDeskHomePayloadSchema = z.strictObject({
   desk_nudges: z.array(deskNudgeSchema),
   bookings: z.array(bookingSummarySchema),
   orders: z.array(deskOrderSummarySchema),
+  pending_checkins: z.array(pendingSelfCheckinSummarySchema).default([]),
   accepting_live_orders: z.boolean(),
 });
 
@@ -1166,4 +1263,10 @@ export type GuestOrderStatusItem = z.infer<typeof guestOrderStatusItemSchema>;
 export type GuestOrderStatusRequest = z.infer<typeof guestOrderStatusRequestSchema>;
 export type GuestOrderStatusResponse = z.infer<typeof guestOrderStatusResponseSchema>;
 export type GuestOrderNudgeRequest = z.infer<typeof guestOrderNudgeRequestSchema>;
+export type KycIdType = z.infer<typeof kycIdTypeSchema>;
+export type GuestRegisterOptional = z.infer<typeof guestRegisterOptionalSchema>;
+export type PendingSelfCheckinSummary = z.infer<typeof pendingSelfCheckinSummarySchema>;
+export type PendingSelfCheckinDetail = z.infer<typeof pendingSelfCheckinDetailSchema>;
+export type OwnerCheckinRecord = z.infer<typeof ownerCheckinRecordSchema>;
+export type OwnerCheckinRecordsResponse = z.infer<typeof ownerCheckinRecordsResponseSchema>;
 export type GuestOrderNudgeResponse = z.infer<typeof guestOrderNudgeResponseSchema>;

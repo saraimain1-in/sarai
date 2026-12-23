@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,11 +11,21 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, Copy, Printer } from "lucide-react-native";
+import Svg, { Path } from "react-native-svg";
+import { ArrowLeft, Copy, MessageCircle, Printer } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { useAppContext } from "../../../lib/app-context";
-import { buildRoomQrUrl, type QrStickerRoom } from "../../../lib/qr-pdf";
-import { printWallQrPdf } from "../../../lib/qr-print-service";
+import {
+  buildHotelCheckinQrUrl,
+  buildHotelCheckinShareUrl,
+  buildQrSvgPathData,
+  buildRoomQrUrl,
+  type QrStickerRoom,
+} from "../../../lib/qr-pdf";
+import {
+  printHotelCheckinPosterPdf,
+  printWallQrPdf,
+} from "../../../lib/qr-print-service";
 import { supabase } from "../../../lib/supabase";
 
 export default function QrPrintScreen() {
@@ -39,17 +50,24 @@ export default function QrPrintScreen() {
 
   const [rooms, setRooms] = useState<QrStickerRoom[]>([]);
   const [wifiSsid, setWifiSsid] = useState<string | null>(null);
+  const [checkinShortCode, setCheckinShortCode] = useState<string | null>(null);
+  const [receptionPhone, setReceptionPhone] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [printingPoster, setPrintingPoster] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeHotelId) return;
     const { data: hotel } = await supabase
       .from("hotels")
-      .select("wifi_ssid")
+      .select("wifi_ssid, checkin_short_code, reception_phone, city")
       .eq("id", activeHotelId)
       .maybeSingle();
     setWifiSsid(hotel?.wifi_ssid ?? null);
+    setCheckinShortCode(hotel?.checkin_short_code ?? null);
+    setReceptionPhone(hotel?.reception_phone ?? null);
+    setCity(hotel?.city ?? null);
 
     const { data: qrRows } = await supabase
       .from("qr_shortlinks")
@@ -71,6 +89,42 @@ export default function QrPrintScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const checkinShareUrl = useMemo(
+    () => (checkinShortCode ? buildHotelCheckinShareUrl(checkinShortCode) : ""),
+    [checkinShortCode],
+  );
+  const checkinPermUrl = useMemo(
+    () => (checkinShortCode ? buildHotelCheckinQrUrl(checkinShortCode) : ""),
+    [checkinShortCode],
+  );
+  const checkinQrData = useMemo(
+    () => (checkinShareUrl ? buildQrSvgPathData(checkinShareUrl) : null),
+    [checkinShareUrl],
+  );
+
+  const handlePrintPoster = async () => {
+    if (!checkinShortCode) return;
+    setPrintingPoster(true);
+    setMsg(null);
+    try {
+      const res = await printHotelCheckinPosterPdf({
+        hotelName: activeHotel?.hotel_name ?? "Sarai Hotel",
+        city,
+        checkinShortCode,
+        receptionPhone,
+      });
+      setMsg(
+        res.mode === "web_print"
+          ? "Opened A4 Self Check-in poster — choose 'Save as PDF'."
+          : "Generated A4 Reception Counter QR poster.",
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Could not generate poster");
+    } finally {
+      setPrintingPoster(false);
+    }
+  };
 
   const handlePrintPdf = async () => {
     if (rooms.length === 0) return;
@@ -120,6 +174,75 @@ export default function QrPrintScreen() {
 
       <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         {msg ? <Text style={styles.msg}>{msg}</Text> : null}
+
+        {checkinShortCode ? (
+          <View style={styles.posterCard}>
+            <Text style={styles.posterEyebrow}>RECEPTION COUNTER · SELF CHECK-IN QR</Text>
+            <Text style={styles.posterTitle}>Hotel Self Check-in Poster</Text>
+            <Text style={styles.posterSub}>
+              Separate from in-room QRs. Guests scan at Reception to submit Police Register, ID photos &amp; signature for approval.
+            </Text>
+            <View style={styles.posterRow}>
+              {checkinQrData ? (
+                <View style={styles.posterQrWrap}>
+                  <Svg
+                    width={96}
+                    height={96}
+                    viewBox={`0 0 ${checkinQrData.size} ${checkinQrData.size}`}
+                  >
+                    <Path d={checkinQrData.path} fill="#0A0A0A" />
+                  </Svg>
+                </View>
+              ) : null}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={styles.url} numberOfLines={2}>
+                  {checkinShareUrl}
+                </Text>
+                {checkinPermUrl !== checkinShareUrl ? (
+                  <Text style={styles.permUrl} numberOfLines={1}>
+                    Sticker: {checkinPermUrl}
+                  </Text>
+                ) : null}
+                <View style={styles.posterMiniRow}>
+                  <Pressable
+                    onPress={async () => {
+                      await Clipboard.setStringAsync(checkinShareUrl);
+                      setMsg("Copied Hotel Self Check-in URL.");
+                    }}
+                    style={styles.miniBtn}
+                  >
+                    <Copy size={12} color={SARAI_COLORS.inkPrimary} />
+                    <Text style={styles.miniBtnText}>COPY</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const text = `Welcome to ${activeHotel?.hotel_name ?? "our hotel"}! Complete your self check-in here: ${checkinShareUrl}`;
+                      void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`);
+                    }}
+                    style={styles.miniBtn}
+                  >
+                    <MessageCircle size={12} color={SARAI_COLORS.emeraldAccent} />
+                    <Text style={styles.miniBtnText}>WHATSAPP</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+            <Pressable
+              disabled={printingPoster}
+              onPress={() => void handlePrintPoster()}
+              style={[styles.posterPrintBtn, printingPoster && { opacity: 0.6 }]}
+            >
+              {printingPoster ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Printer size={13} color="#FFFFFF" />
+              )}
+              <Text style={styles.posterPrintBtnText}>PRINT A4 COUNTER POSTER</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <Text style={styles.sectionLabel}>IN-ROOM WALL QR STICKERS ({rooms.length})</Text>
 
         {rooms.map((room) => {
           const url = buildRoomQrUrl(room.shortCode);
@@ -220,5 +343,89 @@ const styles = StyleSheet.create({
     backgroundColor: SARAI_COLORS.canvasDark,
     padding: 10,
     borderRadius: SARAI_RADIUS.none,
+  },
+  posterCard: {
+    borderWidth: 2,
+    borderColor: SARAI_COLORS.canvasDark,
+    padding: 14,
+    marginBottom: 18,
+    backgroundColor: "#FAFAFA",
+  },
+  posterEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.amberAccent,
+    marginBottom: 3,
+  },
+  posterTitle: {
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 16,
+    color: SARAI_COLORS.inkPrimary,
+    marginBottom: 4,
+  },
+  posterSub: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 11,
+    lineHeight: 16,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 12,
+  },
+  posterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 12,
+  },
+  posterQrWrap: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    padding: 4,
+    backgroundColor: "#FFFFFF",
+  },
+  permUrl: {
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 9,
+    color: "#71717A",
+  },
+  posterMiniRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  miniBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    backgroundColor: "#FFFFFF",
+  },
+  miniBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  posterPrintBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingVertical: 11,
+  },
+  posterPrintBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: "#FFFFFF",
+    letterSpacing: 0.6,
+  },
+  sectionLabel: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 8,
   },
 });

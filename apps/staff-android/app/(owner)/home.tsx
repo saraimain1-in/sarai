@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ArrowRight, Bell, BellOff, ChevronDown, Moon, Sun } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Bell, BellOff, ChevronDown, Moon, QrCode, Sun } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -24,6 +24,7 @@ import {
 import { AdSlot } from "../../components/AdSlot";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
@@ -32,6 +33,7 @@ import {
   shouldRingOwnerTripwire,
 } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
+import { useSelfCheckinAlarm } from "../../lib/checkin-ring-listener";
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
@@ -61,6 +63,7 @@ export default function OwnerHomeScreen() {
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [alertScope, setAlertScope] = useState<OwnerAlertScope>("owner_only");
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
+  const [checkinQrOpen, setCheckinQrOpen] = useState(false);
   const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -166,6 +169,21 @@ export default function OwnerHomeScreen() {
     },
   });
 
+  // When Owner chooses "All Alerts", also ring for guest self-check-in approvals
+  useSelfCheckinAlarm({
+    hotelId: activeHotelId,
+    enabled: shouldRingOwnerLiveOrder({
+      muted: alertsMuted,
+      alertScope,
+      acceptingLiveOrders: true,
+    }),
+    roomLabelsById,
+    pendingSnapshot: payload?.pending_checkins ?? null,
+    onReconnect: () => {
+      void loadHomeRef.current();
+    },
+  });
+
   // Live elapsed timer tick for "1 order (3m ago)" room badges
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -234,6 +252,7 @@ export default function OwnerHomeScreen() {
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "self_checkin_requests", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "menu_items", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .subscribe((status) => {
         if (!disposed && status === "SUBSCRIBED") {
@@ -568,16 +587,27 @@ export default function OwnerHomeScreen() {
             <Text style={styles.matrixEyebrow}>
               LIVE ROOMS · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: "/(owner)/settings/rooms-rates",
-                  params: { from: "home" },
-                })
-              }
-            >
-              <Text style={styles.matrixLink}>Edit Rooms →</Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              {payload?.checkin_short_code ? (
+                <Pressable
+                  onPress={() => setCheckinQrOpen(true)}
+                  style={styles.checkinQrBtn}
+                >
+                  <QrCode size={12} color="#FFFFFF" />
+                  <Text style={styles.checkinQrBtnText}>CHECK-IN QR</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/(owner)/settings/rooms-rates",
+                    params: { from: "home" },
+                  })
+                }
+              >
+                <Text style={styles.matrixLink}>Edit Rooms →</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.filterRow}>
@@ -680,6 +710,13 @@ export default function OwnerHomeScreen() {
                       </Text>
                     </View>
                   ) : null}
+                  {(room.pending_checkin_count ?? 0) > 0 ? (
+                    <View style={styles.approvalBadge}>
+                      <Text style={styles.approvalBadgeText} numberOfLines={1}>
+                        APPROVAL
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -736,6 +773,15 @@ export default function OwnerHomeScreen() {
         }}
         onOpenFullSettings={() => router.push("/(owner)/settings/alerts")}
         onClose={() => setAlertQuickOpen(false)}
+      />
+
+      <HotelCheckinQrModal
+        visible={checkinQrOpen}
+        hotelName={activeHotel?.hotel_name ?? "Sarai Hotel"}
+        city={activeHotel?.city ?? null}
+        checkinShortCode={payload?.checkin_short_code ?? null}
+        receptionPhone={payload?.reception_phone ?? null}
+        onClose={() => setCheckinQrOpen(false)}
       />
 
       <ConfirmModal
@@ -1081,6 +1127,33 @@ const styles = StyleSheet.create({
   orderBadgeText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 8,
+    color: "#FFFFFF",
+  },
+  approvalBadge: {
+    marginTop: 3,
+    backgroundColor: SARAI_COLORS.amberAccent,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    alignSelf: "flex-start",
+  },
+  approvalBadgeText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8,
+    letterSpacing: 0.5,
+    color: "#FFFFFF",
+  },
+  checkinQrBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  checkinQrBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 0.6,
     color: "#FFFFFF",
   },
   roomOccupied: {

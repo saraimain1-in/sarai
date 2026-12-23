@@ -245,14 +245,14 @@ isOneToOne: false
                   ]
                 },"hotels": {
                   Row: {
-                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"address": string | null,"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"grace_window_minutes": number,"id": string,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"upi_vpa": string | null,"wifi_password": string | null,"wifi_ssid": string | null
+                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"address": string | null,"checkin_short_code": string,"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"grace_window_minutes": number,"id": string,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"upi_vpa": string | null,"wifi_password": string | null,"wifi_ssid": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Update: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Relationships: [
                     {
@@ -575,6 +575,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"self_checkin_requests": {
+                  Row: {
+                    "approved_stay_id": string | null,"booking_id": string | null,"checkin_datetime": string,"checkin_mode": string,"checkout_datetime": string,"coming_from": string,"created_at": string,"father_name": string,"going_to": string,"guest_address": string,"guest_name": string,"guest_phone_e164": string,"hotel_id": string,"id": string,"id_back_path": string | null,"id_front_path": string,"id_type": string,"nationality": string,"no_vehicle": boolean,"rejection_reason": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"room_id": string,"signature_path": string,"status": string,"updated_at": string,"vehicle_number": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_stay_id"?: string | null,"booking_id"?: string | null,"checkin_datetime": string,"checkin_mode": string,"checkout_datetime": string,"coming_from": string,"created_at"?: string,"father_name": string,"going_to": string,"guest_address": string,"guest_name": string,"guest_phone_e164": string,"hotel_id": string,"id"?: string,"id_back_path"?: string | null,"id_front_path": string,"id_type": string,"nationality": string,"no_vehicle"?: boolean,"rejection_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"room_id": string,"signature_path": string,"status"?: string,"updated_at"?: string,"vehicle_number"?: string | null
+                  }
+                  Update: {
+                    "approved_stay_id"?: string | null,"booking_id"?: string | null,"checkin_datetime"?: string,"checkin_mode"?: string,"checkout_datetime"?: string,"coming_from"?: string,"created_at"?: string,"father_name"?: string,"going_to"?: string,"guest_address"?: string,"guest_name"?: string,"guest_phone_e164"?: string,"hotel_id"?: string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string,"id_type"?: string,"nationality"?: string,"no_vehicle"?: boolean,"rejection_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"room_id"?: string,"signature_path"?: string,"status"?: string,"updated_at"?: string,"vehicle_number"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "self_checkin_requests_approved_stay_id_fkey"
+      columns: ["approved_stay_id"]
+isOneToOne: false
+      referencedRelation: "stays"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "self_checkin_requests_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: false
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "self_checkin_requests_hotel_id_fkey"
+      columns: ["hotel_id"]
+isOneToOne: false
+      referencedRelation: "hotels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "self_checkin_requests_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "self_checkin_requests_room_id_fkey"
+      columns: ["room_id"]
+isOneToOne: false
+      referencedRelation: "rooms"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sponsor_campaigns": {
                   Row: {
                     "body": string,"corridor_zone": string,"created_at": string,"cta_label": string,"cta_url": string,"ends_at": string | null,"headline": string,"id": string,"is_active": boolean,"placement": Database["public"]['Enums']["ad_placement"],"provider_mode": string,"starts_at": string,"updated_at": string,"vendor_whatsapp": string | null
@@ -623,14 +667,14 @@ isOneToOne: false
                   ]
                 },"stays": {
                   Row: {
-                    "advance_paid": number,"advance_payment_mode": Database["public"]['Enums']["payment_mode"],"booking_id": string | null,"checked_in_at": string,"checked_in_by": string,"checked_out_at": string | null,"checked_out_by": string | null,"client_recorded_at": string,"created_at": string,"guest_count": number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity": boolean,"hotel_id": string,"id": string,"is_backfilled": boolean,"mutation_uuid": string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count": number,"return_code_id": string | null,"room_id": string,"server_received_at": string,"source": Database["public"]['Enums']["stay_source"],"status": Database["public"]['Enums']["stay_status"]
+                    "advance_paid": number,"advance_payment_mode": Database["public"]['Enums']["payment_mode"],"booking_id": string | null,"checked_in_at": string,"checked_in_by": string,"checked_out_at": string | null,"checked_out_by": string | null,"checkin_datetime": string | null,"checkout_datetime": string | null,"client_recorded_at": string,"coming_from": string | null,"created_at": string,"father_name": string | null,"going_to": string | null,"guest_address": string | null,"guest_count": number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity": boolean,"hotel_id": string,"id": string,"id_back_path": string | null,"id_front_path": string | null,"id_type": string | null,"is_backfilled": boolean,"mutation_uuid": string | null,"nationality": string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count": number,"return_code_id": string | null,"room_id": string,"server_received_at": string,"signature_path": string | null,"source": Database["public"]['Enums']["stay_source"],"status": Database["public"]['Enums']["stay_status"],"vehicle_number": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"checked_in_at"?: string,"checked_in_by": string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"client_recorded_at"?: string,"created_at"?: string,"guest_count"?: number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity"?: boolean,"hotel_id": string,"id"?: string,"is_backfilled"?: boolean,"mutation_uuid"?: string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id": string,"server_received_at"?: string,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"]
+                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"checked_in_at"?: string,"checked_in_by": string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity"?: boolean,"hotel_id": string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id": string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"vehicle_number"?: string | null
                   }
                   Update: {
-                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"checked_in_at"?: string,"checked_in_by"?: string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"client_recorded_at"?: string,"created_at"?: string,"guest_count"?: number,"guest_name"?: string,"guest_phone_e164"?: string,"had_qr_activity"?: boolean,"hotel_id"?: string,"id"?: string,"is_backfilled"?: boolean,"mutation_uuid"?: string | null,"nightly_tariff"?: number,"planned_checkout_date"?: string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id"?: string,"server_received_at"?: string,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"]
+                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"checked_in_at"?: string,"checked_in_by"?: string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name"?: string,"guest_phone_e164"?: string,"had_qr_activity"?: boolean,"hotel_id"?: string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff"?: number,"planned_checkout_date"?: string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id"?: string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"vehicle_number"?: string | null
                   }
                   Relationships: [
                     {
@@ -717,7 +761,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "_enqueue_owner_alert_fanout":
+            "_can_insert_staff_kyc":
+{ Args: { "p_object_name": string }; Returns: boolean
+                           },
+"_can_select_guest_kyc":
+{ Args: { "p_object_name": string }; Returns: boolean
+                           },
+"_enqueue_owner_alert_fanout":
 { Args: { "p_alert_id": string,"p_hotel_id": string,"p_payload": Json }; Returns: number
                            },
 "_filter_morning_slots":
@@ -735,6 +785,9 @@ isOneToOne: false
 "_is_phone_whitelisted":
 { Args: { "p_hotel_id": string,"p_phone_e164": string }; Returns: boolean
                            },
+"_is_valid_hotel_checkin_code":
+{ Args: { "p_code": string }; Returns: boolean
+                           },
 "_require_hotel_role":
 { Args: { "p_hotel_id": string,"p_roles": (Database["public"]['Enums']["staff_role"])[] }; Returns: Database["public"]['Enums']["staff_role"]
                            },
@@ -749,6 +802,9 @@ isOneToOne: false
                            },
 "amend_stay_financials":
 { Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_reason"?: string,"p_stay_id": string }; Returns: Json
+                           },
+"approve_self_checkin_request":
+{ Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_guest_count"?: number,"p_hotel_id": string,"p_nightly_tariff": number,"p_request_id": string,"p_return_code"?: string }; Returns: Json
                            },
 "archive_hotel_room":
 { Args: { "p_hotel_id": string,"p_reason"?: string,"p_room_id": string }; Returns: Json
@@ -781,7 +837,7 @@ isOneToOne: false
 { Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_check_in_date": string,"p_client_recorded_at"?: string,"p_expected_arrival_time"?: string,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_planned_checkout_date": string,"p_quoted_tariff": number,"p_room_id"?: string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
                            },
 "create_checkin":
-{ Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_booking_id"?: string,"p_client_recorded_at"?: string,"p_guest_count"?: number,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_nightly_tariff": number,"p_planned_checkout_date": string,"p_return_code"?: string,"p_room_id": string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
+{ Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_booking_id"?: string,"p_client_recorded_at"?: string,"p_guest_count"?: number,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_nightly_tariff": number,"p_planned_checkout_date": string,"p_register_data"?: Json,"p_return_code"?: string,"p_room_id": string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
                            },
 "create_device_pairing_code":
 { Args: { "p_hotel_id": string,"p_membership_id": string }; Returns: Json
@@ -825,6 +881,9 @@ isOneToOne: false
 "get_owner_alert_preferences":
 { Args: { "p_hotel_id": string }; Returns: Json
                            },
+"get_owner_checkin_records":
+{ Args: { "p_hotel_id": string,"p_limit"?: number,"p_search"?: string }; Returns: Json
+                           },
 "get_owner_forensic_calendar":
 { Args: { "p_days"?: number,"p_hotel_id": string,"p_month_start"?: string }; Returns: Json
                            },
@@ -839,6 +898,9 @@ isOneToOne: false
                            },
 "get_room_operational_detail":
 { Args: { "p_hotel_id": string,"p_room_id": string }; Returns: Json
+                           },
+"get_self_checkin_status":
+{ Args: { "p_checkin_short_code": string,"p_request_id": string }; Returns: Json
                            },
 "handle_qr_action":
 { Args: { "p_action_type": string,"p_delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"p_guest_name": string,"p_guest_phone_e164": string,"p_idempotency_key"?: string,"p_items"?: Json,"p_note"?: string,"p_qr_session_version": number,"p_qr_token": string,"p_sarai_marketing_opt_in"?: boolean,"p_scheduled_slot"?: string }; Returns: Json
@@ -876,11 +938,17 @@ isOneToOne: false
 "regenerate_owner_recovery_code":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"reject_self_checkin_request":
+{ Args: { "p_hotel_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
+                           },
 "rename_room_label":
 { Args: { "p_hotel_id": string,"p_new_label": string,"p_room_id": string }; Returns: Json
                            },
 "resolve_alert_whitelist_phone":
 { Args: { "p_alert_id": string,"p_hotel_id": string }; Returns: Json
+                           },
+"resolve_hotel_checkin_qr":
+{ Args: { "p_checkin_short_code": string }; Returns: Json
                            },
 "resolve_owner_alert":
 { Args: { "p_action": string,"p_alert_id": string,"p_hotel_id": string,"p_owner_note"?: string }; Returns: Json
@@ -896,6 +964,9 @@ isOneToOne: false
                            },
 "shift_room":
 { Args: { "p_client_recorded_at"?: string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_reason"?: string,"p_stay_id": string,"p_to_room_id": string }; Returns: Json
+                           },
+"submit_self_checkin_request":
+{ Args: { "p_booking_id"?: string,"p_checkin_datetime": string,"p_checkin_mode": string,"p_checkin_short_code": string,"p_checkout_datetime": string,"p_coming_from": string,"p_father_name": string,"p_going_to": string,"p_guest_address": string,"p_guest_name": string,"p_guest_phone_e164": string,"p_id_back_path"?: string,"p_id_front_path": string,"p_id_type": string,"p_nationality": string,"p_no_vehicle"?: boolean,"p_room_id": string,"p_signature_path": string,"p_vehicle_number"?: string }; Returns: Json
                            },
 "sync_offline_mutations":
 { Args: { "p_hotel_id": string,"p_mutations": Json }; Returns: Json

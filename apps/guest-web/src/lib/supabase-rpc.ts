@@ -21,6 +21,19 @@ export type GuestRpcErrorCode =
   | "SPONSOR_CAMPAIGN_INACTIVE"
   | "INVALID_SPONSOR_PLACEMENT"
   | "HOTEL_NOT_FOUND"
+  | "HOTEL_QR_NOT_FOUND"
+  | "ROOM_NOT_AVAILABLE"
+  | "INVALID_CHECKIN_MODE"
+  | "MISSING_REQUIRED_REGISTER_FIELDS"
+  | "INVALID_CHECKIN_DATES"
+  | "INVALID_ID_TYPE"
+  | "ID_BACK_REQUIRED"
+  | "VEHICLE_NUMBER_REQUIRED"
+  | "INVALID_KYC_PATH"
+  | "BOOKING_NOT_FOUND"
+  | "SELF_CHECKIN_NOT_FOUND"
+  | "SELF_CHECKIN_ALREADY_PROCESSED"
+  | "UPLOAD_FAILED"
   | "INVALID_REQUEST"
   | "INTERNAL_ERROR";
 
@@ -128,6 +141,58 @@ const KNOWN_ERROR_MAP: Record<
     status: 404,
     message: "Hotel reference not found.",
   },
+  HOTEL_QR_NOT_FOUND: {
+    status: 404,
+    message: "Hotel check-in QR code not recognized.",
+  },
+  ROOM_NOT_AVAILABLE: {
+    status: 409,
+    message: "Selected room is no longer available. Please choose another room.",
+  },
+  INVALID_CHECKIN_MODE: {
+    status: 400,
+    message: "Invalid check-in mode selected.",
+  },
+  MISSING_REQUIRED_REGISTER_FIELDS: {
+    status: 400,
+    message: "Please fill all required guest register fields.",
+  },
+  INVALID_CHECKIN_DATES: {
+    status: 400,
+    message: "Check-out date and time must be after check-in date and time.",
+  },
+  INVALID_ID_TYPE: {
+    status: 400,
+    message: "Please select a valid government ID type.",
+  },
+  ID_BACK_REQUIRED: {
+    status: 400,
+    message: "ID back photo is required for this document type.",
+  },
+  VEHICLE_NUMBER_REQUIRED: {
+    status: 400,
+    message: "Enter your vehicle number or check 'No Vehicle / Taxi / Bus'.",
+  },
+  INVALID_KYC_PATH: {
+    status: 400,
+    message: "Uploaded ID or signature reference is invalid. Please re-upload.",
+  },
+  BOOKING_NOT_FOUND: {
+    status: 404,
+    message: "Confirmed booking was not found. Please continue as Walk-in.",
+  },
+  SELF_CHECKIN_NOT_FOUND: {
+    status: 404,
+    message: "Check-in request not found.",
+  },
+  SELF_CHECKIN_ALREADY_PROCESSED: {
+    status: 409,
+    message: "This check-in request has already been processed by reception.",
+  },
+  UPLOAD_FAILED: {
+    status: 502,
+    message: "Could not upload image. Please retry on a stable connection.",
+  },
 };
 
 const KNOWN_CODES = Object.keys(KNOWN_ERROR_MAP) as Array<
@@ -139,7 +204,7 @@ const LOCAL_DEV_SUPABASE_URL = "http://127.0.0.1:54321";
 const LOCAL_DEV_SUPABASE_ANON_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0";
 
-function getSupabaseConfig(): { url: string; anonKey: string } {
+export function getGuestSupabaseConfig(): { url: string; anonKey: string } {
   const url =
     process.env.SUPABASE_URL?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
@@ -153,6 +218,10 @@ function getSupabaseConfig(): { url: string; anonKey: string } {
     url: url.replace(/\/+$/, ""),
     anonKey,
   };
+}
+
+function getSupabaseConfig(): { url: string; anonKey: string } {
+  return getGuestSupabaseConfig();
 }
 
 function mapRpcError(rawText: string): GuestRpcError {
