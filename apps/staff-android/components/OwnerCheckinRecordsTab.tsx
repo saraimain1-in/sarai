@@ -1,9 +1,8 @@
-import { createElement, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { CalendarDays, ChevronLeft, ChevronRight, Search, X } from "lucide-react-native";
+import { CalendarDays, Search, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -19,17 +18,23 @@ import {
   type OwnerCheckinRecord,
 } from "@sarai/shared";
 import { addDaysToIstDate } from "../lib/desk-helpers";
-import {
-  buildMonthCalendarGrid,
-  formatMonthTitle,
-  shiftMonthIso,
-} from "../lib/forensic-calendar";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
+import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
 
 type DatePreset = "all" | "today" | "7d" | "custom";
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
+function formatRecordGuests(rec: OwnerCheckinRecord): string {
+  const m = rec.men_count ?? 0;
+  const w = rec.women_count ?? 0;
+  const b = rec.boys_count ?? 0;
+  const g = rec.girls_count ?? 0;
+  const sum = m + w + b + g;
+  if (sum > 0) {
+    return `${sum} (${m}M · ${w}W · ${b}B · ${g}G)`;
+  }
+  return String(rec.guest_count);
+}
 
 const ID_LABELS: Record<NonNullable<OwnerCheckinRecord["id_type"]>, string> = {
   aadhaar: "AADHAAR",
@@ -51,12 +56,8 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
 
-  // Native Month Calendar Modal (Android/iOS fallback — Web uses native <input type="date">)
+  // Bordered CRED Calendar Date Picker Modal (Web + Android)
   const [pickerTarget, setPickerTarget] = useState<"from" | "to" | null>(null);
-  const [pickerMonth, setPickerMonth] = useState<string>(() => {
-    const today = addDaysToIstDate(0);
-    return `${today.slice(0, 7)}-01`;
-  });
 
   const [records, setRecords] = useState<OwnerCheckinRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,11 +67,6 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
     Record<string, { front?: string | null; back?: string | null; sig?: string | null; loading?: boolean }>
   >({});
   const [zoomUri, setZoomUri] = useState<string | null>(null);
-
-  const calendarGrid = useMemo(
-    () => buildMonthCalendarGrid(pickerMonth, {}),
-    [pickerMonth],
-  );
 
   const loadRecords = useCallback(
     async (opts?: { q?: string; from?: string; to?: string }) => {
@@ -216,101 +212,29 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         })}
       </View>
 
-      {/* Custom From / To Date Pickers */}
+      {/* Custom From / To Date Pickers (Bordered CRED Calendar on Web + Android) */}
       {datePreset === "custom" ? (
         <View style={styles.dateInputsRow}>
           <View style={styles.dateInputWrap}>
             <Text style={styles.k}>{t("records.fromDate")}</Text>
-            {Platform.OS === "web" ? (
-              createElement("input", {
-                type: "date",
-                value: fromDate,
-                max: toDate || undefined,
-                onChange: (e: { target: { value: string } }) => {
-                  const next = e.target.value;
-                  setFromDate(next);
-                  if (toDate && next && next > toDate) {
-                    setToDate(next);
-                  }
-                },
-                style: {
-                  width: "100%",
-                  maxWidth: "100%",
-                  minWidth: 0,
-                  boxSizing: "border-box",
-                  display: "block",
-                  height: 36,
-                  border: "1px solid #0A0A0A",
-                  borderRadius: 0,
-                  paddingLeft: 8,
-                  paddingRight: 8,
-                  fontFamily: "JetBrains Mono, ui-monospace, monospace",
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: "#0D0D0D",
-                  backgroundColor: "#FFFFFF",
-                },
-              })
-            ) : (
-              <Pressable
-                onPress={() => {
-                  const seed = fromDate || addDaysToIstDate(0);
-                  setPickerMonth(`${seed.slice(0, 7)}-01`);
-                  setPickerTarget("from");
-                }}
-                style={styles.nativeDateBtn}
-              >
-                <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
-                <Text style={styles.nativeDateText}>{fromDate || "YYYY-MM-DD"}</Text>
-              </Pressable>
-            )}
+            <Pressable
+              onPress={() => setPickerTarget("from")}
+              style={styles.nativeDateBtn}
+            >
+              <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
+              <Text style={styles.nativeDateText}>{fromDate || "YYYY-MM-DD"}</Text>
+            </Pressable>
           </View>
 
           <View style={styles.dateInputWrap}>
             <Text style={styles.k}>{t("records.toDate")}</Text>
-            {Platform.OS === "web" ? (
-              createElement("input", {
-                type: "date",
-                value: toDate,
-                min: fromDate || undefined,
-                onChange: (e: { target: { value: string } }) => {
-                  const next = e.target.value;
-                  setToDate(next);
-                  if (fromDate && next && next < fromDate) {
-                    setFromDate(next);
-                  }
-                },
-                style: {
-                  width: "100%",
-                  maxWidth: "100%",
-                  minWidth: 0,
-                  boxSizing: "border-box",
-                  display: "block",
-                  height: 36,
-                  border: "1px solid #0A0A0A",
-                  borderRadius: 0,
-                  paddingLeft: 8,
-                  paddingRight: 8,
-                  fontFamily: "JetBrains Mono, ui-monospace, monospace",
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: "#0D0D0D",
-                  backgroundColor: "#FFFFFF",
-                },
-              })
-            ) : (
-              <Pressable
-                onPress={() => {
-                  const seed = toDate || addDaysToIstDate(0);
-                  setPickerMonth(`${seed.slice(0, 7)}-01`);
-                  setPickerTarget("to");
-                }}
-                style={styles.nativeDateBtn}
-              >
-                <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
-                <Text style={styles.nativeDateText}>{toDate || "YYYY-MM-DD"}</Text>
-              </Pressable>
-            )}
+            <Pressable
+              onPress={() => setPickerTarget("to")}
+              style={styles.nativeDateBtn}
+            >
+              <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
+              <Text style={styles.nativeDateText}>{toDate || "YYYY-MM-DD"}</Text>
+            </Pressable>
           </View>
         </View>
       ) : null}
@@ -360,6 +284,7 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
             <View style={styles.metaGrid}>
               <Meta label={t("records.father")} value={rec.father_name ?? "—"} />
               <Meta label={t("records.nationality")} value={rec.nationality ?? "Indian"} />
+              <Meta label={t("records.guests")} value={formatRecordGuests(rec)} mono />
               <Meta label={t("records.comingFrom")} value={rec.coming_from ?? "—"} />
               <Meta label={t("records.goingTo")} value={rec.going_to ?? "—"} />
               <Meta label={t("records.vehicle")} value={rec.vehicle_number ?? t("records.noVehicle")} mono />
@@ -431,71 +356,24 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         );
       })}
 
-      {/* Native Month Calendar Date Picker Modal (Android/iOS) */}
-      <Modal
+      <SaraiDateTimePickerModal
         visible={pickerTarget !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPickerTarget(null)}
-      >
-        <View style={styles.calBackdrop}>
-          <View style={styles.calSheet}>
-            <View style={styles.calHeader}>
-              <Text style={styles.calTitle}>
-                {pickerTarget === "from" ? t("records.fromDate") : t("records.toDate")}
-              </Text>
-              <Pressable onPress={() => setPickerTarget(null)} style={styles.calCloseBtn}>
-                <X size={16} color="#FFFFFF" />
-              </Pressable>
-            </View>
-            <View style={styles.calNav}>
-              <Pressable onPress={() => setPickerMonth((m) => shiftMonthIso(m, -1))} style={styles.calNavBtn}>
-                <ChevronLeft size={16} color={SARAI_COLORS.inkPrimary} />
-              </Pressable>
-              <Text style={styles.calMonth}>{formatMonthTitle(pickerMonth)}</Text>
-              <Pressable onPress={() => setPickerMonth((m) => shiftMonthIso(m, 1))} style={styles.calNavBtn}>
-                <ChevronRight size={16} color={SARAI_COLORS.inkPrimary} />
-              </Pressable>
-            </View>
-            <View style={styles.calWeekRow}>
-              {WEEKDAYS.map((w, i) => (
-                <Text key={`${w}-${i}`} style={styles.calWeekLabel}>
-                  {w}
-                </Text>
-              ))}
-            </View>
-            <View style={styles.calGrid}>
-              {calendarGrid.map((cell, idx) => {
-                if (!cell.date) {
-                  return <View key={`empty-${idx}`} style={styles.calCellEmpty} />;
-                }
-                const selectedVal = pickerTarget === "from" ? fromDate : toDate;
-                const isSelected = cell.date === selectedVal;
-                return (
-                  <Pressable
-                    key={cell.date}
-                    onPress={() => {
-                      if (pickerTarget === "from") {
-                        setFromDate(cell.date!);
-                        if (toDate && cell.date! > toDate) setToDate(cell.date!);
-                      } else {
-                        setToDate(cell.date!);
-                        if (fromDate && cell.date! < fromDate) setFromDate(cell.date!);
-                      }
-                      setPickerTarget(null);
-                    }}
-                    style={[styles.calCell, isSelected && styles.calCellSelected]}
-                  >
-                    <Text style={[styles.calCellText, isSelected && styles.calCellTextSelected]}>
-                      {cell.dayNum}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-      </Modal>
+        mode="date"
+        title={pickerTarget === "from" ? t("records.fromDate") : t("records.toDate")}
+        value={pickerTarget === "from" ? fromDate || addDaysToIstDate(0) : toDate || addDaysToIstDate(0)}
+        minDate={pickerTarget === "to" && fromDate ? fromDate : undefined}
+        maxDate={pickerTarget === "from" && toDate ? toDate : undefined}
+        onSelect={(pickedDate) => {
+          if (pickerTarget === "from") {
+            setFromDate(pickedDate);
+            if (toDate && pickedDate > toDate) setToDate(pickedDate);
+          } else {
+            setToDate(pickedDate);
+            if (fromDate && pickedDate < fromDate) setFromDate(pickedDate);
+          }
+        }}
+        onClose={() => setPickerTarget(null)}
+      />
 
       <Modal visible={Boolean(zoomUri)} transparent animationType="fade" onRequestClose={() => setZoomUri(null)}>
         <View style={styles.zoomBackdrop}>

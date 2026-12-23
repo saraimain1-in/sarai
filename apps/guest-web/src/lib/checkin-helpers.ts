@@ -64,6 +64,10 @@ export interface SelfCheckinDraft {
   nationality: string;
   guestAddress: string;
   guestPhone: string;
+  menCount: number;
+  womenCount: number;
+  boysCount: number;
+  girlsCount: number;
   checkinDatetimeLocal: string;
   checkoutDatetimeLocal: string;
   comingFrom: string;
@@ -82,6 +86,7 @@ export type SelfCheckinFieldKey =
   | "fatherName"
   | "guestPhone"
   | "nationality"
+  | "guestDemographics"
   | "guestAddress"
   | "checkinDatetimeLocal"
   | "checkoutDatetimeLocal"
@@ -98,6 +103,7 @@ export type SelfCheckinErrorCode =
   | "errFather"
   | "errPhone"
   | "errNationality"
+  | "errGuestCount"
   | "errAddress"
   | "errCheckin"
   | "errCheckout"
@@ -126,6 +132,7 @@ const DEFAULT_ERR_MESSAGES: Record<SelfCheckinErrorCode, string> = {
   errFather: "Enter father's / guardian's name.",
   errPhone: "Enter a valid 10-digit Indian WhatsApp number.",
   errNationality: "Enter nationality.",
+  errGuestCount: "At least 1 guest (Man, Woman, Boy, or Girl) is required (max 20).",
   errAddress: "Enter full home address.",
   errCheckin: "Enter valid check-in date and time.",
   errCheckout: "Enter valid check-out date and time.",
@@ -193,6 +200,23 @@ export function validateSelfCheckinDraft(
   if (!normalizedPhone) setErr("guestPhone", "errPhone");
 
   if (draft.nationality.trim().length < 2) setErr("nationality", "errNationality");
+
+  const men = Math.max(0, Math.floor(Number(draft.menCount) || 0));
+  const women = Math.max(0, Math.floor(Number(draft.womenCount) || 0));
+  const boys = Math.max(0, Math.floor(Number(draft.boysCount) || 0));
+  const girls = Math.max(0, Math.floor(Number(draft.girlsCount) || 0));
+  const totalGuests = men + women + boys + girls;
+  if (
+    men > 20 ||
+    women > 20 ||
+    boys > 20 ||
+    girls > 20 ||
+    totalGuests < 1 ||
+    totalGuests > 20
+  ) {
+    setErr("guestDemographics", "errGuestCount");
+  }
+
   if (draft.guestAddress.trim().length < 5) setErr("guestAddress", "errAddress");
 
   const checkinIso = localDatetimeToIso(draft.checkinDatetimeLocal);
@@ -223,6 +247,7 @@ export function validateSelfCheckinDraft(
     "fatherName",
     "guestPhone",
     "nationality",
+    "guestDemographics",
     "guestAddress",
     "checkinDatetimeLocal",
     "checkoutDatetimeLocal",

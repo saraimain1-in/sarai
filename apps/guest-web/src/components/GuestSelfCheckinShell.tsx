@@ -25,6 +25,8 @@ import {
   writeGuestLang,
   type GuestLang,
 } from "@/lib/guest-i18n";
+import { GuestDateTimePickerModal } from "./GuestDateTimePickerModal";
+import { GuestPhotoSourceModal } from "./GuestPhotoSourceModal";
 import { SignaturePad, type SignaturePadHandle } from "./SignaturePad";
 
 type CheckinStep = "select_room" | "fork_booking" | "form" | "waiting" | "rejected";
@@ -46,6 +48,13 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   const [fatherName, setFatherName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [nationality, setNationality] = useState("Indian");
+  const [menCount, setMenCount] = useState(1);
+  const [womenCount, setWomenCount] = useState(0);
+  const [boysCount, setBoysCount] = useState(0);
+  const [girlsCount, setGirlsCount] = useState(0);
+  const totalGuests = menCount + womenCount + boysCount + girlsCount;
+  const [dtPickerTarget, setDtPickerTarget] = useState<"checkin" | "checkout" | null>(null);
+  const [photoPromptKind, setPhotoPromptKind] = useState<"id-front" | "id-back" | null>(null);
   const [guestAddress, setGuestAddress] = useState("");
   const [checkinLocal, setCheckinLocal] = useState(defaultWindow.checkinLocal);
   const [checkoutLocal, setCheckoutLocal] = useState(defaultWindow.checkoutLocal);
@@ -215,6 +224,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
         guestName,
         fatherName,
         nationality,
+        menCount,
+        womenCount,
+        boysCount,
+        girlsCount,
         guestAddress,
         guestPhone,
         checkinDatetimeLocal: checkinLocal,
@@ -266,6 +279,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
           guest_name: guestName.trim(),
           father_name: fatherName.trim(),
           nationality: nationality.trim(),
+          men_count: menCount,
+          women_count: womenCount,
+          boys_count: boysCount,
+          girls_count: girlsCount,
           guest_address: guestAddress.trim(),
           guest_phone_e164: validation.normalizedPhoneE164,
           checkin_datetime: validation.checkinIso,
@@ -635,6 +652,78 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 </FieldLabel>
               </div>
 
+              <div
+                ref={(el) => { fieldRefs.current.guestDemographics = el; }}
+                className={`border p-3 ${
+                  fieldErrors.guestDemographics
+                    ? "border-[#DC2626] border-2 bg-[#FEF2F2]"
+                    : "border-[#0A0A0A] bg-[#FAFAFA]"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2.5">
+                  <span
+                    className={`font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
+                      fieldErrors.guestDemographics ? "text-[#DC2626]" : "text-[#52525B]"
+                    }`}
+                  >
+                    {tGuest(lang, "sc.guestCountTitle")}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-white ${
+                      fieldErrors.guestDemographics ? "bg-[#DC2626]" : "bg-[#0A0A0A]"
+                    }`}
+                  >
+                    {tGuest(lang, "sc.totalGuests", { count: totalGuests })}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { label: tGuest(lang, "sc.men"), val: menCount, set: setMenCount },
+                      { label: tGuest(lang, "sc.women"), val: womenCount, set: setWomenCount },
+                      { label: tGuest(lang, "sc.boys"), val: boysCount, set: setBoysCount },
+                      { label: tGuest(lang, "sc.girls"), val: girlsCount, set: setGirlsCount },
+                    ] as const
+                  ).map((item) => (
+                    <div key={item.label}>
+                      <span className="block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                        {item.label}
+                      </span>
+                      <div className="flex items-center border border-[#0A0A0A] bg-white h-9">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            item.set((c) => Math.max(0, c - 1));
+                            clearFieldError("guestDemographics");
+                          }}
+                          className="w-8 h-full bg-[#F4F4F5] font-mono-tabular text-[14px] font-bold"
+                        >
+                          −
+                        </button>
+                        <span className="flex-1 text-center font-mono-tabular text-[13px] font-bold text-[#0A0A0A]">
+                          {item.val}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            item.set((c) => Math.min(20, c + 1));
+                            clearFieldError("guestDemographics");
+                          }}
+                          className="w-8 h-full bg-[#F4F4F5] font-mono-tabular text-[14px] font-bold"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {fieldErrors.guestDemographics ? (
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#DC2626]">
+                    {fieldErrors.guestDemographics}
+                  </p>
+                ) : null}
+              </div>
+
               <div ref={(el) => { fieldRefs.current.guestAddress = el; }}>
                 <FieldLabel label={tGuest(lang, "sc.address")} error={fieldErrors.guestAddress}>
                   <textarea
@@ -652,30 +741,56 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div ref={(el) => { fieldRefs.current.checkinDatetimeLocal = el; }}>
-                  <FieldLabel label={tGuest(lang, "sc.checkinDt")} error={fieldErrors.checkinDatetimeLocal}>
-                    <input
-                      type="datetime-local"
-                      value={checkinLocal}
-                      onChange={(e) => {
-                        setCheckinLocal(e.target.value);
-                        clearFieldError("checkinDatetimeLocal");
-                      }}
-                      className={`${inputClassName(Boolean(fieldErrors.checkinDatetimeLocal))} font-mono-tabular text-[12px]`}
-                    />
-                  </FieldLabel>
+                  <span
+                    className={`block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] mb-1 ${
+                      fieldErrors.checkinDatetimeLocal ? "text-[#DC2626]" : "text-[#52525B]"
+                    }`}
+                  >
+                    {tGuest(lang, "sc.checkinDt")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDtPickerTarget("checkin")}
+                    className={`w-full h-11 px-3 border flex items-center justify-between font-mono-tabular text-[12px] font-semibold ${
+                      fieldErrors.checkinDatetimeLocal
+                        ? "border-[#DC2626] border-2 bg-[#FEF2F2] text-[#DC2626]"
+                        : "border-[#0A0A0A] bg-white text-[#0D0D0D]"
+                    }`}
+                  >
+                    <span>{checkinLocal.replace("T", " · ")}</span>
+                    <span className="text-[10px]">CAL</span>
+                  </button>
+                  {fieldErrors.checkinDatetimeLocal ? (
+                    <span className="block mt-1 text-[11px] font-semibold text-[#DC2626]">
+                      {fieldErrors.checkinDatetimeLocal}
+                    </span>
+                  ) : null}
                 </div>
                 <div ref={(el) => { fieldRefs.current.checkoutDatetimeLocal = el; }}>
-                  <FieldLabel label={tGuest(lang, "sc.checkoutDt")} error={fieldErrors.checkoutDatetimeLocal}>
-                    <input
-                      type="datetime-local"
-                      value={checkoutLocal}
-                      onChange={(e) => {
-                        setCheckoutLocal(e.target.value);
-                        clearFieldError("checkoutDatetimeLocal");
-                      }}
-                      className={`${inputClassName(Boolean(fieldErrors.checkoutDatetimeLocal))} font-mono-tabular text-[12px]`}
-                    />
-                  </FieldLabel>
+                  <span
+                    className={`block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] mb-1 ${
+                      fieldErrors.checkoutDatetimeLocal ? "text-[#DC2626]" : "text-[#52525B]"
+                    }`}
+                  >
+                    {tGuest(lang, "sc.checkoutDt")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDtPickerTarget("checkout")}
+                    className={`w-full h-11 px-3 border flex items-center justify-between font-mono-tabular text-[12px] font-semibold ${
+                      fieldErrors.checkoutDatetimeLocal
+                        ? "border-[#DC2626] border-2 bg-[#FEF2F2] text-[#DC2626]"
+                        : "border-[#0A0A0A] bg-white text-[#0D0D0D]"
+                    }`}
+                  >
+                    <span>{checkoutLocal.replace("T", " · ")}</span>
+                    <span className="text-[10px]">CAL</span>
+                  </button>
+                  {fieldErrors.checkoutDatetimeLocal ? (
+                    <span className="block mt-1 text-[11px] font-semibold text-[#DC2626]">
+                      {fieldErrors.checkoutDatetimeLocal}
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
@@ -787,7 +902,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                     previewUrl={idFrontPreview}
                     uploaded={Boolean(idFrontPath)}
                     hasError={Boolean(fieldErrors.idFrontPath)}
-                    onSelect={(file) => void handlePickIdFile("id-front", file)}
+                    onOpenPicker={() => setPhotoPromptKind("id-front")}
                   />
                   {fieldErrors.idFrontPath ? (
                     <p className="mt-1 text-[11px] font-semibold text-[#DC2626]">
@@ -810,7 +925,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                     previewUrl={idBackPreview}
                     uploaded={Boolean(idBackPath)}
                     hasError={Boolean(fieldErrors.idBackPath)}
-                    onSelect={(file) => void handlePickIdFile("id-back", file)}
+                    onOpenPicker={() => setPhotoPromptKind("id-back")}
                   />
                   {fieldErrors.idBackPath ? (
                     <p className="mt-1 text-[11px] font-semibold text-[#DC2626]">
@@ -852,6 +967,44 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
           ) : null}
         </div>
       </div>
+
+      <GuestDateTimePickerModal
+        open={dtPickerTarget !== null}
+        title={
+          dtPickerTarget === "checkout"
+            ? tGuest(lang, "sc.checkoutDt").replace(/\s*\*$/, "")
+            : tGuest(lang, "sc.checkinDt").replace(/\s*\*$/, "")
+        }
+        value={dtPickerTarget === "checkout" ? checkoutLocal : checkinLocal}
+        minDate={dtPickerTarget === "checkout" ? checkinLocal.slice(0, 10) : undefined}
+        lang={lang}
+        onSelect={(nextVal) => {
+          if (dtPickerTarget === "checkin") {
+            setCheckinLocal(nextVal);
+            clearFieldError("checkinDatetimeLocal");
+          } else {
+            setCheckoutLocal(nextVal);
+            clearFieldError("checkoutDatetimeLocal");
+          }
+        }}
+        onClose={() => setDtPickerTarget(null)}
+      />
+
+      <GuestPhotoSourceModal
+        open={photoPromptKind !== null}
+        title={
+          photoPromptKind === "id-back"
+            ? tGuest(lang, "photo.titleBack")
+            : tGuest(lang, "photo.titleFront")
+        }
+        lang={lang}
+        onFileSelected={(file) => {
+          if (photoPromptKind) {
+            void handlePickIdFile(photoPromptKind, file);
+          }
+        }}
+        onClose={() => setPhotoPromptKind(null)}
+      />
     </main>
   );
 }
@@ -902,7 +1055,7 @@ function UploadBox({
   previewUrl,
   uploaded,
   hasError = false,
-  onSelect,
+  onOpenPicker,
 }: {
   label: string;
   uploadingLabel: string;
@@ -913,11 +1066,14 @@ function UploadBox({
   previewUrl: string | null;
   uploaded: boolean;
   hasError?: boolean;
-  onSelect: (file: File | null) => void;
+  onOpenPicker: () => void;
 }) {
   return (
-    <label
-      className={`block border p-2.5 cursor-pointer ${
+    <button
+      type="button"
+      disabled={uploading}
+      onClick={onOpenPicker}
+      className={`block w-full text-left border p-2.5 cursor-pointer disabled:opacity-60 ${
         hasError
           ? "border-[#DC2626] border-2 bg-[#FEF2F2]"
           : "border-[#0A0A0A] bg-[#FAFAFA] hover:bg-[#F4F4F5]"
@@ -947,13 +1103,6 @@ function UploadBox({
       <span className="font-mono-tabular text-[9px] font-bold uppercase text-[#059669]">
         {uploading ? uploadingLabel : uploaded ? uploadedLabel : chooseLabel}
       </span>
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        capture="environment"
-        className="sr-only"
-        onChange={(e) => onSelect(e.target.files?.[0] ?? null)}
-      />
-    </label>
+    </button>
   );
 }

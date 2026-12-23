@@ -21,6 +21,10 @@ interface SubmitBody {
   vehicle_number?: string | null;
   no_vehicle?: boolean;
   signature_path?: string;
+  men_count?: number;
+  women_count?: number;
+  boys_count?: number;
+  girls_count?: number;
 }
 
 export async function POST(request: Request) {
@@ -65,6 +69,10 @@ export async function POST(request: Request) {
       p_vehicle_number: body.vehicle_number ?? null,
       p_no_vehicle: Boolean(body.no_vehicle),
       p_signature_path: body.signature_path,
+      p_men_count: typeof body.men_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.men_count))) : 1,
+      p_women_count: typeof body.women_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.women_count))) : 0,
+      p_boys_count: typeof body.boys_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.boys_count))) : 0,
+      p_girls_count: typeof body.girls_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.girls_count))) : 0,
     });
 
     return NextResponse.json(result, { status: 200 });

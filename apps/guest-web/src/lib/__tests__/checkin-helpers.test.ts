@@ -14,6 +14,10 @@ function makeValidDraft(overrides: Partial<SelfCheckinDraft> = {}): SelfCheckinD
     nationality: "Indian",
     guestAddress: "14 Rajpur Road, Dehradun",
     guestPhone: "9876543210",
+    menCount: 1,
+    womenCount: 1,
+    boysCount: 0,
+    girlsCount: 0,
     checkinDatetimeLocal: "2026-12-23T14:00",
     checkoutDatetimeLocal: "2026-12-24T11:00",
     comingFrom: "Dehradun",
@@ -92,5 +96,19 @@ describe("checkin-helpers validation", () => {
     expect(multi.fieldErrors.guestPhone).toBeTruthy();
     expect(multi.fieldErrors.idBackPath).toBeTruthy();
     expect(multi.fieldErrors.signature).toBeTruthy();
+  });
+
+  it("validates guest demographics breakdown requires at least 1 guest (max 20)", () => {
+    const zero = validateSelfCheckinDraft(
+      makeValidDraft({ menCount: 0, womenCount: 0, boysCount: 0, girlsCount: 0 }),
+    );
+    expect(zero.ok).toBe(false);
+    expect(zero.firstErrorField).toBe("guestDemographics");
+    expect(zero.fieldErrors.guestDemographics).toBeTruthy();
+
+    const ok = validateSelfCheckinDraft(
+      makeValidDraft({ menCount: 1, womenCount: 2, boysCount: 0, girlsCount: 1 }),
+    );
+    expect(ok.ok).toBe(true);
   });
 });

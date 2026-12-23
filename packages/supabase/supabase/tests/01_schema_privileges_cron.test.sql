@@ -361,7 +361,7 @@ SELECT ok(
 );
 SELECT ok(
   has_function_privilege('anon', 'public.resolve_hotel_checkin_qr(text)', 'EXECUTE')
-  AND has_function_privilege('anon', 'public.submit_self_checkin_request(text, uuid, text, text, text, text, text, text, timestamptz, timestamptz, text, text, text, text, text, uuid, text, text, boolean)', 'EXECUTE')
+  AND has_function_privilege('anon', 'public.submit_self_checkin_request(text, uuid, text, text, text, text, text, text, timestamptz, timestamptz, text, text, text, text, text, uuid, text, text, boolean, integer, integer, integer, integer)', 'EXECUTE')
   AND has_function_privilege('anon', 'public.get_self_checkin_status(text, uuid)', 'EXECUTE'),
   'Guest self-check-in RPCs are executable by anon'
 );

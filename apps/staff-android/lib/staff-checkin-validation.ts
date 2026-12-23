@@ -5,6 +5,7 @@ export type StaffCheckinFieldKey =
   | "fatherName"
   | "guestPhone"
   | "nationality"
+  | "guestDemographics"
   | "guestAddress"
   | "checkinDatetimeLocal"
   | "checkoutDatetimeLocal"
@@ -37,6 +38,7 @@ export type StaffValidationErrorCode =
   | "errFather"
   | "errPhone"
   | "errNationality"
+  | "errGuestCount"
   | "errAddress"
   | "errCheckin"
   | "errCheckout"
@@ -59,6 +61,10 @@ export interface StaffCheckinDraft {
   fatherName: string;
   guestPhone: string;
   nationality: string;
+  menCount: number;
+  womenCount: number;
+  boysCount: number;
+  girlsCount: number;
   guestAddress: string;
   checkinDatetimeLocal: string;
   checkoutDatetimeLocal: string;
@@ -85,6 +91,7 @@ export interface StaffCheckinValidationResult {
   plannedCheckoutDate: string | null;
   parsedTariff: number;
   parsedAdvance: number;
+  totalGuests: number;
 }
 
 const DEFAULT_MESSAGES: Record<StaffValidationErrorCode, string> = {
@@ -92,6 +99,7 @@ const DEFAULT_MESSAGES: Record<StaffValidationErrorCode, string> = {
   errFather: "Enter father's / guardian's name.",
   errPhone: "Enter a valid 10-digit Indian mobile number.",
   errNationality: "Enter nationality.",
+  errGuestCount: "At least 1 guest (Man, Woman, Boy, or Girl) is required (max 20).",
   errAddress: "Enter full home address.",
   errCheckin: "Enter valid check-in date and time.",
   errCheckout: "Enter valid check-out date and time.",
@@ -185,6 +193,23 @@ export function validateStaffCheckinDraft(
   }
 
   if (draft.nationality.trim().length < 2) setErr("nationality", "errNationality");
+
+  const men = Math.max(0, Math.floor(Number(draft.menCount) || 0));
+  const women = Math.max(0, Math.floor(Number(draft.womenCount) || 0));
+  const boys = Math.max(0, Math.floor(Number(draft.boysCount) || 0));
+  const girls = Math.max(0, Math.floor(Number(draft.girlsCount) || 0));
+  const totalGuests = men + women + boys + girls;
+  if (
+    men > 20 ||
+    women > 20 ||
+    boys > 20 ||
+    girls > 20 ||
+    totalGuests < 1 ||
+    totalGuests > 20
+  ) {
+    setErr("guestDemographics", "errGuestCount");
+  }
+
   if (draft.guestAddress.trim().length < 5) setErr("guestAddress", "errAddress");
 
   const checkinIso = localDatetimeToIso(draft.checkinDatetimeLocal);
@@ -227,6 +252,7 @@ export function validateStaffCheckinDraft(
     "fatherName",
     "guestPhone",
     "nationality",
+    "guestDemographics",
     "guestAddress",
     "checkinDatetimeLocal",
     "checkoutDatetimeLocal",
@@ -256,6 +282,7 @@ export function validateStaffCheckinDraft(
     plannedCheckoutDate,
     parsedTariff: Number.isFinite(parsedTariff) ? parsedTariff : 0,
     parsedAdvance: Number.isFinite(parsedAdvance) ? parsedAdvance : 0,
+    totalGuests,
   };
 }
 

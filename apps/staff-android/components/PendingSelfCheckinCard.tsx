@@ -49,7 +49,12 @@ export function PendingSelfCheckinCard({
   const [tariff, setTariff] = useState(String(defaultTariff || floorRate || 2000));
   const [advancePaid, setAdvancePaid] = useState("0");
   const [advanceMode, setAdvanceMode] = useState<PaymentMode>("unpaid");
-  const [guestCount, setGuestCount] = useState(2);
+  const demoSum =
+    (request.men_count ?? 0) +
+    (request.women_count ?? 0) +
+    (request.boys_count ?? 0) +
+    (request.girls_count ?? 0);
+  const [guestCount, setGuestCount] = useState(demoSum > 0 ? demoSum : 2);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -63,7 +68,21 @@ export function PendingSelfCheckinCard({
 
   useEffect(() => {
     setTariff(String(defaultTariff || floorRate || 2000));
-  }, [defaultTariff, floorRate, request.id]);
+    const total =
+      (request.men_count ?? 0) +
+      (request.women_count ?? 0) +
+      (request.boys_count ?? 0) +
+      (request.girls_count ?? 0);
+    if (total > 0) setGuestCount(total);
+  }, [
+    defaultTariff,
+    floorRate,
+    request.boys_count,
+    request.girls_count,
+    request.id,
+    request.men_count,
+    request.women_count,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -151,6 +170,15 @@ export function PendingSelfCheckinCard({
           <Kv label={t("records.father")} value={request.father_name} />
           <Kv label="PHONE" value={request.guest_phone_e164} mono />
           <Kv label={t("records.nationality")} value={request.nationality} />
+          <Kv
+            label={t("records.guests")}
+            value={
+              demoSum > 0
+                ? `${demoSum} (${request.men_count}M · ${request.women_count}W · ${request.boys_count}B · ${request.girls_count}G)`
+                : String(guestCount)
+            }
+            mono
+          />
           <Kv label={t("records.idType")} value={ID_LABELS[request.id_type]} />
           <Kv label={t("records.comingFrom")} value={request.coming_from} />
           <Kv label={t("records.goingTo")} value={request.going_to} />
@@ -225,22 +253,31 @@ export function PendingSelfCheckinCard({
           ))}
         </View>
 
-        <View style={styles.guestRow}>
-          <Text style={styles.k}>{t("drawer.guests")}</Text>
-          <View style={{ flexDirection: "row", gap: 6 }}>
-            {[1, 2, 3, 4].map((n) => (
-              <Pressable
-                key={n}
-                onPress={() => setGuestCount(n)}
-                style={[styles.countPill, guestCount === n && styles.modePillActive]}
-              >
-                <Text style={[styles.modeText, guestCount === n && styles.modeTextActive]}>
-                  {n}
-                </Text>
-              </Pressable>
-            ))}
+        {demoSum > 0 ? (
+          <View style={styles.guestRow}>
+            <Text style={styles.k}>{t("drawer.guests")}</Text>
+            <Text style={styles.vMono}>
+              {demoSum} ({request.men_count}M · {request.women_count}W · {request.boys_count}B · {request.girls_count}G)
+            </Text>
           </View>
-        </View>
+        ) : (
+          <View style={styles.guestRow}>
+            <Text style={styles.k}>{t("drawer.guests")}</Text>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {[1, 2, 3, 4].map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => setGuestCount(n)}
+                  style={[styles.countPill, guestCount === n && styles.modePillActive]}
+                >
+                  <Text style={[styles.modeText, guestCount === n && styles.modeTextActive]}>
+                    {n}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
 
         {error ? <Text style={styles.err}>{error}</Text> : null}
 

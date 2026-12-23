@@ -217,6 +217,7 @@ export const STAFF_I18N = {
     "records.idFront": "ID FRONT",
     "records.idBack": "ID BACK",
     "records.signature": "SIGNATURE",
+    "records.guests": "GUESTS",
     "records.calendarEyebrow": "ACTIVITY HISTORY",
     "records.calendarTitle": "Calendar Log",
 
@@ -330,6 +331,12 @@ export const STAFF_I18N = {
     "drawer.nights": "NIGHTS",
     "drawer.tariff": "NIGHTLY RATE (₹)",
     "drawer.guests": "GUESTS",
+    "drawer.guestCountTitle": "GUEST COUNT *",
+    "drawer.men": "MEN",
+    "drawer.women": "WOMEN",
+    "drawer.boys": "BOYS",
+    "drawer.girls": "GIRLS",
+    "drawer.totalGuests": "TOTAL: {{count}}",
     "drawer.advance": "ADVANCE PAID (₹)",
     "drawer.returnCode": "RETURN CODE (OPTIONAL)",
     "drawer.optionalRegisterShow": "+ Guest Register & ID Details (Optional)",
@@ -390,6 +397,7 @@ export const STAFF_I18N = {
     "drawer.errFather": "Enter father's / guardian's name.",
     "drawer.errPhone": "Enter a valid 10-digit Indian mobile number.",
     "drawer.errNationality": "Enter nationality.",
+    "drawer.errGuestCount": "At least 1 guest (Man, Woman, Boy, or Girl) is required (max 20).",
     "drawer.errAddress": "Enter full home address.",
     "drawer.errCheckin": "Enter valid check-in date and time.",
     "drawer.errCheckout": "Enter valid check-out date and time.",
@@ -545,6 +553,26 @@ export const STAFF_I18N = {
     "qrModal.title": "Guest Self Check-in",
     "qrModal.sub": "Ask walk-in or booked guests to scan this at the desk. Their ID & signature come directly to your app for approval.",
     "qrModal.printPoster": "PRINT A4 COUNTER POSTER",
+
+    // Calendar & Time Picker
+    "cal.today": "TODAY",
+    "cal.done": "DONE",
+    "cal.timeLabel": "TIME (24H)",
+    "cal.hour": "HOUR",
+    "cal.min": "MINUTE",
+    "cal.now": "NOW",
+
+    // Camera / Upload Photo Source Modal
+    "photo.titleFront": "ID FRONT PHOTO",
+    "photo.titleBack": "ID BACK PHOTO",
+    "photo.useCamera": "USE CAMERA",
+    "photo.useCameraSub": "Take a live photo of the ID card",
+    "photo.uploadPhoto": "UPLOAD PHOTO / GALLERY",
+    "photo.uploadPhotoSub": "Choose an existing photo from device",
+    "photo.capture": "CAPTURE PHOTO",
+    "photo.retake": "RETAKE",
+    "photo.cameraUnavailable": "Camera preview unavailable on this device. Use photo picker instead.",
+    "photo.fallbackInput": "OPEN DEVICE CAMERA / FILE",
   },
   hi: {
     // Common
@@ -758,6 +786,7 @@ export const STAFF_I18N = {
     "records.idFront": "आईडी आगे",
     "records.idBack": "आईडी पीछे",
     "records.signature": "हस्ताक्षर",
+    "records.guests": "मेहमान",
     "records.calendarEyebrow": "गतिविधि इतिहास",
     "records.calendarTitle": "कैलेंडर लॉग",
 
@@ -871,6 +900,12 @@ export const STAFF_I18N = {
     "drawer.nights": "रातें",
     "drawer.tariff": "किराया प्रति रात (₹)",
     "drawer.guests": "मेहमान",
+    "drawer.guestCountTitle": "मेहमानों की संख्या *",
+    "drawer.men": "पुरुष",
+    "drawer.women": "महिलाएं",
+    "drawer.boys": "लड़के",
+    "drawer.girls": "लड़कियां",
+    "drawer.totalGuests": "कुल: {{count}}",
     "drawer.advance": "एडवांस भुगतान (₹)",
     "drawer.returnCode": "रिटर्न कोड (वैकल्पिक)",
     "drawer.optionalRegisterShow": "+ रजिस्टर और आईडी विवरण जोड़ें (वैकल्पिक)",
@@ -931,6 +966,7 @@ export const STAFF_I18N = {
     "drawer.errFather": "पिता / अभिभावक का नाम लिखें।",
     "drawer.errPhone": "सही 10-अंकीय मोबाइल नंबर डालें।",
     "drawer.errNationality": "राष्ट्रीयता लिखें।",
+    "drawer.errGuestCount": "कम से कम 1 मेहमान (पुरुष, महिला, लड़का या लड़की) ज़रूरी है (अधिकतम 20)।",
     "drawer.errAddress": "घर का पूरा पता लिखें।",
     "drawer.errCheckin": "सही चेक-इन तारीख और समय चुनें।",
     "drawer.errCheckout": "सही चेक-आउट तारीख और समय चुनें।",
@@ -1086,6 +1122,26 @@ export const STAFF_I18N = {
     "qrModal.title": "गेस्ट सेल्फ चेक-इन",
     "qrModal.sub": "अतिथि से रिसेप्शन पर यह QR स्कैन करवाएं। उनका आईडी और हस्ताक्षर सीधे स्वीकृति के लिए आपके ऐप में आएगा।",
     "qrModal.printPoster": "A4 काउंटर पोस्टर प्रिंट करें",
+
+    // Calendar & Time Picker
+    "cal.today": "आज",
+    "cal.done": "पुष्टि करें",
+    "cal.timeLabel": "समय (24 घंटे)",
+    "cal.hour": "घंटा",
+    "cal.min": "मिनट",
+    "cal.now": "अभी",
+
+    // Camera / Upload Photo Source Modal
+    "photo.titleFront": "आईडी आगे की फोटो",
+    "photo.titleBack": "आईडी पीछे की फोटो",
+    "photo.useCamera": "कैमरा खोलें",
+    "photo.useCameraSub": "आईडी कार्ड की सीधी फोटो खींचें",
+    "photo.uploadPhoto": "गैलरी से फोटो चुनें",
+    "photo.uploadPhotoSub": "फोन या कंप्यूटर से फोटो अपलोड करें",
+    "photo.capture": "फोटो खींचें",
+    "photo.retake": "फिर खींचें",
+    "photo.cameraUnavailable": "इस डिवाइस पर कैमरा प्रीव्यू उपलब्ध नहीं है। फोटो पिकर उपयोग करें।",
+    "photo.fallbackInput": "डिवाइस कैमरा / फ़ाइल खोलें",
   },
 } as const;
 

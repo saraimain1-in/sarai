@@ -1,5 +1,4 @@
 import {
-  createElement,
   useCallback,
   useEffect,
   useRef,
@@ -11,7 +10,6 @@ import {
   Image,
   Linking,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,8 +18,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker";
-import { Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
+import { CalendarDays, Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -57,7 +54,9 @@ import {
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
+import { PhotoSourceModal, type PickedPhotoAsset } from "./PhotoSourceModal";
 import { RoomQrCard } from "./RoomQrCard";
+import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
 import {
   StaffSignaturePad,
   type StaffSignaturePadHandle,
@@ -117,6 +116,7 @@ const ERROR_CODE_TO_KEY: Record<StaffValidationErrorCode, string> = {
   errFather: "drawer.errFather",
   errPhone: "drawer.errPhone",
   errNationality: "drawer.errNationality",
+  errGuestCount: "drawer.errGuestCount",
   errAddress: "drawer.errAddress",
   errCheckin: "drawer.errCheckin",
   errCheckout: "drawer.errCheckout",
@@ -142,12 +142,6 @@ function makeSubmissionUuid(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 }
 
-function splitLocalDatetime(val: string): { date: string; time: string } {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(val.trim());
-  if (m) return { date: m[1]!, time: m[2]! };
-  return { date: val.slice(0, 10), time: "11:00" };
-}
-
 function shiftIsoDate(dateStr: string, deltaDays: number, minDate?: string): string {
   const base = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
     ? new Date(`${dateStr}T00:00:00Z`)
@@ -158,21 +152,11 @@ function shiftIsoDate(dateStr: string, deltaDays: number, minDate?: string): str
   return next;
 }
 
-const WEB_DATETIME_INPUT_BASE = {
-  width: "100%",
-  maxWidth: "100%",
-  minWidth: 0,
-  boxSizing: "border-box" as const,
-  display: "block",
-  height: 38,
-  borderRadius: 0,
-  paddingLeft: 8,
-  paddingRight: 8,
-  fontFamily: "JetBrains Mono, ui-monospace, monospace",
-  fontSize: 11,
-  fontWeight: 600,
-  color: "#0D0D0D",
-};
+function formatDtButtonLabel(localDt: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(localDt.trim());
+  if (m) return `${m[1]} · ${m[2]}`;
+  return localDt || "SELECT DATE & TIME";
+}
 
 export function RoomOperationalDrawer({
   visible,
@@ -215,8 +199,20 @@ export function RoomOperationalDrawer({
   // Core shared fields (Check-in & Booking)
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
-  const [guestCount, setGuestCount] = useState(2);
+  const [menCount, setMenCount] = useState(1);
+  const [womenCount, setWomenCount] = useState(0);
+  const [boysCount, setBoysCount] = useState(0);
+  const [girlsCount, setGirlsCount] = useState(0);
+  const totalGuests = menCount + womenCount + boysCount + girlsCount;
   const [nights, setNights] = useState(1);
+  const [dtPicker, setDtPicker] = useState<{
+    kind: "checkin" | "checkout" | "amendCheckout" | "bookingArrival";
+    mode: "date" | "datetime";
+    title: string;
+    value: string;
+    minDate?: string;
+  } | null>(null);
+  const [photoPromptSide, setPhotoPromptSide] = useState<"front" | "back" | null>(null);
   const [tariff, setTariff] = useState("");
   const [advancePaid, setAdvancePaid] = useState("0");
   const [advanceMode, setAdvanceMode] = useState<PaymentMode>("unpaid");
@@ -392,6 +388,12 @@ export function RoomOperationalDrawer({
     setAmendErrors({});
     setRegFatherName("");
     setRegNationality("Indian");
+    setMenCount(1);
+    setWomenCount(0);
+    setBoysCount(0);
+    setGirlsCount(0);
+    setDtPicker(null);
+    setPhotoPromptSide(null);
     setRegAddress("");
     setRegCheckinLocal(win.checkinLocal);
     setRegCheckoutLocal(win.checkoutLocal);
@@ -445,30 +447,16 @@ export function RoomOperationalDrawer({
   const roomLabel = detail?.room.label ?? roomFallbackLabel ?? "ROOM";
   const isOccupied = Boolean(detail?.active_stay) || detail?.room.status === "occupied";
 
-  const handleUploadStaffKyc = async (side: "front" | "back") => {
+  const handleUploadStaffKyc = async (
+    side: "front" | "back",
+    picked: PickedPhotoAsset,
+  ) => {
     if (!hotelId) return;
     setServerError(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      const errMsg = "Photo library permission is needed to attach ID images.";
-      if (side === "front") {
-        setCheckinErrors((p) => ({ ...p, idFrontPath: errMsg }));
-      } else {
-        setCheckinErrors((p) => ({ ...p, idBackPath: errMsg }));
-      }
-      return;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.7,
-    });
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
     setUploadingKyc(side);
     try {
-      const response = await fetch(asset.uri);
-      const blob = await response.blob();
-      const mime = asset.mimeType || blob.type || "image/jpeg";
+      const blob = picked.blob ?? (await (await fetch(picked.uri)).blob());
+      const mime = picked.mimeType || blob.type || "image/jpeg";
       const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
       const objectPath = `${hotelId}/${submissionId}/id-${side}.${ext}`;
       const { error: upErr } = await supabase.storage
@@ -477,11 +465,11 @@ export function RoomOperationalDrawer({
       if (upErr) throw new Error(upErr.message);
       if (side === "front") {
         setRegIdFrontPath(objectPath);
-        setIdFrontPreviewUri(asset.uri);
+        setIdFrontPreviewUri(picked.uri);
         clearCheckinError("idFrontPath");
       } else {
         setRegIdBackPath(objectPath);
-        setIdBackPreviewUri(asset.uri);
+        setIdBackPreviewUri(picked.uri);
         clearCheckinError("idBackPath");
       }
     } catch (err) {
@@ -506,6 +494,10 @@ export function RoomOperationalDrawer({
         fatherName: regFatherName,
         guestPhone,
         nationality: regNationality,
+        menCount,
+        womenCount,
+        boysCount,
+        girlsCount,
         guestAddress: regAddress,
         checkinDatetimeLocal: regCheckinLocal,
         checkoutDatetimeLocal: regCheckoutLocal,
@@ -590,6 +582,10 @@ export function RoomOperationalDrawer({
         fatherName: regFatherName,
         guestPhone,
         nationality: regNationality,
+        menCount,
+        womenCount,
+        boysCount,
+        girlsCount,
         guestAddress: regAddress,
         checkinDatetimeLocal: regCheckinLocal,
         checkoutDatetimeLocal: regCheckoutLocal,
@@ -640,6 +636,10 @@ export function RoomOperationalDrawer({
       going_to: regGoingTo.trim(),
       id_type: regIdType,
       id_front_path: regIdFrontPath,
+      men_count: menCount,
+      women_count: womenCount,
+      boys_count: boysCount,
+      girls_count: girlsCount,
       ...(regIdBackPath ? { id_back_path: regIdBackPath } : {}),
       ...(regNoVehicle
         ? {}
@@ -659,7 +659,7 @@ export function RoomOperationalDrawer({
           nightly_tariff: tariffNum,
           planned_checkout_date: checkoutDate,
           source: selectedBookingId ? "booking" : "walk_in",
-          guest_count: guestCount,
+          guest_count: Math.max(1, totalGuests),
           advance_paid: advNum,
           advance_payment_mode: mode,
           ...(selectedBookingId ? { booking_id: selectedBookingId } : {}),
@@ -677,7 +677,7 @@ export function RoomOperationalDrawer({
             p_nightly_tariff: tariffNum,
             p_planned_checkout_date: checkoutDate,
             p_source: selectedBookingId ? "booking" : "walk_in",
-            p_guest_count: guestCount,
+            p_guest_count: Math.max(1, totalGuests),
             p_advance_paid: advNum,
             p_advance_payment_mode: mode,
             p_booking_id: selectedBookingId ?? undefined,
@@ -1082,60 +1082,40 @@ export function RoomOperationalDrawer({
     field: "checkinDatetimeLocal" | "checkoutDatetimeLocal",
     label: string,
     value: string,
-    onChange: (next: string) => void,
   ) => {
     const errText = checkinErrors[field];
-    const parts = splitLocalDatetime(value);
+    const kind = field === "checkinDatetimeLocal" ? "checkin" : "checkout";
+    const minDate =
+      kind === "checkout" ? (extractLocalDatePart(regCheckinLocal) ?? undefined) : undefined;
     return (
       <View style={styles.colField}>
         <Text style={[styles.label, errText && styles.labelError]}>{label}</Text>
-        {Platform.OS === "web" ? (
-          createElement("input", {
-            type: "datetime-local",
-            value,
-            onChange: (e: { target: { value: string } }) => {
-              onChange(e.target.value);
-              clearCheckinError(field);
-            },
-            style: {
-              ...WEB_DATETIME_INPUT_BASE,
-              border: errText ? "1.5px solid #DC2626" : "1px solid #EBEBEB",
-              backgroundColor: errText ? "#FEF2F2" : "#FFFFFF",
-              marginBottom: errText ? 4 : 8,
-            },
-          })
-        ) : (
-          <View style={styles.nativeDtRow}>
-            <TextInput
-              style={[
-                styles.input,
-                { flex: 1, minWidth: 0, marginBottom: errText ? 4 : 8 },
-                errText && styles.inputError,
-              ]}
-              value={parts.date}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#A1A1AA"
-              onChangeText={(d) => {
-                onChange(`${d}T${parts.time}`);
-                clearCheckinError(field);
-              }}
-            />
-            <TextInput
-              style={[
-                styles.input,
-                { width: 64, minWidth: 0, marginBottom: errText ? 4 : 8 },
-                errText && styles.inputError,
-              ]}
-              value={parts.time}
-              placeholder="11:00"
-              placeholderTextColor="#A1A1AA"
-              onChangeText={(tm) => {
-                onChange(`${parts.date}T${tm}`);
-                clearCheckinError(field);
-              }}
-            />
-          </View>
-        )}
+        <Pressable
+          onPress={() => {
+            setDtPicker({
+              kind,
+              mode: "datetime",
+              title: label.replace(/\s*\*$/, ""),
+              value,
+              minDate,
+            });
+          }}
+          style={[
+            styles.dtPickerBtn,
+            errText && styles.inputError,
+          ]}
+        >
+          <CalendarDays size={13} color={errText ? "#DC2626" : SARAI_COLORS.inkPrimary} />
+          <Text
+            style={[
+              styles.dtPickerBtnText,
+              errText && { color: "#DC2626" },
+            ]}
+            numberOfLines={1}
+          >
+            {formatDtButtonLabel(value)}
+          </Text>
+        </Pressable>
         {errText ? <Text style={styles.fieldErrText}>{errText}</Text> : null}
       </View>
     );
@@ -1456,44 +1436,39 @@ export function RoomOperationalDrawer({
                       </Pressable>
                     </View>
 
-                    {Platform.OS === "web" ? (
-                      createElement("input", {
-                        type: "date",
-                        value: amendCheckoutDate,
-                        min: stayCheckinDatePart,
-                        onChange: (e: { target: { value: string } }) => {
-                          setAmendCheckoutDate(e.target.value);
-                          clearAmendError("amendCheckoutDate");
-                        },
-                        style: {
-                          ...WEB_DATETIME_INPUT_BASE,
-                          border: amendErrors.amendCheckoutDate
-                            ? "1.5px solid #DC2626"
-                            : "1px solid #EBEBEB",
-                          backgroundColor: amendErrors.amendCheckoutDate
-                            ? "#FEF2F2"
-                            : "#FFFFFF",
-                          marginBottom: amendErrors.amendCheckoutDate ? 4 : 6,
-                        },
-                      })
-                    ) : (
-                      <TextInput
-                        ref={(el) => {
-                          inputRefs.current.amendCheckoutDate = el;
-                        }}
-                        style={[
-                          styles.input,
-                          amendErrors.amendCheckoutDate && styles.inputError,
-                        ]}
-                        value={amendCheckoutDate}
-                        placeholder="YYYY-MM-DD"
-                        placeholderTextColor="#A1A1AA"
-                        onChangeText={(v) => {
-                          setAmendCheckoutDate(v);
-                          clearAmendError("amendCheckoutDate");
-                        }}
+                    <Pressable
+                      onPress={() =>
+                        setDtPicker({
+                          kind: "amendCheckout",
+                          mode: "date",
+                          title: t("drawer.amendCheckoutLabel"),
+                          value: amendCheckoutDate || stayCheckinDatePart,
+                          minDate: stayCheckinDatePart,
+                        })
+                      }
+                      style={[
+                        styles.dtPickerBtn,
+                        { marginBottom: amendErrors.amendCheckoutDate ? 4 : 6 },
+                        amendErrors.amendCheckoutDate && styles.inputError,
+                      ]}
+                    >
+                      <CalendarDays
+                        size={13}
+                        color={
+                          amendErrors.amendCheckoutDate
+                            ? "#DC2626"
+                            : SARAI_COLORS.inkPrimary
+                        }
                       />
-                    )}
+                      <Text
+                        style={[
+                          styles.dtPickerBtnText,
+                          amendErrors.amendCheckoutDate && { color: "#DC2626" },
+                        ]}
+                      >
+                        {amendCheckoutDate || "YYYY-MM-DD"}
+                      </Text>
+                    </Pressable>
                     {amendErrors.amendCheckoutDate ? (
                       <Text style={styles.fieldErrText}>
                         {amendErrors.amendCheckoutDate}
@@ -1797,7 +1772,11 @@ export function RoomOperationalDrawer({
                           regIdType.toUpperCase()
                         }
                       />
-                      <ReviewItem label={t("drawer.guests")} value={String(guestCount)} mono />
+                      <ReviewItem
+                        label={t("drawer.guests")}
+                        value={`${totalGuests} (${menCount}M · ${womenCount}W · ${boysCount}B · ${girlsCount}G)`}
+                        mono
+                      />
                       {returnCodeInput.trim() ? (
                         <ReviewItem
                           label={t("drawer.returnCode")}
@@ -2052,6 +2031,80 @@ export function RoomOperationalDrawer({
                   </View>
 
                   <View
+                    style={[
+                      styles.demoBox,
+                      Boolean(checkinErrors.guestDemographics) && styles.demoBoxError,
+                    ]}
+                    onLayout={(e) => {
+                      fieldYRef.current.guestDemographics = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.demoHeader}>
+                      <Text
+                        style={[
+                          styles.label,
+                          { marginTop: 0, marginBottom: 0 },
+                          Boolean(checkinErrors.guestDemographics) && styles.labelError,
+                        ]}
+                      >
+                        {t("drawer.guestCountTitle")}
+                      </Text>
+                      <View
+                        style={[
+                          styles.demoTotalBadge,
+                          Boolean(checkinErrors.guestDemographics) && {
+                            backgroundColor: "#DC2626",
+                          },
+                        ]}
+                      >
+                        <Text style={styles.demoTotalText}>
+                          {t("drawer.totalGuests", { count: totalGuests })}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.demoGrid}>
+                      {(
+                        [
+                          { label: t("drawer.men"), val: menCount, set: setMenCount },
+                          { label: t("drawer.women"), val: womenCount, set: setWomenCount },
+                          { label: t("drawer.boys"), val: boysCount, set: setBoysCount },
+                          { label: t("drawer.girls"), val: girlsCount, set: setGirlsCount },
+                        ] as const
+                      ).map((item) => (
+                        <View key={item.label} style={styles.demoCell}>
+                          <Text style={styles.demoCellLbl}>{item.label}</Text>
+                          <View style={styles.stepper}>
+                            <Pressable
+                              onPress={() => {
+                                item.set((c) => Math.max(0, c - 1));
+                                clearCheckinError("guestDemographics");
+                              }}
+                              style={styles.stepBtn}
+                            >
+                              <Text style={styles.stepText}>−</Text>
+                            </Pressable>
+                            <Text style={styles.stepVal}>{item.val}</Text>
+                            <Pressable
+                              onPress={() => {
+                                item.set((c) => Math.min(20, c + 1));
+                                clearCheckinError("guestDemographics");
+                              }}
+                              style={styles.stepBtn}
+                            >
+                              <Text style={styles.stepText}>+</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                    {checkinErrors.guestDemographics ? (
+                      <Text style={[styles.fieldErrText, { marginBottom: 0, marginTop: 4 }]}>
+                        {checkinErrors.guestDemographics}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View
                     onLayout={(e) => {
                       fieldYRef.current.guestAddress = e.nativeEvent.layout.y;
                     }}
@@ -2097,13 +2150,11 @@ export function RoomOperationalDrawer({
                       "checkinDatetimeLocal",
                       `${t("records.checkin")} *`,
                       regCheckinLocal,
-                      setRegCheckinLocal,
                     )}
                     {renderCheckinDtInput(
                       "checkoutDatetimeLocal",
                       `${t("records.checkout")} *`,
                       regCheckoutLocal,
-                      setRegCheckoutLocal,
                     )}
                   </View>
 
@@ -2289,7 +2340,7 @@ export function RoomOperationalDrawer({
                     <View style={styles.colField}>
                       <Pressable
                         disabled={uploadingKyc !== null}
-                        onPress={() => void handleUploadStaffKyc("front")}
+                        onPress={() => setPhotoPromptSide("front")}
                         style={[
                           styles.uploadCard,
                           Boolean(checkinErrors.idFrontPath) && styles.uploadCardError,
@@ -2336,7 +2387,7 @@ export function RoomOperationalDrawer({
                     <View style={styles.colField}>
                       <Pressable
                         disabled={uploadingKyc !== null}
-                        onPress={() => void handleUploadStaffKyc("back")}
+                        onPress={() => setPhotoPromptSide("back")}
                         style={[
                           styles.uploadCard,
                           Boolean(checkinErrors.idBackPath) && styles.uploadCardError,
@@ -2409,58 +2460,37 @@ export function RoomOperationalDrawer({
                   </Text>
 
                   <View
-                    style={styles.twoCol}
                     onLayout={(e) => {
                       rowYRef.current.tariffRow = e.nativeEvent.layout.y;
+                      fieldYRef.current.tariff = e.nativeEvent.layout.y;
                     }}
                   >
-                    <View style={styles.colField}>
-                      <Text style={styles.label}>{t("drawer.guests")}</Text>
-                      <View style={styles.stepper}>
-                        <Pressable
-                          onPress={() => setGuestCount((c) => Math.max(1, c - 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.stepVal}>{guestCount}</Text>
-                        <Pressable
-                          onPress={() => setGuestCount((c) => Math.min(12, c + 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>+</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-
-                    <View style={styles.colField}>
-                      <Text
-                        style={[
-                          styles.label,
-                          checkinErrors.tariff && styles.labelError,
-                        ]}
-                      >
-                        {t("drawer.tariff")}
-                      </Text>
-                      <TextInput
-                        ref={(el) => {
-                          inputRefs.current.tariff = el;
-                        }}
-                        style={[
-                          styles.input,
-                          checkinErrors.tariff && styles.inputError,
-                        ]}
-                        value={tariff}
-                        keyboardType="number-pad"
-                        onChangeText={(v) => {
-                          setTariff(v.replace(/[^0-9.]/g, ""));
-                          clearCheckinError("tariff");
-                        }}
-                      />
-                      {checkinErrors.tariff ? (
-                        <Text style={styles.fieldErrText}>{checkinErrors.tariff}</Text>
-                      ) : null}
-                    </View>
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.tariff && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.tariff")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.tariff = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.tariff && styles.inputError,
+                      ]}
+                      value={tariff}
+                      keyboardType="number-pad"
+                      onChangeText={(v) => {
+                        setTariff(v.replace(/[^0-9.]/g, ""));
+                        clearCheckinError("tariff");
+                      }}
+                    />
+                    {checkinErrors.tariff ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.tariff}</Text>
+                    ) : null}
                   </View>
 
                   {isBelowFloor ? (
@@ -2686,21 +2716,38 @@ export function RoomOperationalDrawer({
                       >
                         ARRIVAL DATE
                       </Text>
-                      <TextInput
-                        ref={(el) => {
-                          inputRefs.current.bookingArrivalDate = el;
-                        }}
+                      <Pressable
+                        onPress={() =>
+                          setDtPicker({
+                            kind: "bookingArrival",
+                            mode: "date",
+                            title: "ARRIVAL DATE",
+                            value: bookingArrivalDate || addDaysToIstDate(0),
+                            minDate: addDaysToIstDate(0),
+                          })
+                        }
                         style={[
-                          styles.input,
+                          styles.dtPickerBtn,
                           bookingErrors.bookingArrivalDate && styles.inputError,
                         ]}
-                        value={bookingArrivalDate}
-                        onChangeText={(v) => {
-                          setBookingArrivalDate(v);
-                          clearBookingError("bookingArrivalDate");
-                        }}
-                        placeholder="YYYY-MM-DD"
-                      />
+                      >
+                        <CalendarDays
+                          size={13}
+                          color={
+                            bookingErrors.bookingArrivalDate
+                              ? "#DC2626"
+                              : SARAI_COLORS.inkPrimary
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.dtPickerBtnText,
+                            bookingErrors.bookingArrivalDate && { color: "#DC2626" },
+                          ]}
+                        >
+                          {bookingArrivalDate || "YYYY-MM-DD"}
+                        </Text>
+                      </Pressable>
                       {bookingErrors.bookingArrivalDate ? (
                         <Text style={styles.fieldErrText}>
                           {bookingErrors.bookingArrivalDate}
@@ -2961,6 +3008,51 @@ export function RoomOperationalDrawer({
             ) : null}
           </View>
         </Modal>
+        <SaraiDateTimePickerModal
+          visible={dtPicker !== null}
+          mode={dtPicker?.mode ?? "date"}
+          title={dtPicker?.title ?? ""}
+          value={dtPicker?.value ?? addDaysToIstDate(0)}
+          minDate={dtPicker?.minDate}
+          onSelect={(nextVal) => {
+            if (!dtPicker) return;
+            if (dtPicker.kind === "checkin") {
+              setRegCheckinLocal(nextVal);
+              clearCheckinError("checkinDatetimeLocal");
+            } else if (dtPicker.kind === "checkout") {
+              setRegCheckoutLocal(nextVal);
+              clearCheckinError("checkoutDatetimeLocal");
+            } else if (dtPicker.kind === "amendCheckout") {
+              setAmendCheckoutDate(nextVal);
+              clearAmendError("amendCheckoutDate");
+            } else if (dtPicker.kind === "bookingArrival") {
+              setBookingArrivalDate(nextVal);
+              clearBookingError("bookingArrivalDate");
+            }
+          }}
+          onClose={() => setDtPicker(null)}
+        />
+
+        <PhotoSourceModal
+          visible={photoPromptSide !== null}
+          title={
+            photoPromptSide === "back"
+              ? t("photo.titleBack")
+              : t("photo.titleFront")
+          }
+          onPickAsset={(picked) => {
+            const side = photoPromptSide ?? "front";
+            void handleUploadStaffKyc(side, picked);
+          }}
+          onError={(errMsg) => {
+            if (photoPromptSide === "back") {
+              setCheckinErrors((p) => ({ ...p, idBackPath: errMsg }));
+            } else {
+              setCheckinErrors((p) => ({ ...p, idFrontPath: errMsg }));
+            }
+          }}
+          onClose={() => setPhotoPromptSide(null)}
+        />
       </SafeAreaView>
     </Modal>
   );
@@ -3218,7 +3310,74 @@ const styles = StyleSheet.create({
   },
   twoCol: { flexDirection: "row", gap: 8, width: "100%" },
   colField: { flex: 1, minWidth: 0, overflow: "hidden" },
-  nativeDtRow: { flexDirection: "row", gap: 4, width: "100%" },
+  dtPickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 10,
+    height: 40,
+    marginBottom: 8,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  dtPickerBtnText: {
+    flex: 1,
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 11,
+    color: SARAI_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  demoBox: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: "#FAFAFA",
+    padding: 10,
+    marginTop: 4,
+    marginBottom: 8,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  demoBoxError: {
+    borderColor: "#DC2626",
+    borderWidth: 1.5,
+    backgroundColor: "#FEF2F2",
+  },
+  demoHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  demoTotalBadge: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  demoTotalText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9.5,
+    letterSpacing: 0.7,
+    color: "#FFFFFF",
+    fontVariant: ["tabular-nums"],
+  },
+  demoGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  demoCell: {
+    width: "48%",
+    flexGrow: 1,
+  },
+  demoCellLbl: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    letterSpacing: 0.9,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 4,
+  },
   vehHeader: {
     flexDirection: "row",
     alignItems: "center",

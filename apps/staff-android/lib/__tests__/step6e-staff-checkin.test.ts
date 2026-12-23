@@ -13,6 +13,10 @@ function makeValidDraft(overrides: Partial<StaffCheckinDraft> = {}): StaffChecki
     fatherName: "Suresh Verma",
     guestPhone: "9876543210",
     nationality: "Indian",
+    menCount: 1,
+    womenCount: 1,
+    boysCount: 0,
+    girlsCount: 0,
     guestAddress: "14 Rajpur Road, Dehradun",
     checkinDatetimeLocal: "2026-12-23T14:00",
     checkoutDatetimeLocal: "2026-12-24T11:00",
@@ -128,5 +132,21 @@ describe("Step 6E staff check-in validation, signature PNG & checkout diff chips
     });
     expect(chips).toContain("Checkout: 2026-12-24 → 2026-12-26");
     expect(chips).toContain("Reason: Extended");
+  });
+
+  it("validates guest demographics (men/women/boys/girls) total between 1 and 20", () => {
+    const zero = validateStaffCheckinDraft(
+      makeValidDraft({ menCount: 0, womenCount: 0, boysCount: 0, girlsCount: 0 }),
+    );
+    expect(zero.ok).toBe(false);
+    expect(zero.firstErrorField).toBe("guestDemographics");
+    expect(zero.fieldErrors.guestDemographics).toBeTruthy();
+    expect(zero.totalGuests).toBe(0);
+
+    const family = validateStaffCheckinDraft(
+      makeValidDraft({ menCount: 2, womenCount: 1, boysCount: 1, girlsCount: 1 }),
+    );
+    expect(family.ok).toBe(true);
+    expect(family.totalGuests).toBe(5);
   });
 });
