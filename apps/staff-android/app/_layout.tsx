@@ -26,6 +26,7 @@ import {
 } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "../lib/alarm-payload";
 import { AppProvider, useAppContext } from "../lib/app-context";
+import { LanguageProvider } from "../lib/i18n";
 import { isPublicPathname } from "../lib/routing";
 
 function AuthSessionGuard() {
@@ -101,6 +102,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <LanguageProvider>
       <AppProvider>
         <StatusBar style="light" />
         <View style={styles.desktopBackdrop}>
@@ -134,6 +136,7 @@ export default function RootLayout() {
           </View>
         </View>
       </AppProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

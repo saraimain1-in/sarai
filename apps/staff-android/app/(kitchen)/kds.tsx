@@ -18,8 +18,10 @@ import {
   type KitchenHomePayload,
 } from "@sarai/shared";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
+import { LanguageToggle } from "../../components/LanguageToggle";
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { formatElapsedLabel, isOrderLateOver20m } from "../../lib/desk-helpers";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
@@ -28,6 +30,7 @@ import { supabase } from "../../lib/supabase";
 export default function KitchenKdsScreen() {
   const router = useRouter();
   const { activeStaff, pairedDevice, lockPin, signOut } = useAppContext();
+  const { t } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [payload, setPayload] = useState<KitchenHomePayload | null>(null);
@@ -191,6 +194,7 @@ export default function KitchenKdsScreen() {
             </View>
           </Pressable>
           <View style={styles.headerActions}>
+            <LanguageToggle variant="dark" />
             <Pressable
               onPress={() => setAlertQuickOpen(true)}
               style={[
@@ -223,24 +227,24 @@ export default function KitchenKdsScreen() {
 
         <View style={styles.snapRow}>
           <View style={[styles.snapCard, lateCount > 0 && styles.snapCardLate]}>
-            <Text style={styles.snapLabel}>NEW ORDERS</Text>
+            <Text style={styles.snapLabel}>{t("kitchen.newOrders")}</Text>
             <Text style={styles.snapValue}>{payload?.snapshot.new_orders ?? 0}</Text>
             <Text style={[styles.snapSub, lateCount > 0 && { color: "#FCA5A5" }]}>
-              {lateCount > 0 ? `${lateCount} >20m late` : "on time"}
+              {lateCount > 0 ? t("kitchen.lateCount", { count: lateCount }) : "on time"}
             </Text>
           </View>
           <View style={styles.snapCard}>
-            <Text style={styles.snapLabel}>PREPARING</Text>
+            <Text style={styles.snapLabel}>{t("kitchen.preparing")}</Text>
             <Text style={styles.snapValue}>
               {payload?.snapshot.preparing_orders ?? 0}
             </Text>
             <Text style={styles.snapSub}>active stove</Text>
           </View>
           <View style={styles.snapCard}>
-            <Text style={styles.snapLabel}>DONE TODAY</Text>
+            <Text style={styles.snapLabel}>{t("kitchen.doneToday")}</Text>
             <Text style={styles.snapValue}>{payload?.snapshot.done_today ?? 0}</Text>
             <Text style={styles.snapSub}>
-              {payload?.snapshot.out_of_stock_count ?? 0} out of stock
+              {t("kitchen.oosCount", { count: payload?.snapshot.out_of_stock_count ?? 0 })}
             </Text>
           </View>
         </View>
@@ -252,7 +256,7 @@ export default function KitchenKdsScreen() {
 
         {(payload?.live_orders ?? []).length === 0 && !loading ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>All clear in the kitchen</Text>
+            <Text style={styles.emptyTitle}>{t("kitchen.noOrders")}</Text>
             <Text style={styles.emptySub}>
               New room-service food orders will ring and appear here automatically.
             </Text>
@@ -264,10 +268,10 @@ export default function KitchenKdsScreen() {
               isOrderLateOver20m(ord.created_at, nowMs);
             const nextAction =
               ord.status === "new"
-                ? { label: "ACCEPT →", status: "preparing" as const }
+                ? { label: t("kitchen.accept"), status: "preparing" as const }
                 : ord.status === "preparing"
                   ? { label: "MARK READY →", status: "ready" as const }
-                  : { label: "MARK DELIVERED →", status: "delivered" as const };
+                  : { label: t("kitchen.markDelivered"), status: "delivered" as const };
 
             return (
               <View

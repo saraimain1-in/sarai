@@ -18,6 +18,7 @@ import {
   buildQrSvgPathData,
 } from "../lib/qr-pdf";
 import { printHotelCheckinPosterPdf } from "../lib/qr-print-service";
+import { useI18n } from "../lib/i18n";
 
 export interface HotelCheckinQrModalProps {
   visible: boolean;
@@ -38,6 +39,7 @@ export function HotelCheckinQrModal({
 }: HotelCheckinQrModalProps) {
   const [msg, setMsg] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const { t } = useI18n();
 
   const shareUrl = useMemo(
     () => (checkinShortCode ? buildHotelCheckinShareUrl(checkinShortCode) : ""),
@@ -92,8 +94,8 @@ export function HotelCheckinQrModal({
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>RECEPTION COUNTER QR</Text>
-              <Text style={styles.title}>Guest Self Check-in</Text>
+              <Text style={styles.eyebrow}>{t("qrModal.eyebrow")}</Text>
+              <Text style={styles.title}>{t("qrModal.title")}</Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
               <X size={16} color="#FFFFFF" />
@@ -101,9 +103,7 @@ export function HotelCheckinQrModal({
           </View>
 
           <View style={styles.body}>
-            <Text style={styles.sub}>
-              Ask walk-in or booked guests to scan this at the desk. Their ID &amp; signature come directly to your app for approval.
-            </Text>
+            <Text style={styles.sub}>{t("qrModal.sub")}</Text>
 
             {qrData ? (
               <View style={styles.qrFrame}>
@@ -149,7 +149,7 @@ export function HotelCheckinQrModal({
               ) : (
                 <Printer size={14} color="#FFFFFF" />
               )}
-              <Text style={styles.primaryBtnText}>PRINT A4 COUNTER POSTER</Text>
+              <Text style={styles.primaryBtnText}>{t("qrModal.printPoster")}</Text>
             </Pressable>
           </View>
         </View>

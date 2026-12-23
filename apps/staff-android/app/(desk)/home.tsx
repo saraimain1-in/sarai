@@ -36,6 +36,7 @@ import {
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
+import { LanguageToggle } from "../../components/LanguageToggle";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
@@ -43,6 +44,7 @@ import {
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useSelfCheckinAlarm } from "../../lib/checkin-ring-listener";
+import { useI18n } from "../../lib/i18n";
 import {
   formatBookingsSnapshotCard,
   formatElapsedLabel,
@@ -62,6 +64,7 @@ export default function FrontDeskHomeScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { activeStaff, pairedDevice, lockPin, signOut } = useAppContext();
+  const { t } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [payload, setPayload] = useState<FrontDeskHomePayload | null>(null);
@@ -359,6 +362,7 @@ export default function FrontDeskHomeScreen() {
               </View>
             </Pressable>
             <View style={styles.headerActions}>
+              <LanguageToggle variant="dark" />
               <Pressable
                 onPress={() => setNightConfirmOpen(true)}
                 style={[
@@ -377,7 +381,7 @@ export default function FrontDeskHomeScreen() {
                     effectiveAcceptingOrders ? { color: "#0A0A0A" } : { color: "#FFFFFF" },
                   ]}
                 >
-                  {effectiveAcceptingOrders ? "LIVE" : "NIGHT"}
+                  {effectiveAcceptingOrders ? t("common.online") : t("common.night")}
                   {offline.pendingNightLockValue !== null ? " · Q" : ""}
                 </Text>
               </Pressable>
@@ -454,18 +458,18 @@ export default function FrontDeskHomeScreen() {
           {/* 3-CARD SNAPSHOT (ZERO REVENUE / ZERO ALERTS) */}
           <View style={styles.snapRow}>
             <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>ROOMS</Text>
+              <Text style={styles.snapLabel}>{t("desk.rooms")}</Text>
               <Text style={styles.snapValue}>
                 {payload?.snapshot.occupied_rooms ?? 0}/{payload?.snapshot.total_rooms ?? 0}
               </Text>
-              <Text style={styles.snapSub}>{vacantCount} vacant now</Text>
+              <Text style={styles.snapSub}>{t("desk.vacantNow", { count: vacantCount })}</Text>
             </View>
 
             <Pressable
               onPress={() => router.push("/(desk)/bookings")}
               style={styles.snapCard}
             >
-              <Text style={styles.snapLabel}>BOOKINGS</Text>
+              <Text style={styles.snapLabel}>{t("desk.bookings")}</Text>
               <Text style={styles.snapValue}>{bookingsCard.value}</Text>
               <Text
                 style={[
@@ -478,14 +482,16 @@ export default function FrontDeskHomeScreen() {
             </Pressable>
 
             <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>ORDERS</Text>
+              <Text style={styles.snapLabel}>{t("desk.orders")}</Text>
               <Text style={styles.snapValue}>
                 {(payload?.snapshot.active_kitchen_orders ?? 0) +
                   (payload?.snapshot.active_room_service_orders ?? 0)}
               </Text>
               <Text style={styles.snapSub}>
-                {payload?.snapshot.active_kitchen_orders ?? 0} kit ·{" "}
-                {payload?.snapshot.active_room_service_orders ?? 0} rm
+                {t("owner.ordersSplit", {
+                  kit: payload?.snapshot.active_kitchen_orders ?? 0,
+                  rm: payload?.snapshot.active_room_service_orders ?? 0,
+                })}
               </Text>
             </View>
           </View>
@@ -501,7 +507,7 @@ export default function FrontDeskHomeScreen() {
             <View key={req.id} style={styles.approvalCard}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.approvalEyebrow}>
-                  SELF CHECK-IN · {req.checkin_mode === "booking" ? "VIA BOOKING" : "WALK-IN"}
+                  {t("desk.pendingSelfCheckin")} · {req.checkin_mode === "booking" ? t("drawer.viaBooking") : t("drawer.walkIn")}
                 </Text>
                 <Text style={styles.approvalTitle}>
                   Room {req.room_label} · {req.guest_name}
@@ -514,7 +520,7 @@ export default function FrontDeskHomeScreen() {
                 }}
                 style={styles.approvalCta}
               >
-                <Text style={styles.approvalCtaText}>REVIEW →</Text>
+                <Text style={styles.approvalCtaText}>{t("desk.review")}</Text>
               </Pressable>
             </View>
           ))}
@@ -571,7 +577,7 @@ export default function FrontDeskHomeScreen() {
 
           {/* LIVE ROOM MATRIX */}
           <View style={styles.matrixHeader}>
-            <Text style={styles.matrixEyebrow}>LIVE ROOMS</Text>
+            <Text style={styles.matrixEyebrow}>{t("desk.liveRooms")}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {payload?.checkin_short_code ? (
                 <Pressable
@@ -579,7 +585,7 @@ export default function FrontDeskHomeScreen() {
                   style={styles.checkinQrBtn}
                 >
                   <QrCode size={12} color="#FFFFFF" />
-                  <Text style={styles.checkinQrBtnText}>CHECK-IN QR</Text>
+                  <Text style={styles.checkinQrBtnText}>{t("owner.checkinQr")}</Text>
                 </Pressable>
               ) : null}
               <Pressable
@@ -587,7 +593,7 @@ export default function FrontDeskHomeScreen() {
                 style={styles.addBookingLink}
               >
                 <Plus size={12} color={SARAI_COLORS.inkPrimary} />
-                <Text style={styles.addBookingLinkText}>ADD BOOKING</Text>
+                <Text style={styles.addBookingLinkText}>{t("desk.addBooking")}</Text>
               </Pressable>
             </View>
           </View>
@@ -697,10 +703,10 @@ export default function FrontDeskHomeScreen() {
 
           {/* ACTIVE ORDERS (ROOM SERVICE + KITCHEN) */}
           <Text style={[styles.matrixEyebrow, { marginTop: 18, marginBottom: 8 }]}>
-            ACTIVE ORDERS ({payload?.orders.length ?? 0})
+            {t("desk.activeOrders", { count: payload?.orders.length ?? 0 })}
           </Text>
           {(payload?.orders ?? []).length === 0 ? (
-            <Text style={styles.muted}>No pending kitchen or room-service calls.</Text>
+            <Text style={styles.muted}>{t("desk.noActiveOrders")}</Text>
           ) : (
             (payload?.orders ?? []).map((ord) => (
               <View key={ord.id} style={styles.orderRow}>

@@ -15,10 +15,21 @@ export interface SignaturePadHandle {
 
 interface SignaturePadProps {
   onChangeStroke: (hasStroke: boolean) => void;
+  label?: string;
+  clearLabel?: string;
+  hint?: string;
 }
 
 export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
-  function SignaturePad({ onChangeStroke }, ref) {
+  function SignaturePad(
+    {
+      onChangeStroke,
+      label = "GUEST SIGNATURE *",
+      clearLabel = "CLEAR",
+      hint = "Sign inside the box with your finger or mouse.",
+    },
+    ref,
+  ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const drawingRef = useRef(false);
     const hasStrokeRef = useRef(false);
@@ -115,14 +126,14 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <label className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
-            GUEST SIGNATURE *
+            {label}
           </label>
           <button
             type="button"
             onClick={clear}
             className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A] border border-[#0A0A0A] px-2.5 py-1 hover:bg-[#0A0A0A] hover:text-white transition-colors"
           >
-            CLEAR
+            {clearLabel}
           </button>
         </div>
         <div className="border border-[#0A0A0A] bg-white">
@@ -138,7 +149,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
           />
         </div>
         <p className="font-mono-tabular text-[10px] text-[#71717A] mt-1">
-          Sign inside the box with your finger or mouse.
+          {hint}
         </p>
       </div>
     );

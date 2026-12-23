@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,14 +11,25 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Search, X } from "lucide-react-native";
+import { CalendarDays, ChevronLeft, ChevronRight, Search, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
   ownerCheckinRecordsResponseSchema,
   type OwnerCheckinRecord,
 } from "@sarai/shared";
+import { addDaysToIstDate } from "../lib/desk-helpers";
+import {
+  buildMonthCalendarGrid,
+  formatMonthTitle,
+  shiftMonthIso,
+} from "../lib/forensic-calendar";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
+
+type DatePreset = "all" | "today" | "7d" | "custom";
+
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 
 const ID_LABELS: Record<NonNullable<OwnerCheckinRecord["id_type"]>, string> = {
   aadhaar: "AADHAAR",
@@ -32,7 +44,20 @@ export interface OwnerCheckinRecordsTabProps {
 }
 
 export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps) {
+  const { t } = useI18n();
+
   const [search, setSearch] = useState("");
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [fromDate, setFromDate] = useState<string>("");
+  const [toDate, setToDate] = useState<string>("");
+
+  // Native Month Calendar Modal (Android/iOS fallback — Web uses native <input type="date">)
+  const [pickerTarget, setPickerTarget] = useState<"from" | "to" | null>(null);
+  const [pickerMonth, setPickerMonth] = useState<string>(() => {
+    const today = addDaysToIstDate(0);
+    return `${today.slice(0, 7)}-01`;
+  });
+
   const [records, setRecords] = useState<OwnerCheckinRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,18 +67,29 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
   >({});
   const [zoomUri, setZoomUri] = useState<string | null>(null);
 
+  const calendarGrid = useMemo(
+    () => buildMonthCalendarGrid(pickerMonth, {}),
+    [pickerMonth],
+  );
+
   const loadRecords = useCallback(
-    async (q?: string) => {
+    async (opts?: { q?: string; from?: string; to?: string }) => {
       if (!hotelId) {
         setLoading(false);
         return;
       }
       setLoading(true);
       try {
+        const qVal = (opts?.q ?? search).trim();
+        const fromVal = (opts?.from !== undefined ? opts.from : fromDate).trim();
+        const toVal = (opts?.to !== undefined ? opts.to : toDate).trim();
+
         const { data, error: rpcErr } = await supabase.rpc("get_owner_checkin_records", {
           p_hotel_id: hotelId,
-          p_search: (q ?? search).trim() || undefined,
-          p_limit: 50,
+          p_search: qVal || undefined,
+          p_limit: 100,
+          p_from_date: fromVal || undefined,
+          p_to_date: toVal || undefined,
         });
         if (rpcErr || !data) {
           throw new Error(rpcErr?.message ?? "Failed to load check-in records.");
@@ -67,13 +103,31 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         setLoading(false);
       }
     },
-    [hotelId, search],
+    [fromDate, hotelId, search, toDate],
   );
 
   useEffect(() => {
-    void loadRecords("");
+    void loadRecords();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hotelId]);
+  }, [hotelId, fromDate, toDate]);
+
+  const handleSelectPreset = (preset: DatePreset) => {
+    setDatePreset(preset);
+    const today = addDaysToIstDate(0);
+    if (preset === "all") {
+      setFromDate("");
+      setToDate("");
+    } else if (preset === "today") {
+      setFromDate(today);
+      setToDate(today);
+    } else if (preset === "7d") {
+      setFromDate(addDaysToIstDate(-6));
+      setToDate(today);
+    } else if (preset === "custom") {
+      setFromDate((prev) => prev || today);
+      setToDate((prev) => prev || today);
+    }
+  };
 
   const handleToggleMedia = async (rec: OwnerCheckinRecord) => {
     if (expandedStayId === rec.stay_id) {
@@ -114,6 +168,8 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
     }));
   };
 
+  const hasDateFilter = Boolean(fromDate || toDate);
+
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <View style={styles.searchRow}>
@@ -121,15 +177,147 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         <TextInput
           value={search}
           onChangeText={setSearch}
-          onSubmitEditing={() => void loadRecords(search)}
-          placeholder="Search guest, phone, room, father, vehicle..."
+          onSubmitEditing={() => void loadRecords({ q: search })}
+          placeholder={t("records.searchPlaceholder")}
           placeholderTextColor="#A1A1AA"
           style={styles.searchInput}
           returnKeyType="search"
         />
-        <Pressable onPress={() => void loadRecords(search)} style={styles.searchBtn}>
-          <Text style={styles.searchBtnText}>GO</Text>
+        <Pressable onPress={() => void loadRecords({ q: search })} style={styles.searchBtn}>
+          <Text style={styles.searchBtnText}>{t("common.go")}</Text>
         </Pressable>
+      </View>
+
+      {/* Date Filter Pills */}
+      <View style={styles.dateBar}>
+        {(
+          [
+            { id: "all", label: t("records.filterAll") },
+            { id: "today", label: t("records.filterToday") },
+            { id: "7d", label: t("records.filter7Days") },
+            { id: "custom", label: t("records.filterPickDate") },
+          ] as const
+        ).map((pill) => {
+          const active = datePreset === pill.id;
+          return (
+            <Pressable
+              key={pill.id}
+              onPress={() => handleSelectPreset(pill.id)}
+              style={[styles.datePill, active && styles.datePillActive]}
+            >
+              {pill.id === "custom" ? (
+                <CalendarDays size={11} color={active ? "#FFFFFF" : SARAI_COLORS.inkPrimary} />
+              ) : null}
+              <Text style={[styles.datePillText, active && styles.datePillTextActive]}>
+                {pill.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Custom From / To Date Pickers */}
+      {datePreset === "custom" ? (
+        <View style={styles.dateInputsRow}>
+          <View style={styles.dateInputWrap}>
+            <Text style={styles.k}>{t("records.fromDate")}</Text>
+            {Platform.OS === "web" ? (
+              createElement("input", {
+                type: "date",
+                value: fromDate,
+                max: toDate || undefined,
+                onChange: (e: { target: { value: string } }) => {
+                  const next = e.target.value;
+                  setFromDate(next);
+                  if (toDate && next && next > toDate) {
+                    setToDate(next);
+                  }
+                },
+                style: {
+                  width: "100%",
+                  height: 36,
+                  border: "1px solid #0A0A0A",
+                  borderRadius: 0,
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                  fontFamily: "JetBrains Mono, ui-monospace, monospace",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: "#0D0D0D",
+                  backgroundColor: "#FFFFFF",
+                },
+              })
+            ) : (
+              <Pressable
+                onPress={() => {
+                  const seed = fromDate || addDaysToIstDate(0);
+                  setPickerMonth(`${seed.slice(0, 7)}-01`);
+                  setPickerTarget("from");
+                }}
+                style={styles.nativeDateBtn}
+              >
+                <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
+                <Text style={styles.nativeDateText}>{fromDate || "YYYY-MM-DD"}</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.dateInputWrap}>
+            <Text style={styles.k}>{t("records.toDate")}</Text>
+            {Platform.OS === "web" ? (
+              createElement("input", {
+                type: "date",
+                value: toDate,
+                min: fromDate || undefined,
+                onChange: (e: { target: { value: string } }) => {
+                  const next = e.target.value;
+                  setToDate(next);
+                  if (fromDate && next && next < fromDate) {
+                    setFromDate(next);
+                  }
+                },
+                style: {
+                  width: "100%",
+                  height: 36,
+                  border: "1px solid #0A0A0A",
+                  borderRadius: 0,
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                  fontFamily: "JetBrains Mono, ui-monospace, monospace",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: "#0D0D0D",
+                  backgroundColor: "#FFFFFF",
+                },
+              })
+            ) : (
+              <Pressable
+                onPress={() => {
+                  const seed = toDate || addDaysToIstDate(0);
+                  setPickerMonth(`${seed.slice(0, 7)}-01`);
+                  setPickerTarget("to");
+                }}
+                style={styles.nativeDateBtn}
+              >
+                <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
+                <Text style={styles.nativeDateText}>{toDate || "YYYY-MM-DD"}</Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      ) : null}
+
+      {/* Result Count + Clear Filter Row */}
+      <View style={styles.summaryRow}>
+        <Text style={styles.summaryText}>
+          {t("records.countLabel", { count: records.length })}
+          {hasDateFilter ? ` · ${fromDate || "..."} → ${toDate || "..."}` : ""}
+        </Text>
+        {hasDateFilter ? (
+          <Pressable onPress={() => handleSelectPreset("all")}>
+            <Text style={styles.clearLink}>{t("common.clear")}</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} /> : null}
@@ -137,10 +325,8 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
 
       {!loading && records.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>No Check-in Records Yet</Text>
-          <Text style={styles.emptyBody}>
-            Manual and guest self-check-in Police Register entries appear here strictly for Owners.
-          </Text>
+          <Text style={styles.emptyTitle}>{t("records.emptyTitle")}</Text>
+          <Text style={styles.emptyBody}>{t("records.emptyBody")}</Text>
         </View>
       ) : null}
 
@@ -159,19 +345,19 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 <Text style={styles.guestPhone}>{rec.guest_phone_e164}</Text>
               </View>
               <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
-                {rec.status === "active" ? "IN-HOUSE" : "CHECKED OUT"}
+                {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
               </Text>
             </View>
 
             <View style={styles.metaGrid}>
-              <Meta label="FATHER / GUARDIAN" value={rec.father_name ?? "—"} />
-              <Meta label="NATIONALITY" value={rec.nationality ?? "Indian"} />
-              <Meta label="COMING FROM" value={rec.coming_from ?? "—"} />
-              <Meta label="GOING TO" value={rec.going_to ?? "—"} />
-              <Meta label="VEHICLE" value={rec.vehicle_number ?? "No vehicle"} mono />
-              <Meta label="ID TYPE" value={rec.id_type ? ID_LABELS[rec.id_type] : "Not attached"} />
+              <Meta label={t("records.father")} value={rec.father_name ?? "—"} />
+              <Meta label={t("records.nationality")} value={rec.nationality ?? "Indian"} />
+              <Meta label={t("records.comingFrom")} value={rec.coming_from ?? "—"} />
+              <Meta label={t("records.goingTo")} value={rec.going_to ?? "—"} />
+              <Meta label={t("records.vehicle")} value={rec.vehicle_number ?? t("records.noVehicle")} mono />
+              <Meta label={t("records.idType")} value={rec.id_type ? ID_LABELS[rec.id_type] : t("records.notAttached")} />
               <Meta
-                label="CHECK-IN"
+                label={t("records.checkin")}
                 value={new Date(rec.checkin_datetime ?? rec.checked_in_at).toLocaleString("en-IN", {
                   dateStyle: "medium",
                   timeStyle: "short",
@@ -179,7 +365,7 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 mono
               />
               <Meta
-                label="CHECK-OUT"
+                label={t("records.checkout")}
                 value={
                   rec.checkout_datetime
                     ? new Date(rec.checkout_datetime).toLocaleString("en-IN", {
@@ -190,13 +376,13 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 }
                 mono
               />
-              <Meta label="TARIFF / ADV" value={`₹${rec.nightly_tariff} · Adv ₹${rec.advance_paid}`} mono />
-              <Meta label="LOGGED BY" value={rec.checked_in_by_name} />
+              <Meta label={t("records.tariffAdv")} value={`₹${rec.nightly_tariff} · Adv ₹${rec.advance_paid}`} mono />
+              <Meta label={t("records.loggedBy")} value={rec.checked_in_by_name} />
             </View>
 
             {rec.guest_address ? (
               <View style={{ marginBottom: 8 }}>
-                <Text style={styles.k}>HOME ADDRESS</Text>
+                <Text style={styles.k}>{t("records.homeAddress")}</Text>
                 <Text style={styles.v}>{rec.guest_address}</Text>
               </View>
             ) : null}
@@ -204,7 +390,7 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
             {hasMedia ? (
               <Pressable onPress={() => void handleToggleMedia(rec)} style={styles.mediaToggle}>
                 <Text style={styles.mediaToggleText}>
-                  {expanded ? "HIDE ID & SIGNATURE ▲" : "VIEW ID & SIGNATURE ▼"}
+                  {expanded ? t("records.hideMedia") : t("records.viewMedia")}
                 </Text>
               </Pressable>
             ) : null}
@@ -216,13 +402,13 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 ) : (
                   <View style={styles.mediaRow}>
                     {rec.id_front_path ? (
-                      <Thumb label="ID FRONT" uri={media.front ?? null} onPress={() => media.front && setZoomUri(media.front)} />
+                      <Thumb label={t("records.idFront")} uri={media.front ?? null} onPress={() => media.front && setZoomUri(media.front)} />
                     ) : null}
                     {rec.id_back_path ? (
-                      <Thumb label="ID BACK" uri={media.back ?? null} onPress={() => media.back && setZoomUri(media.back)} />
+                      <Thumb label={t("records.idBack")} uri={media.back ?? null} onPress={() => media.back && setZoomUri(media.back)} />
                     ) : null}
                     {rec.signature_path ? (
-                      <Thumb label="SIGNATURE" uri={media.sig ?? null} onPress={() => media.sig && setZoomUri(media.sig)} />
+                      <Thumb label={t("records.signature")} uri={media.sig ?? null} onPress={() => media.sig && setZoomUri(media.sig)} />
                     ) : null}
                   </View>
                 )}
@@ -231,6 +417,72 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
           </View>
         );
       })}
+
+      {/* Native Month Calendar Date Picker Modal (Android/iOS) */}
+      <Modal
+        visible={pickerTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPickerTarget(null)}
+      >
+        <View style={styles.calBackdrop}>
+          <View style={styles.calSheet}>
+            <View style={styles.calHeader}>
+              <Text style={styles.calTitle}>
+                {pickerTarget === "from" ? t("records.fromDate") : t("records.toDate")}
+              </Text>
+              <Pressable onPress={() => setPickerTarget(null)} style={styles.calCloseBtn}>
+                <X size={16} color="#FFFFFF" />
+              </Pressable>
+            </View>
+            <View style={styles.calNav}>
+              <Pressable onPress={() => setPickerMonth((m) => shiftMonthIso(m, -1))} style={styles.calNavBtn}>
+                <ChevronLeft size={16} color={SARAI_COLORS.inkPrimary} />
+              </Pressable>
+              <Text style={styles.calMonth}>{formatMonthTitle(pickerMonth)}</Text>
+              <Pressable onPress={() => setPickerMonth((m) => shiftMonthIso(m, 1))} style={styles.calNavBtn}>
+                <ChevronRight size={16} color={SARAI_COLORS.inkPrimary} />
+              </Pressable>
+            </View>
+            <View style={styles.calWeekRow}>
+              {WEEKDAYS.map((w, i) => (
+                <Text key={`${w}-${i}`} style={styles.calWeekLabel}>
+                  {w}
+                </Text>
+              ))}
+            </View>
+            <View style={styles.calGrid}>
+              {calendarGrid.map((cell, idx) => {
+                if (!cell.date) {
+                  return <View key={`empty-${idx}`} style={styles.calCellEmpty} />;
+                }
+                const selectedVal = pickerTarget === "from" ? fromDate : toDate;
+                const isSelected = cell.date === selectedVal;
+                return (
+                  <Pressable
+                    key={cell.date}
+                    onPress={() => {
+                      if (pickerTarget === "from") {
+                        setFromDate(cell.date!);
+                        if (toDate && cell.date! > toDate) setToDate(cell.date!);
+                      } else {
+                        setToDate(cell.date!);
+                        if (fromDate && cell.date! < fromDate) setFromDate(cell.date!);
+                      }
+                      setPickerTarget(null);
+                    }}
+                    style={[styles.calCell, isSelected && styles.calCellSelected]}
+                  >
+                    <Text style={[styles.calCellText, isSelected && styles.calCellTextSelected]}>
+                      {cell.dayNum}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={Boolean(zoomUri)} transparent animationType="fade" onRequestClose={() => setZoomUri(null)}>
         <View style={styles.zoomBackdrop}>
@@ -279,7 +531,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: SARAI_COLORS.canvasDark,
     paddingLeft: 10,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
@@ -297,6 +549,75 @@ const styles = StyleSheet.create({
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10,
     color: "#FFFFFF",
+  },
+  dateBar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 10,
+  },
+  datePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: "#D4D4D8",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: "#FFFFFF",
+  },
+  datePillActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  datePillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9.5,
+    letterSpacing: 0.6,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  datePillTextActive: {
+    color: "#FFFFFF",
+  },
+  dateInputsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 10,
+  },
+  dateInputWrap: {
+    flex: 1,
+  },
+  nativeDateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 10,
+    height: 36,
+    backgroundColor: "#FFFFFF",
+  },
+  nativeDateText: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 11,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  summaryText: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkSecondary,
+  },
+  clearLink: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.crimsonAccent,
+    textDecorationLine: "underline",
   },
   err: {
     fontFamily: "PlusJakartaSans_600SemiBold",
@@ -419,6 +740,85 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 4,
     color: SARAI_COLORS.inkPrimary,
+  },
+  calBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(10,10,10,0.75)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  calSheet: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  calHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  calTitle: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.2,
+    color: "#FFFFFF",
+  },
+  calCloseBtn: { padding: 4 },
+  calNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_COLORS.dividerLight,
+  },
+  calNavBtn: { padding: 6, borderWidth: 1, borderColor: "#D4D4D8" },
+  calMonth: {
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 13,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  calWeekRow: {
+    flexDirection: "row",
+    paddingHorizontal: 10,
+    paddingTop: 8,
+  },
+  calWeekLabel: {
+    width: "14.28%",
+    textAlign: "center",
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkSecondary,
+  },
+  calGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    padding: 10,
+  },
+  calCellEmpty: { width: "14.28%", height: 38 },
+  calCell: {
+    width: "14.28%",
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calCellSelected: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+  },
+  calCellText: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 12,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  calCellTextSelected: {
+    color: "#FFFFFF",
   },
   zoomBackdrop: {
     flex: 1,

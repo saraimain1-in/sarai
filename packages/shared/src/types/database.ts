@@ -882,7 +882,7 @@ isOneToOne: false
 { Args: { "p_hotel_id": string }; Returns: Json
                            },
 "get_owner_checkin_records":
-{ Args: { "p_hotel_id": string,"p_limit"?: number,"p_search"?: string }; Returns: Json
+{ Args: { "p_from_date"?: string,"p_hotel_id": string,"p_limit"?: number,"p_search"?: string,"p_to_date"?: string }; Returns: Json
                            },
 "get_owner_forensic_calendar":
 { Args: { "p_days"?: number,"p_hotel_id": string,"p_month_start"?: string }; Returns: Json

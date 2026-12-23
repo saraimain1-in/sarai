@@ -15,6 +15,12 @@ import {
   type GuestPostOrderSponsorDto,
   type GuestQrReadonlyDto,
 } from "@/lib/guest-session";
+import {
+  readGuestLang,
+  tGuest,
+  writeGuestLang,
+  type GuestLang,
+} from "@/lib/guest-i18n";
 import { GuestCartDrawer } from "./GuestCartDrawer";
 import {
   GuestIdentityGateModal,
@@ -33,6 +39,7 @@ interface ApiErrorPayload {
 }
 
 export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDto }) {
+  const [lang, setLang] = useState<GuestLang>("en");
   const [session, setSession] = useState<CachedGuestSession | null>(null);
   const [sessionHydrated, setSessionHydrated] = useState(false);
   const [staleSession, setStaleSession] = useState(false);
@@ -94,6 +101,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
 
   // Hydrate cached session scoped to current qr_session_version
   useEffect(() => {
+    setLang(readGuestLang());
     const cached = readCachedGuestSession(
       initialData.short_code,
       initialData.qr_session_version,
@@ -593,6 +601,14 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     });
   }
 
+  const toggleGuestLang = () => {
+    setLang((prev) => {
+      const next: GuestLang = prev === "en" ? "hi" : "en";
+      writeGuestLang(next);
+      return next;
+    });
+  };
+
   if (staleSession) {
     return (
       <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
@@ -604,10 +620,10 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             {initialData.hotel_name.toUpperCase()} · SESSION ENDED
           </p>
           <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
-            Your stay in Room {initialData.room_label} has ended
+            {tGuest(lang, "room.staleTitle")}
           </h1>
           <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-6">
-            This room session was refreshed after checkout or a room shift. If you are currently in this room, scan the wall QR sticker again or reload below.
+            {tGuest(lang, "room.staleBody")}
           </p>
           <button
             type="button"
@@ -621,7 +637,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
               href={`tel:${initialData.reception_phone}`}
               className="mt-2.5 inline-flex items-center justify-center w-full h-11 border border-[#222226] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
             >
-              CALL RECEPTION
+              {tGuest(lang, "room.callReception")}
             </a>
           ) : null}
         </section>
@@ -644,22 +660,31 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           <div className="flex items-start justify-between gap-2 mb-4">
             <div className="min-w-0">
               <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1">
-                SARAI DESK · ROOM{" "}
-                <span className="text-white">{initialData.room_label}</span>
+                {tGuest(lang, "room.headerEyebrow", { room: initialData.room_label })}
               </p>
               <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.1] truncate">
                 {initialData.hotel_name}
               </h1>
             </div>
-            <span
-              className={`shrink-0 px-2 py-1 border font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em] ${
-                acceptingLiveOrders
-                  ? "border-[#16A34A] text-[#4ADE80] bg-[#052E16]"
-                  : "border-[#D97706] text-[#FCD34D] bg-[#451A03]"
-              }`}
-            >
-              {acceptingLiveOrders ? "LIVE OPEN" : "NIGHT LOCK"}
-            </span>
+            <div className="shrink-0 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleGuestLang}
+                aria-label={tGuest(lang, "lang.a11y")}
+                className="px-2 py-1 border border-[#3F3F46] bg-[#18181B] text-white font-mono-tabular text-[10px] font-bold"
+              >
+                {tGuest(lang, "lang.toggle")}
+              </button>
+              <span
+                className={`px-2 py-1 border font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em] ${
+                  acceptingLiveOrders
+                    ? "border-[#16A34A] text-[#4ADE80] bg-[#052E16]"
+                    : "border-[#D97706] text-[#FCD34D] bg-[#451A03]"
+                }`}
+              >
+                {acceptingLiveOrders ? "LIVE OPEN" : "NIGHT LOCK"}
+              </span>
+            </div>
           </div>
 
           {/* 2-Column Utility Strip: Wi-Fi + Call Waiter */}
@@ -687,7 +712,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                     onClick={handleCopyWifi}
                     className="w-full h-8 bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
                   >
-                    {wifiCopied ? "COPIED ✓" : "COPY"}
+                    {wifiCopied ? tGuest(lang, "room.wifiCopied") : tGuest(lang, "room.wifiCopy")}
                   </button>
                 </div>
               ) : (
@@ -698,7 +723,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                   onClick={() => triggerWithIdentityGate({ kind: "wifi_unlock" })}
                   className="mt-2.5 w-full h-9 bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-60"
                 >
-                  {wifiBusy ? "UNLOCKING..." : "UNLOCK WI-FI →"}
+                  {wifiBusy ? "..." : tGuest(lang, "room.wifiBtn")}
                 </button>
               )}
               {wifiError ? (

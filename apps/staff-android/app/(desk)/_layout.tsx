@@ -1,8 +1,10 @@
 import { Tabs } from "expo-router";
 import { CalendarPlus, LayoutGrid, PackageCheck } from "lucide-react-native";
 import { SARAI_COLORS } from "@sarai/shared";
+import { useI18n } from "../../lib/i18n";
 
 export default function FrontDeskTabsLayout() {
+  const { t } = useI18n();
   return (
     <Tabs
       screenOptions={{
@@ -32,21 +34,21 @@ export default function FrontDeskTabsLayout() {
       <Tabs.Screen
         name="home"
         options={{
-          title: "DESK",
+          title: t("tab.desk"),
           tabBarIcon: ({ color }) => <LayoutGrid size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="bookings"
         options={{
-          title: "BOOKINGS",
+          title: t("tab.bookings"),
           tabBarIcon: ({ color }) => <CalendarPlus size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
-          title: "STOCK",
+          title: t("tab.stock"),
           tabBarIcon: ({ color }) => <PackageCheck size={18} color={color} />,
         }}
       />

@@ -25,6 +25,7 @@ import { AdSlot } from "../../components/AdSlot";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
+import { LanguageToggle } from "../../components/LanguageToggle";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
@@ -34,6 +35,7 @@ import {
 } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useSelfCheckinAlarm } from "../../lib/checkin-ring-listener";
+import { useI18n } from "../../lib/i18n";
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
@@ -51,6 +53,7 @@ export default function OwnerHomeScreen() {
   const { openAlertId } = useLocalSearchParams<{ openAlertId?: string }>();
   const { width } = useWindowDimensions();
   const { activeHotelId, activeHotel, profile } = useAppContext();
+  const { t } = useI18n();
 
   const [payload, setPayload] = useState<OwnerHomePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -363,6 +366,7 @@ export default function OwnerHomeScreen() {
             </Pressable>
 
             <View style={styles.headerIcons}>
+              <LanguageToggle variant="dark" />
               <Pressable
                 onPress={() => setNightConfirmOpen(true)}
                 style={[
@@ -378,7 +382,9 @@ export default function OwnerHomeScreen() {
                   <Sun size={12} color="#FFFFFF" />
                 )}
                 <Text style={styles.nightPillText}>
-                  {payload && !payload.accepting_live_orders ? "NIGHT" : "LIVE"}
+                  {payload && !payload.accepting_live_orders
+                    ? t("common.night")
+                    : t("common.online")}
                 </Text>
               </Pressable>
               <Pressable
@@ -420,28 +426,30 @@ export default function OwnerHomeScreen() {
             <>
               <View style={styles.snapshotRow}>
                 <View style={styles.snapCard}>
-                  <Text style={styles.snapLabel}>LOGGED REV.</Text>
+                  <Text style={styles.snapLabel}>{t("owner.loggedRev")}</Text>
                   <Text style={styles.snapValue}>
                     ₹{payload.snapshot.logged_revenue_today.toLocaleString("en-IN")}
                   </Text>
-                  <Text style={styles.snapSub}>logged today</Text>
+                  <Text style={styles.snapSub}>{t("owner.loggedRevSub")}</Text>
                 </View>
                 <View style={styles.snapCard}>
-                  <Text style={styles.snapLabel}>ROOMS</Text>
+                  <Text style={styles.snapLabel}>{t("owner.rooms")}</Text>
                   <Text style={styles.snapValue}>
                     {payload.snapshot.occupied_rooms}/{payload.snapshot.total_rooms}
                   </Text>
-                  <Text style={styles.snapSub}>occupied</Text>
+                  <Text style={styles.snapSub}>{t("owner.filterOccupied", { count: payload.snapshot.occupied_rooms })}</Text>
                 </View>
                 <View style={styles.snapCard}>
-                  <Text style={styles.snapLabel}>ORDERS</Text>
+                  <Text style={styles.snapLabel}>{t("owner.orders")}</Text>
                   <Text style={styles.snapValue}>
                     {payload.snapshot.active_kitchen_orders +
                       payload.snapshot.active_room_service_orders}
                   </Text>
                   <Text style={styles.snapSub}>
-                    {payload.snapshot.active_kitchen_orders} kit ·{" "}
-                    {payload.snapshot.active_room_service_orders} rm
+                    {t("owner.ordersSplit", {
+                      kit: payload.snapshot.active_kitchen_orders,
+                      rm: payload.snapshot.active_room_service_orders,
+                    })}
                   </Text>
                 </View>
               </View>
@@ -585,7 +593,7 @@ export default function OwnerHomeScreen() {
 
           <View style={styles.matrixHeader}>
             <Text style={styles.matrixEyebrow}>
-              LIVE ROOMS · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
+              {t("owner.liveRooms")} · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               {payload?.checkin_short_code ? (
@@ -594,7 +602,7 @@ export default function OwnerHomeScreen() {
                   style={styles.checkinQrBtn}
                 >
                   <QrCode size={12} color="#FFFFFF" />
-                  <Text style={styles.checkinQrBtnText}>CHECK-IN QR</Text>
+                  <Text style={styles.checkinQrBtnText}>{t("owner.checkinQr")}</Text>
                 </Pressable>
               ) : null}
               <Pressable
@@ -605,7 +613,7 @@ export default function OwnerHomeScreen() {
                   })
                 }
               >
-                <Text style={styles.matrixLink}>Edit Rooms →</Text>
+                <Text style={styles.matrixLink}>{t("owner.editRooms")}</Text>
               </Pressable>
             </View>
           </View>
@@ -613,12 +621,12 @@ export default function OwnerHomeScreen() {
           <View style={styles.filterRow}>
             {(
               [
-                { id: "all", label: `all (${payload?.rooms.length ?? 0})` },
-                { id: "flagged", label: `flagged (${flaggedCount})` },
-                { id: "occupied", label: `occupied (${occupiedCount})` },
-                { id: "vacant", label: `vacant (${vacantCount})` },
+                { id: "all", label: t("owner.filterAll", { count: payload?.rooms.length ?? 0 }) },
+                { id: "flagged", label: t("owner.filterFlagged", { count: flaggedCount }) },
+                { id: "occupied", label: t("owner.filterOccupied", { count: occupiedCount }) },
+                { id: "vacant", label: t("owner.filterVacant", { count: vacantCount }) },
                 ...(blockedCount > 0
-                  ? ([{ id: "maintenance", label: `do not book (${blockedCount})` }] as const)
+                  ? ([{ id: "maintenance", label: t("owner.filterBlocked", { count: blockedCount }) }] as const)
                   : []),
               ] as const
             ).map((pill) => (
@@ -713,7 +721,7 @@ export default function OwnerHomeScreen() {
                   {(room.pending_checkin_count ?? 0) > 0 ? (
                     <View style={styles.approvalBadge}>
                       <Text style={styles.approvalBadgeText} numberOfLines={1}>
-                        APPROVAL
+                        {t("owner.statusApproval")}
                       </Text>
                     </View>
                   ) : null}
@@ -789,16 +797,16 @@ export default function OwnerHomeScreen() {
         eyebrow="MASTER NIGHT LOCK"
         title={
           payload?.accepting_live_orders
-            ? "Pause Live Guest Orders?"
-            : "Resume Live Guest Orders?"
+            ? t("owner.nightLockTitlePause")
+            : t("owner.nightLockTitleResume")
         }
         body={
           payload?.accepting_live_orders
-            ? "Guest QR menus will switch to Morning Pre-Order mode and live order sirens will pause until you turn LIVE back on."
-            : "Guests will immediately be able to place live kitchen and room-service orders from their room QR."
+            ? t("owner.nightLockBodyPause")
+            : t("owner.nightLockBodyResume")
         }
-        confirmLabel="CONFIRM"
-        declineLabel="DECLINE"
+        confirmLabel={t("common.confirm")}
+        declineLabel={t("common.decline")}
         onConfirm={() => {
           setNightConfirmOpen(false);
           void handleToggleNightLock();

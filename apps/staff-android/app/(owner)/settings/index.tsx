@@ -22,12 +22,15 @@ import {
   Users,
 } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { LanguageToggle } from "../../../components/LanguageToggle";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
 
 export default function OwnerSettingsScreen() {
   const router = useRouter();
   const { activeHotelId, activeHotel, refreshProfile, signOut } = useAppContext();
+  const { t } = useI18n();
 
   const [wifiSsid, setWifiSsid] = useState("");
   const [wifiPassword, setWifiPassword] = useState("");
@@ -97,8 +100,11 @@ export default function OwnerSettingsScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.darkStage}>
-          <Text style={styles.eyebrow}>SETTINGS · {activeHotel?.hotel_name ?? "HOTEL"}</Text>
-          <Text style={styles.title}>Control Panel</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={styles.eyebrow}>{t("tab.settings")} · {activeHotel?.hotel_name ?? "HOTEL"}</Text>
+            <LanguageToggle variant="dark" />
+          </View>
+          <Text style={styles.title}>{t("settings.title")}</Text>
         </View>
 
         <View style={styles.lightSheet}>
@@ -106,11 +112,11 @@ export default function OwnerSettingsScreen() {
           <Text style={styles.sectionLabel}>OPERATIONS &amp; SETUP</Text>
           {(
             [
-              { label: "Edit Rooms & Rates", sub: "Add/remove rooms, Do Not Book, rename & floor rates", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
-              { label: "Print A4 Wall QR Stickers", sub: "Vector SVG QR sheet (4 per page)", route: "/(owner)/settings/qr-print", Icon: QrCode },
-              { label: "Staff & Pairing Codes", sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
-              { label: "Telegram & Alert Preferences", sub: "Per-owner Chat ID, FCM & Crimson siren toggles", route: "/(owner)/settings/alerts", Icon: BellRing },
-              { label: "Whitelisted Phones", sub: "Manage numbers that bypass vacant-room QR alerts", route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
+              { label: t("settings.roomsRates"), sub: "Add/remove rooms, Do Not Book, rename & floor rates", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
+              { label: t("settings.qrPrint"), sub: "Vector SVG QR sheet (4 per page) & Counter Poster", route: "/(owner)/settings/qr-print", Icon: QrCode },
+              { label: t("settings.staff"), sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
+              { label: t("settings.alerts"), sub: "Per-owner Chat ID, FCM & Crimson siren toggles", route: "/(owner)/settings/alerts", Icon: BellRing },
+              { label: t("settings.whitelist"), sub: "Manage numbers that bypass vacant-room QR alerts", route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
               { label: "Multi-Hotel Portfolio Hub", sub: "Switch or add another hotel", route: "/portfolio-hub", Icon: Building2 },
               { label: "Hardware Ring Readiness (0A)", sub: "USAGE_ALARM siren & OEM battery wizard", route: "/hardware-spike", Icon: BellRing },
             ] as const

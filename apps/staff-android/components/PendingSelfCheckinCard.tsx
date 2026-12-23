@@ -16,6 +16,7 @@ import {
   type PendingSelfCheckinDetail,
 } from "@sarai/shared";
 import { supabase } from "../lib/supabase";
+import { useI18n } from "../lib/i18n";
 
 const PAYMENT_MODES = ["unpaid", "upi", "cash", "ota_prepaid"] as const;
 type PaymentMode = (typeof PAYMENT_MODES)[number];
@@ -58,6 +59,7 @@ export function PendingSelfCheckinCard({
   const [backUrl, setBackUrl] = useState<string | null>(null);
   const [sigUrl, setSigUrl] = useState<string | null>(null);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     setTariff(String(defaultTariff || floorRate || 2000));
@@ -256,13 +258,13 @@ export function PendingSelfCheckinCard({
                 onPress={() => void handleReject()}
                 style={styles.rejectConfirmBtn}
               >
-                <Text style={styles.rejectConfirmText}>CONFIRM REJECT</Text>
+                <Text style={styles.rejectConfirmText}>{t("drawer.confirmReject")}</Text>
               </Pressable>
               <Pressable
                 onPress={() => setShowRejectBox(false)}
                 style={styles.cancelBtn}
               >
-                <Text style={styles.cancelText}>CANCEL</Text>
+                <Text style={styles.cancelText}>{t("common.cancel")}</Text>
               </Pressable>
             </View>
           </View>
@@ -276,7 +278,7 @@ export function PendingSelfCheckinCard({
               {submitting ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.approveText}>APPROVE &amp; CHECK IN →</Text>
+                <Text style={styles.approveText}>{t("drawer.approveCheckin")}</Text>
               )}
             </Pressable>
             <Pressable

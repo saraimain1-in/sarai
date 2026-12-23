@@ -1,8 +1,10 @@
 import { Tabs } from "expo-router";
 import { CalendarDays, Home, Settings, UtensilsCrossed } from "lucide-react-native";
 import { SARAI_COLORS } from "@sarai/shared";
+import { useI18n } from "../../lib/i18n";
 
 export default function OwnerTabsLayout() {
+  const { t } = useI18n();
   return (
     <Tabs
       screenOptions={{
@@ -36,28 +38,28 @@ export default function OwnerTabsLayout() {
       <Tabs.Screen
         name="home"
         options={{
-          title: "HOME",
+          title: t("tab.home"),
           tabBarIcon: ({ color }) => <Home size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="menu"
         options={{
-          title: "MENU",
+          title: t("tab.menu"),
           tabBarIcon: ({ color }) => <UtensilsCrossed size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="log"
         options={{
-          title: "RECORDS",
+          title: t("tab.records"),
           tabBarIcon: ({ color }) => <CalendarDays size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
-          title: "SETTINGS",
+          title: t("tab.settings"),
           popToTopOnBlur: true,
           tabBarIcon: ({ color }) => <Settings size={18} color={color} />,
         }}

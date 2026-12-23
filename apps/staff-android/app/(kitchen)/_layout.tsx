@@ -1,8 +1,10 @@
 import { Tabs } from "expo-router";
 import { ChefHat, PackageCheck } from "lucide-react-native";
 import { SARAI_COLORS } from "@sarai/shared";
+import { useI18n } from "../../lib/i18n";
 
 export default function KitchenTabsLayout() {
+  const { t } = useI18n();
   return (
     <Tabs
       screenOptions={{
@@ -32,14 +34,14 @@ export default function KitchenTabsLayout() {
       <Tabs.Screen
         name="kds"
         options={{
-          title: "KDS",
+          title: t("tab.kds"),
           tabBarIcon: ({ color }) => <ChefHat size={18} color={color} />,
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
-          title: "STOCK",
+          title: t("tab.stock"),
           tabBarIcon: ({ color }) => <PackageCheck size={18} color={color} />,
         }}
       />

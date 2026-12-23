@@ -351,8 +351,8 @@ SELECT ok(
   'self_checkin_requests uses REPLICA IDENTITY FULL, is published to Realtime, and revokes DELETE'
 );
 SELECT ok(
-  has_function_privilege('authenticated', 'public.get_owner_checkin_records(uuid, text, integer)', 'EXECUTE')
-  AND NOT has_function_privilege('anon', 'public.get_owner_checkin_records(uuid, text, integer)', 'EXECUTE')
+  has_function_privilege('authenticated', 'public.get_owner_checkin_records(uuid, text, integer, date, date)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.get_owner_checkin_records(uuid, text, integer, date, date)', 'EXECUTE')
   AND has_function_privilege('authenticated', 'public.approve_self_checkin_request(uuid, uuid, numeric, numeric, public.payment_mode, integer, text)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.approve_self_checkin_request(uuid, uuid, numeric, numeric, public.payment_mode, integer, text)', 'EXECUTE')
   AND has_function_privilege('authenticated', 'public.reject_self_checkin_request(uuid, uuid, text)', 'EXECUTE')

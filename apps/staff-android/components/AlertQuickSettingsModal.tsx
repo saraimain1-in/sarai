@@ -9,6 +9,7 @@ import {
   type OwnerAlertScope,
 } from "@sarai/shared";
 import { supabase } from "../lib/supabase";
+import { useI18n } from "../lib/i18n";
 
 interface AlertQuickSettingsModalProps {
   visible: boolean;
@@ -38,6 +39,7 @@ export function AlertQuickSettingsModal({
 }: AlertQuickSettingsModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useI18n();
 
   const updatePref = async (patch: {
     p_muted?: boolean;
@@ -80,7 +82,7 @@ export function AlertQuickSettingsModal({
                 <Bell size={15} color="#FFFFFF" />
               )}
               <Text style={styles.eyebrow}>
-                {isOwner ? "OWNER ALERT CONTROLS" : `${role.replace("_", " ").toUpperCase()} ALERTS`}
+                {t("alerts.quickEyebrow")}
               </Text>
             </View>
             <Pressable onPress={onClose} hitSlop={8}>
@@ -97,12 +99,10 @@ export function AlertQuickSettingsModal({
             >
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rowTitle, muted && { color: "#92400E" }]}>
-                  {muted ? "Alerts Muted (Sleep / Leave)" : "Mute Alerts (Sleep / Leave)"}
+                  {t("alerts.muteLabel")}
                 </Text>
                 <Text style={styles.rowSub}>
-                  {muted
-                    ? "Sound & popups are paused. Room Grid badges still appear."
-                    : "Tap to silence ringing without hiding Room Grid badges."}
+                  {t("alerts.muteSub")}
                 </Text>
               </View>
               <View style={[styles.pill, muted && styles.pillMuted]}>
@@ -115,7 +115,7 @@ export function AlertQuickSettingsModal({
             {/* Owner Alert Scope: Owner Only vs All Alerts */}
             {isOwner ? (
               <View style={styles.scopeWrap}>
-                <Text style={styles.sectionLabel}>WHICH ALERTS SHOULD RING?</Text>
+                <Text style={styles.sectionLabel}>{t("alerts.scopeLabel")}</Text>
                 <View style={styles.scopeRow}>
                   <Pressable
                     disabled={busy}
@@ -131,7 +131,7 @@ export function AlertQuickSettingsModal({
                         alertScope === "owner_only" && { color: "#FFFFFF" },
                       ]}
                     >
-                      OWNER ONLY
+                      {t("alerts.scopeOwnerOnly")}
                     </Text>
                     <Text
                       style={[
@@ -139,7 +139,7 @@ export function AlertQuickSettingsModal({
                         alertScope === "owner_only" && { color: "#D4D4D8" },
                       ]}
                     >
-                      Unauthorized &amp; tripwire alerts only
+                      {t("alerts.scopeOwnerOnlySub")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -156,7 +156,7 @@ export function AlertQuickSettingsModal({
                         alertScope === "all_alerts" && { color: "#FFFFFF" },
                       ]}
                     >
-                      ALL ALERTS
+                      {t("alerts.scopeAllAlerts")}
                     </Text>
                     <Text
                       style={[

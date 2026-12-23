@@ -4,15 +4,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Building2 } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { BrandMark } from "../../components/BrandMark";
+import { LanguageToggle } from "../../components/LanguageToggle";
+import { useI18n } from "../../lib/i18n";
 
 export default function WelcomeScreen() {
   const router = useRouter();
+  const { t } = useI18n();
 
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.topRow}>
         <Text style={styles.wordmark}>SARAI DESK</Text>
-        <BrandMark size={32} color="#FFFFFF" />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <LanguageToggle variant="dark" />
+          <BrandMark size={32} color="#FFFFFF" />
+        </View>
       </View>
 
       <View style={styles.centerArt}>
@@ -23,23 +29,18 @@ export default function WelcomeScreen() {
       </View>
 
       <View style={styles.bottom}>
-        <Text style={styles.eyebrow}>OWNERS · FRONT DESK · KITCHEN</Text>
-        <Text style={styles.headline}>Manage your hotel{"\n"}smartly.</Text>
-        <Text style={styles.sub}>
-          One phone login for everyone. Manage your own property or join another
-          hotel as Front Desk or Kitchen — roles are assigned by each hotel owner.
-        </Text>
+        <Text style={styles.eyebrow}>{t("auth.eyebrow")}</Text>
+        <Text style={styles.headline}>{t("auth.welcomeTitle")}</Text>
+        <Text style={styles.sub}>{t("auth.welcomeSub")}</Text>
 
         <Pressable
           onPress={() => router.push("/(auth)/phone-otp")}
           style={styles.primaryBtn}
         >
-          <Text style={styles.primaryBtnText}>Continue with Phone OTP  →</Text>
+          <Text style={styles.primaryBtnText}>{t("auth.continuePhone")}</Text>
         </Pressable>
 
-        <Text style={styles.footerNote}>
-          Logout never removes you from any hotel until the owner revokes access.
-        </Text>
+        <Text style={styles.footerNote}>{t("auth.phoneHint")}</Text>
       </View>
     </SafeAreaView>
   );

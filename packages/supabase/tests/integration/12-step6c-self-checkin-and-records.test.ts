@@ -388,6 +388,30 @@ describe("12 — Step 6C Digital Guest Register, Private guest-kyc Storage, Hote
     expect(recs.records[0]!.guest_name).toBe("Manual Register Guest");
     expect(recs.records[0]!.father_name).toBe("Suresh Kumar");
 
+    // Date filter: today returns the stay, future range returns 0 records
+    const todayRecs = ownerCheckinRecordsResponseSchema.parse(
+      (
+        await env.ownerA1.client.rpc("get_owner_checkin_records", {
+          p_hotel_id: env.hotelA.hotelId,
+          p_search: "DL01CA1234",
+          p_from_date: todayIstDate(),
+          p_to_date: todayIstDate(),
+        })
+      ).data,
+    );
+    expect(todayRecs.records.length).toBe(1);
+
+    const futureRecs = ownerCheckinRecordsResponseSchema.parse(
+      (
+        await env.ownerA1.client.rpc("get_owner_checkin_records", {
+          p_hotel_id: env.hotelA.hotelId,
+          p_from_date: "2099-01-01",
+          p_to_date: "2099-01-31",
+        })
+      ).data,
+    );
+    expect(futureRecs.records.length).toBe(0);
+
     // Kitchen and Hotel B see 0 rows on self_checkin_requests
     const kitchenSelect = await env.kitchenA.client
       .from("self_checkin_requests")

@@ -13,7 +13,9 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyRound, Plus, ShieldAlert, X } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { LanguageToggle } from "../components/LanguageToggle";
 import { useAppContext } from "../lib/app-context";
+import { useI18n } from "../lib/i18n";
 import type { StaffMembershipSummary } from "../lib/routing";
 import { supabase } from "../lib/supabase";
 
@@ -39,6 +41,7 @@ export default function PortfolioHubScreen() {
     selectMembership,
     signOut,
   } = useAppContext();
+  const { t } = useI18n();
 
   const [hotels, setHotels] = useState<PortfolioHotel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,15 +167,14 @@ export default function PortfolioHubScreen() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}>
         <View style={styles.darkStage}>
-          <Text style={styles.eyebrow}>
-            HOME HUB · {(profile?.full_name || "SARAI USER").toUpperCase()}
-          </Text>
-          <Text style={styles.title}>Your Hotels &amp; Roles</Text>
-          <Text style={styles.sub}>
-            {totalCount === 0
-              ? "Add your own hotel or join one as Front Desk / Kitchen"
-              : `${totalCount} active ${totalCount === 1 ? "property" : "properties"} linked to this phone`}
-          </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+            <Text style={styles.eyebrow}>
+              {t("hub.eyebrow")} · {(profile?.full_name || "SARAI USER").toUpperCase()}
+            </Text>
+            <LanguageToggle variant="dark" />
+          </View>
+          <Text style={styles.title}>{t("hub.title")}</Text>
+          <Text style={styles.sub}>{t("hub.sub")}</Text>
         </View>
 
         <View style={styles.lightSheet}>

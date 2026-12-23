@@ -21,6 +21,7 @@ import {
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { OwnerCheckinRecordsTab } from "../../components/OwnerCheckinRecordsTab";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import {
   buildMonthCalendarGrid,
   formatFinancialDiffChips,
@@ -36,6 +37,7 @@ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 
 export default function OwnerForensicLogScreen() {
   const { activeHotelId, activeHotel } = useAppContext();
+  const { t } = useI18n();
 
   const [recordsTab, setRecordsTab] = useState<"checkins" | "logs">("checkins");
   const [windowDays, setWindowDays] = useState<30 | 60 | 90>(30);
@@ -177,8 +179,8 @@ export default function OwnerForensicLogScreen() {
       >
         {(
           [
-            { id: "checkins", label: "CHECK-INS" },
-            { id: "logs", label: "LOGS" },
+            { id: "checkins", label: t("records.tabCheckins") },
+            { id: "logs", label: t("records.tabLogs") },
           ] as const
         ).map((tab) => {
           const active = recordsTab === tab.id;
@@ -219,9 +221,9 @@ export default function OwnerForensicLogScreen() {
           <View style={styles.headerRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.eyebrow}>
-                FORENSIC AUDIT · {activeHotel?.hotel_name ?? "HOTEL"}
+                {t("records.calendarEyebrow")} · {activeHotel?.hotel_name ?? "HOTEL"}
               </Text>
-              <Text style={styles.title}>Calendar Log</Text>
+              <Text style={styles.title}>{t("records.calendarTitle")}</Text>
             </View>
             <View style={styles.windowRow}>
               {([30, 60, 90] as const).map((d) => (

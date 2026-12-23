@@ -17,6 +17,12 @@ import {
   safeUuid,
   writeCachedGuestSession,
 } from "@/lib/guest-session";
+import {
+  readGuestLang,
+  tGuest,
+  writeGuestLang,
+  type GuestLang,
+} from "@/lib/guest-i18n";
 import { SignaturePad, type SignaturePadHandle } from "./SignaturePad";
 
 type CheckinStep = "select_room" | "fork_booking" | "form" | "waiting" | "rejected";
@@ -26,6 +32,7 @@ interface GuestSelfCheckinShellProps {
 }
 
 export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
+  const [lang, setLang] = useState<GuestLang>("en");
   const [step, setStep] = useState<CheckinStep>("select_room");
   const [selectedRoom, setSelectedRoom] = useState<CheckinRoomOptionDto | null>(null);
   const [checkinMode, setCheckinMode] = useState<"walk_in" | "booking">("walk_in");
@@ -62,6 +69,18 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLang(readGuestLang());
+  }, []);
+
+  const toggleLang = () => {
+    setLang((prev) => {
+      const next: GuestLang = prev === "en" ? "hi" : "en";
+      writeGuestLang(next);
+      return next;
+    });
+  };
 
   const handleSelectRoom = (room: CheckinRoomOptionDto) => {
     setSelectedRoom(room);
@@ -279,17 +298,17 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-5">
         <section className="w-full max-w-[420px] bg-[#121214] border border-[#222226] p-7">
           <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-            AWAITING RECEPTION APPROVAL
+            {tGuest(lang, "sc.waitingEyebrow")}
           </p>
           <h1 className="text-[26px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
-            Room {selectedRoom?.label} Check-in Sent
+            {tGuest(lang, "sc.waitingTitle", { room: selectedRoom?.label ?? "" })}
           </h1>
           <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
             {statusMsg ?? "Front Desk is reviewing your ID & register details."} This page will automatically open your room menu &amp; Wi-Fi the moment reception approves.
           </p>
           <div className="border border-[#222226] bg-[#0A0A0A] p-4 mb-5">
             <p className="font-mono-tabular text-[11px] font-bold text-[#10B981]">
-              ● CHECKING STATUS EVERY 4 SECONDS...
+              {tGuest(lang, "sc.waitingPoll")}
             </p>
           </div>
           {hotel.reception_phone ? (
@@ -297,7 +316,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               href={`tel:${hotel.reception_phone}`}
               className="inline-flex items-center justify-center w-full h-11 border border-white text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
             >
-              CALL RECEPTION ({hotel.reception_phone})
+              {tGuest(lang, "room.callReception")} ({hotel.reception_phone})
             </a>
           ) : null}
         </section>
@@ -310,10 +329,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-5">
         <section className="w-full max-w-[420px] bg-[#121214] border border-[#DC2626] p-7">
           <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#DC2626] mb-3">
-            REQUEST NOT APPROVED
+            {tGuest(lang, "sc.rejectedEyebrow")}
           </p>
           <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
-            Please Update &amp; Resubmit
+            {tGuest(lang, "sc.rejectedTitle")}
           </h1>
           <p className="text-[14px] leading-[1.55] text-[#E4E4E7] mb-5">
             {rejectionReason || "Reception asked you to check your details or speak at the front desk."}
@@ -327,14 +346,14 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
             }}
             className="w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] mb-3"
           >
-            EDIT DETAILS &amp; RESUBMIT →
+            {tGuest(lang, "sc.resubmitBtn")}
           </button>
           {hotel.reception_phone ? (
             <a
               href={`tel:${hotel.reception_phone}`}
               className="inline-flex items-center justify-center w-full h-11 border border-[#3F3F46] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
             >
-              CALL RECEPTION
+              {tGuest(lang, "room.callReception")}
             </a>
           ) : null}
         </section>
@@ -347,24 +366,36 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       <div className="w-full max-w-[440px] min-h-screen flex flex-col bg-white text-[#0D0D0D]">
         {/* Dark Stage Header */}
         <header className="bg-[#0A0A0A] text-white px-5 pt-6 pb-5 border-b border-[#222226]">
-          <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1.5">
-            {hotel.hotel_name.toUpperCase()} · {hotel.city.toUpperCase()}
-          </p>
-          <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15]">
-            {step === "select_room"
-              ? "Guest Self Check-in"
-              : step === "fork_booking"
-                ? `Room ${selectedRoom?.label}`
-                : `Register · Room ${selectedRoom?.label}`}
-          </h1>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1.5">
+                {hotel.hotel_name.toUpperCase()} · {hotel.city.toUpperCase()}
+              </p>
+              <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15]">
+                {step === "select_room"
+                  ? tGuest(lang, "sc.title")
+                  : step === "fork_booking"
+                    ? `Room ${selectedRoom?.label}`
+                    : tGuest(lang, "sc.registerTitle", { room: selectedRoom?.label ?? "" })}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label={tGuest(lang, "lang.a11y")}
+              className="shrink-0 px-2.5 py-1.5 border border-[#3F3F46] bg-[#18181B] text-white font-mono-tabular text-[10px] font-bold"
+            >
+              {tGuest(lang, "lang.toggle")}
+            </button>
+          </div>
           <p className="font-mono-tabular text-[10px] tracking-[0.12em] uppercase text-[#71717A] mt-2">
             {step === "select_room"
-              ? "STEP 1 OF 2 · SELECT YOUR ROOM"
+              ? tGuest(lang, "sc.eyebrowSelect")
               : step === "fork_booking"
-                ? "CONFIRMED BOOKING FOUND"
+                ? tGuest(lang, "sc.eyebrowBooking")
                 : checkinMode === "booking"
-                  ? "VIA BOOKING · ALL FIELDS REQUIRED"
-                  : "WALK-IN REGISTER · ALL FIELDS REQUIRED"}
+                  ? tGuest(lang, "sc.eyebrowModeBooking")
+                  : tGuest(lang, "sc.eyebrowModeWalkin")}
           </p>
         </header>
 
@@ -493,7 +524,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 </span>
               </div>
 
-              <FieldLabel label="FULL GUEST NAME *">
+              <FieldLabel label={tGuest(lang, "sc.fullName")}>
                 <input
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
@@ -503,7 +534,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </FieldLabel>
 
-              <FieldLabel label="FATHER'S / GUARDIAN'S NAME *">
+              <FieldLabel label={tGuest(lang, "sc.fatherName")}>
                 <input
                   value={fatherName}
                   onChange={(e) => setFatherName(e.target.value)}
@@ -513,7 +544,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </FieldLabel>
 
-              <FieldLabel label="10-DIGIT WHATSAPP NUMBER *">
+              <FieldLabel label={tGuest(lang, "sc.phone")}>
                 <input
                   value={guestPhone}
                   onChange={(e) => setGuestPhone(e.target.value.replace(/[^\d+]/g, ""))}
@@ -524,7 +555,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </FieldLabel>
 
-              <FieldLabel label="NATIONALITY *">
+              <FieldLabel label={tGuest(lang, "sc.nationality")}>
                 <input
                   value={nationality}
                   onChange={(e) => setNationality(e.target.value)}
@@ -534,7 +565,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </FieldLabel>
 
-              <FieldLabel label="FULL HOME ADDRESS *">
+              <FieldLabel label={tGuest(lang, "sc.address")}>
                 <textarea
                   value={guestAddress}
                   onChange={(e) => setGuestAddress(e.target.value)}
@@ -546,7 +577,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               </FieldLabel>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <FieldLabel label="CHECK-IN DATE & TIME *">
+                <FieldLabel label={tGuest(lang, "sc.checkinDt")}>
                   <input
                     type="datetime-local"
                     value={checkinLocal}
@@ -555,7 +586,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                     required
                   />
                 </FieldLabel>
-                <FieldLabel label="CHECK-OUT DATE & TIME *">
+                <FieldLabel label={tGuest(lang, "sc.checkoutDt")}>
                   <input
                     type="datetime-local"
                     value={checkoutLocal}
@@ -567,7 +598,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <FieldLabel label="COMING FROM *">
+                <FieldLabel label={tGuest(lang, "sc.comingFrom")}>
                   <input
                     value={comingFrom}
                     onChange={(e) => setComingFrom(e.target.value)}
@@ -576,7 +607,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                     required
                   />
                 </FieldLabel>
-                <FieldLabel label="GOING TO *">
+                <FieldLabel label={tGuest(lang, "sc.goingTo")}>
                   <input
                     value={goingTo}
                     onChange={(e) => setGoingTo(e.target.value)}
@@ -590,7 +621,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
-                    VEHICLE NUMBER {noVehicle ? "(EXEMPT)" : "*"}
+                    {noVehicle ? tGuest(lang, "sc.vehicleExempt") : tGuest(lang, "sc.vehicle")}
                   </label>
                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0D0D0D] cursor-pointer">
                     <input
@@ -602,7 +633,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                       }}
                       className="accent-[#0A0A0A] w-3.5 h-3.5"
                     />
-                    No Vehicle / Taxi / Bus
+                    {tGuest(lang, "sc.noVehicle")}
                   </label>
                 </div>
                 <input
@@ -638,7 +669,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
               <div className="grid grid-cols-2 gap-2.5">
                 <UploadBox
-                  label="ID FRONT PHOTO *"
+                  label={tGuest(lang, "sc.idFront")}
                   uploading={uploadingFront}
                   previewUrl={idFrontPreview}
                   uploaded={Boolean(idFrontPath)}
@@ -647,8 +678,8 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 <UploadBox
                   label={
                     isIdBackRequired(idType)
-                      ? "ID BACK PHOTO *"
-                      : "ID BACK (OPTIONAL)"
+                      ? tGuest(lang, "sc.idBackReq")
+                      : tGuest(lang, "sc.idBackOpt")
                   }
                   uploading={uploadingBack}
                   previewUrl={idBackPreview}
@@ -657,14 +688,20 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </div>
 
-              <SignaturePad ref={sigRef} onChangeStroke={setHasSignatureStroke} />
+              <SignaturePad
+                ref={sigRef}
+                onChangeStroke={setHasSignatureStroke}
+                label={tGuest(lang, "sc.signatureLabel")}
+                clearLabel={tGuest(lang, "sc.signatureClear")}
+                hint={tGuest(lang, "sc.signatureHint")}
+              />
 
               <button
                 type="submit"
                 disabled={submitting || uploadingFront || uploadingBack}
                 className="w-full h-13 bg-[#0A0A0A] text-white font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em] disabled:opacity-50"
               >
-                {submitting ? "SENDING TO RECEPTION..." : "ASK TO APPROVE →"}
+                {submitting ? tGuest(lang, "sc.submittingBtn") : tGuest(lang, "sc.submitBtn")}
               </button>
             </form>
           ) : null}
