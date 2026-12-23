@@ -13,6 +13,7 @@ export default function GateRouter() {
     session,
     profile,
     activeHotelId,
+    activeSelection,
     pairedDevice,
     pinUnlocked,
     bootstrapError,
@@ -30,6 +31,7 @@ export default function GateRouter() {
       ownerMemberships: profile?.owner_memberships ?? [],
       staffMemberships: profile?.staff_memberships ?? [],
       activeHotelId,
+      activeSelection,
       pairedDevice,
       pinUnlocked,
     });
@@ -37,6 +39,7 @@ export default function GateRouter() {
     router.replace(target);
   }, [
     activeHotelId,
+    activeSelection,
     bootstrapError,
     initializing,
     pairedDevice,

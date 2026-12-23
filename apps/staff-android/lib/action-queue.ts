@@ -9,7 +9,11 @@ export interface ActionQueueCard {
   title: string;
   body: string;
   ctaLabel: string;
-  ctaRoute?: "/(owner)/menu" | "/(owner)/settings/staff" | "/(owner)/log";
+  ctaRoute?:
+    | "/(owner)/menu"
+    | "/(owner)/settings/staff"
+    | "/(owner)/log"
+    | "/(auth)/recovery-setup";
   timestamp?: string;
   alertId?: string;
   roomLabel?: string | null;
@@ -23,7 +27,10 @@ export interface ActionQueueCard {
  * 3. UPCOMING (confirmed booking arrivals)
  * 4. ALL CLEAR (calm confirmation when queue is empty)
  */
-export function buildOwnerActionQueue(payload: OwnerHomePayload): ActionQueueCard[] {
+export function buildOwnerActionQueue(
+  payload: OwnerHomePayload,
+  opts?: { missingRecoveryEmail?: boolean },
+): ActionQueueCard[] {
   const cards: ActionQueueCard[] = [];
 
   // 1. Open Alerts (highest priority)
@@ -111,6 +118,19 @@ export function buildOwnerActionQueue(payload: OwnerHomePayload): ActionQueueCar
       body: `${payload.snapshot.occupied_rooms}/${payload.snapshot.total_rooms} rooms occupied · No open alerts or pending setup actions.`,
       ctaLabel: "View Menu →",
       ctaRoute: "/(owner)/menu",
+    });
+  }
+
+  // 5. Skipped recovery email reminder ALWAYS placed at the very end of all cards
+  if (opts?.missingRecoveryEmail) {
+    cards.push({
+      id: "reminder-recovery-email",
+      kind: "setup",
+      eyebrow: "ACCOUNT RECOVERY · RECOMMENDED",
+      title: "Add Your Email ID",
+      body: "Protect your hotel access in case you lose your SIM card. Takes 15 seconds.",
+      ctaLabel: "Add Email ID →",
+      ctaRoute: "/(auth)/recovery-setup",
     });
   }
 

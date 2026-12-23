@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(67);
+SELECT plan(70);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -316,6 +316,25 @@ SELECT ok(
   AND has_function_privilege('authenticated', 'public.archive_hotel_room(uuid, uuid, text)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.archive_hotel_room(uuid, uuid, text)', 'EXECUTE'),
   'add_hotel_room and archive_hotel_room executable by authenticated and revoked from anon'
+);
+
+-- 11. Step 6B: Unified onboarding, join_hotel_with_code & per-member alert prefs
+SELECT ok(
+  has_function_privilege('authenticated', 'public.complete_profile_onboarding(text, text, text, boolean)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.complete_profile_onboarding(text, text, text, boolean)', 'EXECUTE'),
+  'complete_profile_onboarding executable by authenticated and revoked from anon'
+);
+SELECT ok(
+  has_function_privilege('authenticated', 'public.join_hotel_with_code(text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.join_hotel_with_code(text)', 'EXECUTE'),
+  'join_hotel_with_code executable by authenticated and revoked from anon'
+);
+SELECT ok(
+  has_function_privilege('authenticated', 'public.get_member_alert_preferences(uuid, public.staff_role)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.get_member_alert_preferences(uuid, public.staff_role)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.update_member_alert_preferences(uuid, public.staff_role, boolean, text, boolean)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.update_member_alert_preferences(uuid, public.staff_role, boolean, text, boolean)', 'EXECUTE'),
+  'per-member alert preference RPCs executable by authenticated and revoked from anon'
 );
 
 SELECT * FROM finish();

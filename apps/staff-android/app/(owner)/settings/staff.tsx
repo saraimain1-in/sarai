@@ -163,8 +163,8 @@ export default function StaffSettingsScreen() {
         <Pressable onPress={handleBack} style={styles.backBtn}>
           <ArrowLeft size={18} color="#FFFFFF" />
         </Pressable>
-        <Text style={styles.eyebrow}>ADDITIVE MEMBERSHIPS · AUTO-WHITELIST</Text>
-        <Text style={styles.title}>Staff &amp; Pairing Codes</Text>
+        <Text style={styles.eyebrow}>ASSIGN ROLES · PHONE OTP OR 6-DIGIT JOIN CODE</Text>
+        <Text style={styles.title}>Staff &amp; Join Codes</Text>
       </View>
 
       <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>

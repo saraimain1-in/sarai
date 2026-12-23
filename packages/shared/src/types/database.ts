@@ -774,6 +774,9 @@ isOneToOne: false
 "complete_owner_recovery_setup":
 { Args: { "p_full_name": string,"p_phone_e164"?: string,"p_recovery_email": string }; Returns: Json
                            },
+"complete_profile_onboarding":
+{ Args: { "p_full_name"?: string,"p_phone_e164"?: string,"p_recovery_email"?: string,"p_skip_recovery"?: boolean }; Returns: Json
+                           },
 "create_booking":
 { Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_check_in_date": string,"p_client_recorded_at"?: string,"p_expected_arrival_time"?: string,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_planned_checkout_date": string,"p_quoted_tariff": number,"p_room_id"?: string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
                            },
@@ -816,6 +819,9 @@ isOneToOne: false
 "get_guest_order_status":
 { Args: { "p_order_ids": (string)[],"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
                            },
+"get_member_alert_preferences":
+{ Args: { "p_hotel_id": string,"p_role"?: Database["public"]['Enums']["staff_role"] }; Returns: Json
+                           },
 "get_owner_alert_preferences":
 { Args: { "p_hotel_id": string }; Returns: Json
                            },
@@ -845,6 +851,9 @@ isOneToOne: false
                            },
 "is_hotel_owner":
 { Args: { "p_hotel_id": string }; Returns: boolean
+                           },
+"join_hotel_with_code":
+{ Args: { "p_pairing_code": string }; Returns: Json
                            },
 "manage_hotel_membership":
 { Args: { "p_action": string,"p_display_name"?: string,"p_hotel_id": string,"p_membership_id"?: string,"p_phone_e164"?: string,"p_role"?: Database["public"]['Enums']["staff_role"],"p_user_id"?: string }; Returns: Json
@@ -896,6 +905,9 @@ isOneToOne: false
                            },
 "update_hotel_settings":
 { Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city"?: string,"p_grace_window_minutes"?: number,"p_hotel_id": string,"p_name"?: string,"p_reception_phone"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+                           },
+"update_member_alert_preferences":
+{ Args: { "p_alert_scope"?: string,"p_crimson_alarm"?: boolean,"p_hotel_id": string,"p_muted"?: boolean,"p_role"?: Database["public"]['Enums']["staff_role"] }; Returns: Json
                            },
 "update_menu_item_price_or_stock":
 { Args: { "p_hotel_id": string,"p_is_available"?: boolean,"p_menu_item_id"?: string,"p_new_price"?: number,"p_turn_all_on"?: boolean }; Returns: Json

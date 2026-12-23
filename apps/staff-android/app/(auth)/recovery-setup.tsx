@@ -11,7 +11,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Check, Copy, ShieldAlert } from "lucide-react-native";
+import { ArrowLeft, Check, Copy, ShieldAlert } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -48,20 +48,50 @@ export default function RecoverySetupScreen() {
     setLoading(true);
     try {
       const { data, error: rpcErr } = await supabase.rpc(
-        "complete_owner_recovery_setup",
+        "complete_profile_onboarding",
         {
           p_full_name: parsed.data.full_name,
           p_recovery_email: parsed.data.recovery_email,
           p_phone_e164: session?.user.phone || undefined,
+          p_skip_recovery: false,
         },
       );
       if (rpcErr || !data) {
         throw new Error(rpcErr?.message ?? "Could not save recovery setup");
       }
-      const res = data as unknown as { recovery_code: string };
-      setGeneratedCode(res.recovery_code);
+      const res = data as unknown as { recovery_code: string | null };
+      if (res.recovery_code) {
+        setGeneratedCode(res.recovery_code);
+      } else {
+        await refreshProfile();
+        router.replace("/portfolio-hub");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save profile");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSkipEmail = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc(
+        "complete_profile_onboarding",
+        {
+          p_full_name: fullName.trim() || undefined,
+          p_phone_e164: session?.user.phone || undefined,
+          p_skip_recovery: true,
+        },
+      );
+      if (rpcErr) {
+        throw new Error(rpcErr.message);
+      }
+      await refreshProfile();
+      router.replace("/portfolio-hub");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not continue right now");
     } finally {
       setLoading(false);
     }
@@ -78,7 +108,7 @@ export default function RecoverySetupScreen() {
     setLoading(true);
     try {
       await refreshProfile();
-      router.replace("/");
+      router.replace("/portfolio-hub");
     } finally {
       setLoading(false);
     }
@@ -88,20 +118,35 @@ export default function RecoverySetupScreen() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         <View style={styles.darkStage}>
+          {profile?.recovery_setup_completed ? (
+            <Pressable
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/portfolio-hub")
+              }
+              style={styles.backBtn}
+            >
+              <ArrowLeft size={16} color="#FFFFFF" />
+            </Pressable>
+          ) : null}
           <Text style={styles.eyebrow}>
             {generatedCode ? "SAVE RECOVERY CODE ONCE" : "LOGIN SUCCESSFUL"}
           </Text>
           <Text style={styles.title}>
             {generatedCode
               ? "SIM-loss backup key"
-              : "Tell us your name &\nrecovery email"}
+              : "Set up your profile"}
           </Text>
+          {!generatedCode ? (
+            <Text style={styles.subDark}>
+              Recovery email is optional — skip now and add it anytime from your home hub.
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.lightSheet}>
           {!generatedCode ? (
             <>
-              <Text style={styles.label}>OWNER FULL NAME</Text>
+              <Text style={styles.label}>YOUR FULL NAME</Text>
               <TextInput
                 style={styles.input}
                 value={fullName}
@@ -110,12 +155,12 @@ export default function RecoverySetupScreen() {
                 placeholderTextColor="#A1A1AA"
               />
 
-              <Text style={styles.label}>MANDATORY RECOVERY EMAIL</Text>
+              <Text style={styles.label}>RECOVERY EMAIL (OPTIONAL · RECOMMENDED)</Text>
               <TextInput
                 style={styles.input}
                 value={recoveryEmail}
                 onChangeText={setRecoveryEmail}
-                placeholder="owner@hotelmidway.in"
+                placeholder="you@hotelmidway.in"
                 placeholderTextColor="#A1A1AA"
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -125,7 +170,7 @@ export default function RecoverySetupScreen() {
                 <ShieldAlert size={16} color={SARAI_COLORS.amberBg} />
                 <Text style={styles.noteText}>
                   If your SIM is ever lost, your Recovery Email + 8-character
-                  Recovery Code lets you reclaim your hotel without losing data.
+                  Recovery Code lets you reclaim your properties without losing data.
                 </Text>
               </View>
 
@@ -139,8 +184,16 @@ export default function RecoverySetupScreen() {
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.ctaText}>Generate Recovery Code  →</Text>
+                  <Text style={styles.ctaText}>Save &amp; Generate Recovery Code  →</Text>
                 )}
+              </Pressable>
+
+              <Pressable
+                disabled={loading}
+                onPress={() => void handleSkipEmail()}
+                style={[styles.skipBtn, loading && { opacity: 0.5 }]}
+              >
+                <Text style={styles.skipBtnText}>Skip Email for Now  →</Text>
               </Pressable>
             </>
           ) : (
@@ -193,7 +246,7 @@ export default function RecoverySetupScreen() {
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.ctaText}>Continue  →</Text>
+                  <Text style={styles.ctaText}>Go to Home Hub  →</Text>
                 )}
               </Pressable>
             </>
@@ -205,15 +258,21 @@ export default function RecoverySetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
+  root: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
   darkStage: {
     backgroundColor: SARAI_COLORS.canvasDark,
     paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 28,
+    paddingTop: 24,
+    paddingBottom: 24,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
   },
   eyebrow: {
     fontFamily: "JetBrainsMono_600SemiBold",
@@ -229,11 +288,14 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
     color: "#FFFFFF",
   },
-  lightSheet: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    padding: 24,
+  subDark: {
+    marginTop: 8,
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 13,
+    lineHeight: 18,
+    color: SARAI_COLORS.inkMutedOnDark,
   },
+  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 24 },
   label: {
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 10,
@@ -325,9 +387,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: SARAI_RADIUS.none,
   },
-  checkboxChecked: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
+  checkboxChecked: { backgroundColor: SARAI_COLORS.canvasDark },
   confirmText: {
     fontFamily: "PlusJakartaSans_600SemiBold",
     fontSize: 13,
@@ -343,12 +403,27 @@ const styles = StyleSheet.create({
     backgroundColor: SARAI_COLORS.canvasDark,
     paddingVertical: 16,
     paddingHorizontal: 22,
-    alignSelf: "flex-start",
+    alignItems: "center",
     borderRadius: SARAI_RADIUS.none,
   },
   ctaText: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 14,
     color: "#FFFFFF",
+  },
+  skipBtn: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingVertical: 14,
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: SARAI_RADIUS.none,
+  },
+  skipBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: SARAI_COLORS.inkPrimary,
   },
 });

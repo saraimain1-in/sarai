@@ -12,20 +12,28 @@ import {
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ArrowRight, Bell, ChevronDown, Moon, Sun } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Bell, BellOff, ChevronDown, Moon, Sun } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
+  memberAlertPreferencesSchema,
   ownerHomePayloadSchema,
+  type OwnerAlertScope,
   type OwnerHomePayload,
 } from "@sarai/shared";
 import { AdSlot } from "../../components/AdSlot";
+import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
+import {
+  shouldRingOwnerLiveOrder,
+  shouldRingOwnerTripwire,
+} from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
+import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
 import {
   computeResponsiveRoomGrid,
@@ -50,6 +58,9 @@ export default function OwnerHomeScreen() {
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [activeAlertId, setActiveAlertId] = useState<string | null>(null);
   const [crimsonAlarmEnabled, setCrimsonAlarmEnabled] = useState(true);
+  const [alertsMuted, setAlertsMuted] = useState(false);
+  const [alertScope, setAlertScope] = useState<OwnerAlertScope>("owner_only");
+  const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -65,11 +76,19 @@ export default function OwnerHomeScreen() {
     if (!activeHotelId) return;
     let active = true;
     void supabase
-      .rpc("get_owner_alert_preferences", { p_hotel_id: activeHotelId })
+      .rpc("get_member_alert_preferences", {
+        p_hotel_id: activeHotelId,
+        p_role: "owner",
+      })
       .then(({ data }) => {
         if (!active || !data) return;
-        const prefs = (data as { alert_prefs?: { crimson_alarm?: boolean } }).alert_prefs;
-        setCrimsonAlarmEnabled(prefs?.crimson_alarm !== false);
+        const parsed = memberAlertPreferencesSchema.safeParse(data);
+        if (!parsed.success) return;
+        setCrimsonAlarmEnabled(parsed.data.crimson_alarm);
+        setAlertsMuted(parsed.data.muted);
+        setAlertScope(
+          parsed.data.alert_scope === "all_alerts" ? "all_alerts" : "owner_only",
+        );
       });
     return () => {
       active = false;
@@ -121,9 +140,27 @@ export default function OwnerHomeScreen() {
 
   useOwnerTripwireAlarm({
     hotelId: activeHotelId,
-    enabled: crimsonAlarmEnabled,
+    enabled: shouldRingOwnerTripwire({
+      muted: alertsMuted,
+      crimsonAlarm: crimsonAlarmEnabled,
+    }),
     roomLabelsById,
     alertsSnapshot: payload?.alerts ?? null,
+    onReconnect: () => {
+      void loadHomeRef.current();
+    },
+  });
+
+  // When Owner chooses "All Alerts", also ring for Front Desk live orders
+  useIncomingOrderAlarm({
+    hotelId: activeHotelId,
+    role: "front_desk",
+    acceptingLiveOrders: shouldRingOwnerLiveOrder({
+      muted: alertsMuted,
+      alertScope,
+      acceptingLiveOrders: payload?.accepting_live_orders ?? true,
+    }),
+    roomLabelsById,
     onReconnect: () => {
       void loadHomeRef.current();
     },
@@ -211,8 +248,13 @@ export default function OwnerHomeScreen() {
   }, [activeHotelId]);
 
   const queueCards = useMemo(
-    () => (payload ? buildOwnerActionQueue(payload) : []),
-    [payload],
+    () =>
+      payload
+        ? buildOwnerActionQueue(payload, {
+            missingRecoveryEmail: !profile?.recovery_email,
+          })
+        : [],
+    [payload, profile?.recovery_email],
   );
 
   const filteredRooms = useMemo(
@@ -320,12 +362,22 @@ export default function OwnerHomeScreen() {
                   {payload && !payload.accepting_live_orders ? "NIGHT" : "LIVE"}
                 </Text>
               </Pressable>
-              <View style={styles.iconBtn}>
-                <Bell size={15} color="#FFFFFF" />
+              <Pressable
+                onPress={() => setAlertQuickOpen(true)}
+                style={[
+                  styles.iconBtn,
+                  alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+                ]}
+              >
+                {alertsMuted ? (
+                  <BellOff size={15} color="#FCD34D" />
+                ) : (
+                  <Bell size={15} color="#FFFFFF" />
+                )}
                 {(payload?.alerts.length ?? 0) > 0 ? (
                   <View style={styles.alertDot} />
                 ) : null}
-              </View>
+              </Pressable>
               <Pressable
                 onPress={() => router.push("/(owner)/settings")}
                 style={styles.avatarBox}
@@ -667,6 +719,23 @@ export default function OwnerHomeScreen() {
         alertId={activeAlertId}
         onClose={() => setActiveAlertId(null)}
         onResolved={loadHome}
+      />
+
+      <AlertQuickSettingsModal
+        visible={alertQuickOpen}
+        hotelId={activeHotelId}
+        role="owner"
+        muted={alertsMuted}
+        alertScope={alertScope}
+        onUpdated={(next) => {
+          setAlertsMuted(next.muted);
+          setCrimsonAlarmEnabled(next.crimson_alarm);
+          setAlertScope(
+            next.alert_scope === "all_alerts" ? "all_alerts" : "owner_only",
+          );
+        }}
+        onOpenFullSettings={() => router.push("/(owner)/settings/alerts")}
+        onClose={() => setAlertQuickOpen(false)}
       />
 
       <ConfirmModal

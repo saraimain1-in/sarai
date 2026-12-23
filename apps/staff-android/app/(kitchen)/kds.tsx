@@ -9,13 +9,16 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChevronDown, ChevronUp, Lock, LogOut } from "lucide-react-native";
+import { Bell, BellOff, ChevronDown, ChevronUp, Lock, LogOut } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
   kitchenHomePayloadSchema,
+  memberAlertPreferencesSchema,
   type KitchenHomePayload,
 } from "@sarai/shared";
+import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
+import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { formatElapsedLabel, isOrderLateOver20m } from "../../lib/desk-helpers";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
@@ -32,6 +35,8 @@ export default function KitchenKdsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showMorning, setShowMorning] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [alertsMuted, setAlertsMuted] = useState(false);
+  const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadKds = useCallback(async () => {
@@ -103,10 +108,37 @@ export default function KitchenKdsScreen() {
     };
   }, [hotelId]);
 
+  useEffect(() => {
+    if (!hotelId) return;
+    let active = true;
+    void supabase
+      .rpc("get_member_alert_preferences", {
+        p_hotel_id: hotelId,
+        p_role: "kitchen",
+      })
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const parsed = memberAlertPreferencesSchema.safeParse(data);
+        if (parsed.success) {
+          setAlertsMuted(parsed.data.muted);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [hotelId]);
+
   useIncomingOrderAlarm({
     hotelId,
     role: "kitchen",
-    acceptingLiveOrders: true,
+    acceptingLiveOrders: shouldRingStaffLiveOrder({
+      muted: alertsMuted,
+      acceptingLiveOrders: true,
+    }),
+    ordersSnapshot: payload?.live_orders ?? null,
+    onReconnect: () => {
+      void loadKdsRef.current();
+    },
   });
 
   const handleAdvanceStatus = async (
@@ -146,13 +178,32 @@ export default function KitchenKdsScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
         <View style={styles.topRow}>
-          <View style={{ flex: 1 }}>
+          <Pressable
+            onPress={() => router.push("/portfolio-hub")}
+            style={{ flex: 1 }}
+          >
             <Text style={styles.eyebrow}>
               KITCHEN KDS · {(activeStaff?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
-            <Text style={styles.title}>Live Orders</Text>
-          </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={styles.title}>Live Orders</Text>
+              <ChevronDown size={16} color="#FFFFFF" />
+            </View>
+          </Pressable>
           <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => setAlertQuickOpen(true)}
+              style={[
+                styles.iconBtn,
+                alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+              ]}
+            >
+              {alertsMuted ? (
+                <BellOff size={14} color="#FCD34D" />
+              ) : (
+                <Bell size={14} color="#FFFFFF" />
+              )}
+            </Pressable>
             {pairedDevice ? (
               <Pressable
                 onPress={() => {
@@ -317,6 +368,15 @@ export default function KitchenKdsScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      <AlertQuickSettingsModal
+        visible={alertQuickOpen}
+        hotelId={hotelId}
+        role="kitchen"
+        muted={alertsMuted}
+        onUpdated={(next) => setAlertsMuted(next.muted)}
+        onClose={() => setAlertQuickOpen(false)}
+      />
     </SafeAreaView>
   );
 }

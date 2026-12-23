@@ -15,6 +15,7 @@ import {
 } from "./staff-device";
 import { supabase } from "./supabase";
 import type {
+  ActiveMembershipSelection,
   OwnerMembershipSummary,
   StaffMembershipSummary,
 } from "./routing";
@@ -44,12 +45,14 @@ interface AppContextValue {
   profile: BootstrappedProfile | null;
   activeHotelId: string | null;
   activeHotel: OwnerMembershipSummary | null;
+  activeSelection: ActiveMembershipSelection | null;
   pairedDevice: PairedStaffDevice | null;
   pinUnlocked: boolean;
   activeStaff: ActiveStaffContext | null;
   bootstrapError: string | null;
   refreshProfile: () => Promise<BootstrappedProfile | null>;
   selectHotel: (hotelId: string | null) => void;
+  selectMembership: (selection: ActiveMembershipSelection | null) => void;
   setPairedSession: (device: PairedStaffDevice) => void;
   unlockPin: () => void;
   lockPin: () => void;
@@ -64,6 +67,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<BootstrappedProfile | null>(null);
   const [activeHotelId, setActiveHotelId] = useState<string | null>(null);
+  const [activeSelection, setActiveSelection] =
+    useState<ActiveMembershipSelection | null>(null);
   const [pairedDevice, setPairedDevice] = useState<PairedStaffDevice | null>(null);
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
@@ -73,6 +78,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!activeSession) {
         setProfile(null);
         setActiveHotelId(null);
+        setActiveSelection(null);
         setBootstrapError(null);
         return null;
       }
@@ -90,15 +96,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setProfile(nextProfile);
       setBootstrapError(null);
 
-      setActiveHotelId((prev) => {
+      // Keep activeHotelId/activeSelection only if still valid; NEVER auto-jump past /portfolio-hub
+      setActiveHotelId((prev) =>
+        prev && nextProfile.owner_memberships.some((m) => m.hotel_id === prev)
+          ? prev
+          : null,
+      );
+      setActiveSelection((prev) => {
+        if (!prev) return null;
         if (
-          prev &&
-          nextProfile.owner_memberships.some((m) => m.hotel_id === prev)
+          prev.role === "owner" &&
+          nextProfile.owner_memberships.some(
+            (m) => m.membership_id === prev.membership_id && m.hotel_id === prev.hotel_id,
+          )
         ) {
           return prev;
         }
-        if (nextProfile.owner_memberships.length === 1) {
-          return nextProfile.owner_memberships[0]!.hotel_id;
+        if (
+          prev.role !== "owner" &&
+          nextProfile.staff_memberships.some(
+            (m) =>
+              m.membership_id === prev.membership_id &&
+              m.hotel_id === prev.hotel_id &&
+              m.role === prev.role,
+          )
+        ) {
+          return prev;
         }
         return null;
       });
@@ -142,9 +165,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return fetchProfile(data.session);
   }, [fetchProfile]);
 
-  const selectHotel = useCallback((hotelId: string | null) => {
-    setActiveHotelId(hotelId);
-  }, []);
+  const selectHotel = useCallback(
+    (hotelId: string | null) => {
+      setActiveHotelId(hotelId);
+      if (!hotelId) {
+        setActiveSelection(null);
+        return;
+      }
+      const match = profile?.owner_memberships.find((m) => m.hotel_id === hotelId);
+      if (match) {
+        setActiveSelection({
+          membership_id: match.membership_id,
+          hotel_id: match.hotel_id,
+          role: "owner",
+        });
+      }
+    },
+    [profile],
+  );
+
+  const selectMembership = useCallback(
+    (selection: ActiveMembershipSelection | null) => {
+      setActiveSelection(selection);
+      setActiveHotelId(selection?.role === "owner" ? selection.hotel_id : null);
+    },
+    [],
+  );
 
   const setPairedSession = useCallback((device: PairedStaffDevice) => {
     setPairedDevice(device);
@@ -170,6 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setProfile(null);
       setActiveHotelId(null);
+      setActiveSelection(null);
       setPairedDevice(null);
       setPinUnlocked(false);
       setBootstrapError(null);
@@ -181,8 +228,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const activeHotel = useMemo(() => {
     if (!profile || !activeHotelId) return null;
     return (
-      profile.owner_memberships.find((m) => m.hotel_id === activeHotelId) ??
-      null
+      profile.owner_memberships.find((m) => m.hotel_id === activeHotelId) ?? null
     );
   }, [activeHotelId, profile]);
 
@@ -196,6 +242,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
         display_name: pairedDevice.displayName,
       };
     }
+    if (activeSelection && activeSelection.role !== "owner") {
+      const matched = profile?.staff_memberships.find(
+        (m) =>
+          m.membership_id === activeSelection.membership_id &&
+          m.hotel_id === activeSelection.hotel_id &&
+          m.role === activeSelection.role,
+      );
+      if (matched) {
+        return {
+          membership_id: matched.membership_id,
+          hotel_id: matched.hotel_id,
+          hotel_name: matched.hotel_name,
+          role: matched.role,
+          display_name:
+            matched.display_name ||
+            profile?.full_name ||
+            (matched.role === "kitchen" ? "Kitchen" : "Front Desk"),
+        };
+      }
+    }
     const primary = profile?.staff_memberships[0];
     if (primary) {
       return {
@@ -203,11 +269,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         hotel_id: primary.hotel_id,
         hotel_name: primary.hotel_name,
         role: primary.role,
-        display_name: profile?.full_name || (primary.role === "kitchen" ? "Kitchen" : "Front Desk"),
+        display_name:
+          primary.display_name ||
+          profile?.full_name ||
+          (primary.role === "kitchen" ? "Kitchen" : "Front Desk"),
       };
     }
     return null;
-  }, [pairedDevice, profile]);
+  }, [activeSelection, pairedDevice, profile]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -216,12 +285,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       activeHotelId,
       activeHotel,
+      activeSelection,
       pairedDevice,
       pinUnlocked,
       activeStaff,
       bootstrapError,
       refreshProfile,
       selectHotel,
+      selectMembership,
       setPairedSession,
       unlockPin,
       lockPin,
@@ -234,12 +305,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       activeHotelId,
       activeHotel,
+      activeSelection,
       pairedDevice,
       pinUnlocked,
       activeStaff,
       bootstrapError,
       refreshProfile,
       selectHotel,
+      selectMembership,
       setPairedSession,
       unlockPin,
       lockPin,

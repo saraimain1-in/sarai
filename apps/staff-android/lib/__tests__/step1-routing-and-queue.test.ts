@@ -52,7 +52,7 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
     ).toBe("/(auth)/welcome");
   });
 
-  it("routes staff-only memberships to Front Desk home or Kitchen KDS, and paired devices through staff-pin", () => {
+  it("forces profile onboarding (skippable email) before entering hub when recoverySetupCompleted=false", () => {
     expect(
       resolvePostAuthRoute({
         hasSession: true,
@@ -61,17 +61,17 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
         staffMemberships: [STAFF_1],
         activeHotelId: null,
       }),
-    ).toBe("/(desk)/home");
+    ).toBe("/(auth)/recovery-setup");
 
     expect(
       resolvePostAuthRoute({
         hasSession: true,
         recoverySetupCompleted: false,
-        ownerMemberships: [],
-        staffMemberships: [{ ...STAFF_1, role: "kitchen" }],
+        ownerMemberships: [HOTEL_1],
+        staffMemberships: [],
         activeHotelId: null,
       }),
-    ).toBe("/(kitchen)/kds");
+    ).toBe("/(auth)/recovery-setup");
 
     expect(
       resolvePostAuthRoute({
@@ -112,19 +112,7 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
     ).toBe("/(kitchen)/kds");
   });
 
-  it("forces Owner recovery setup before hotel creation or home (including pre-invited Co-Owner)", () => {
-    expect(
-      resolvePostAuthRoute({
-        hasSession: true,
-        recoverySetupCompleted: false,
-        ownerMemberships: [HOTEL_1],
-        staffMemberships: [],
-        activeHotelId: null,
-      }),
-    ).toBe("/(auth)/recovery-setup");
-  });
-
-  it("routes 0 owner -> create-hotel, 1 owner -> home, 2+ owners -> portfolio-hub", () => {
+  it("always lands on /portfolio-hub (never forced create-hotel) unless an explicit activeSelection is set", () => {
     expect(
       resolvePostAuthRoute({
         hasSession: true,
@@ -133,23 +121,13 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
         staffMemberships: [],
         activeHotelId: null,
       }),
-    ).toBe("/(onboarding)/create-hotel");
+    ).toBe("/portfolio-hub");
 
     expect(
       resolvePostAuthRoute({
         hasSession: true,
         recoverySetupCompleted: true,
         ownerMemberships: [HOTEL_1],
-        staffMemberships: [],
-        activeHotelId: null,
-      }),
-    ).toBe("/(owner)/home");
-
-    expect(
-      resolvePostAuthRoute({
-        hasSession: true,
-        recoverySetupCompleted: true,
-        ownerMemberships: [HOTEL_1, HOTEL_2],
         staffMemberships: [],
         activeHotelId: null,
       }),
@@ -162,6 +140,11 @@ describe("Post-auth routing state machine (with Invited Staff & Co-Owner guards)
         ownerMemberships: [HOTEL_1, HOTEL_2],
         staffMemberships: [],
         activeHotelId: HOTEL_2.hotel_id,
+        activeSelection: {
+          membership_id: HOTEL_2.membership_id,
+          hotel_id: HOTEL_2.hotel_id,
+          role: "owner",
+        },
       }),
     ).toBe("/(owner)/home");
   });

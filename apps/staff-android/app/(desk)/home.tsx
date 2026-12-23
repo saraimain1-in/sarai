@@ -13,7 +13,10 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  Bell,
+  BellOff,
   Check,
+  ChevronDown,
   Lock,
   LogOut,
   Moon,
@@ -26,13 +29,16 @@ import {
   SARAI_COLORS,
   SARAI_RADIUS,
   frontDeskHomePayloadSchema,
+  memberAlertPreferencesSchema,
   type FrontDeskHomePayload,
 } from "@sarai/shared";
+import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
 } from "../../components/RoomOperationalDrawer";
+import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import {
   formatBookingsSnapshotCard,
@@ -63,6 +69,8 @@ export default function FrontDeskHomeScreen() {
   const [prefillBooking, setPrefillBooking] = useState<PrefillBookingInput | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
+  const [alertsMuted, setAlertsMuted] = useState(false);
+  const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -188,10 +196,33 @@ export default function FrontDeskHomeScreen() {
       ? offline.pendingNightLockValue
       : (payload?.accepting_live_orders ?? true);
 
+  useEffect(() => {
+    if (!hotelId) return;
+    let active = true;
+    void supabase
+      .rpc("get_member_alert_preferences", {
+        p_hotel_id: hotelId,
+        p_role: "front_desk",
+      })
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const parsed = memberAlertPreferencesSchema.safeParse(data);
+        if (parsed.success) {
+          setAlertsMuted(parsed.data.muted);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [hotelId]);
+
   useIncomingOrderAlarm({
     hotelId,
     role: "front_desk",
-    acceptingLiveOrders: effectiveAcceptingOrders,
+    acceptingLiveOrders: shouldRingStaffLiveOrder({
+      muted: alertsMuted,
+      acceptingLiveOrders: effectiveAcceptingOrders,
+    }),
     roomLabelsById,
     ordersSnapshot: payload?.orders ?? null,
     onReconnect: () => {
@@ -298,14 +329,20 @@ export default function FrontDeskHomeScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.darkStage}>
           <View style={styles.topRow}>
-            <View style={{ flex: 1 }}>
+            <Pressable
+              onPress={() => router.push("/portfolio-hub")}
+              style={{ flex: 1 }}
+            >
               <Text style={styles.eyebrow}>
                 FRONT DESK · {(activeStaff?.display_name ?? "RECEPTION").toUpperCase()}
               </Text>
-              <Text style={styles.title} numberOfLines={1}>
-                {activeStaff?.hotel_name ?? "Sarai Property"}
-              </Text>
-            </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {activeStaff?.hotel_name ?? "Sarai Property"}
+                </Text>
+                <ChevronDown size={16} color="#FFFFFF" />
+              </View>
+            </Pressable>
             <View style={styles.headerActions}>
               <Pressable
                 onPress={() => setNightConfirmOpen(true)}
@@ -328,6 +365,20 @@ export default function FrontDeskHomeScreen() {
                   {effectiveAcceptingOrders ? "LIVE" : "NIGHT"}
                   {offline.pendingNightLockValue !== null ? " · Q" : ""}
                 </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setAlertQuickOpen(true)}
+                style={[
+                  styles.iconBtn,
+                  alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+                ]}
+              >
+                {alertsMuted ? (
+                  <BellOff size={14} color="#FCD34D" />
+                ) : (
+                  <Bell size={14} color="#FFFFFF" />
+                )}
               </Pressable>
 
               {pairedDevice ? (
@@ -644,6 +695,15 @@ export default function FrontDeskHomeScreen() {
         onMutated={loadDesk}
         executeOrQueue={offline.executeOrQueue}
       />
+      <AlertQuickSettingsModal
+        visible={alertQuickOpen}
+        hotelId={hotelId}
+        role="front_desk"
+        muted={alertsMuted}
+        onUpdated={(next) => setAlertsMuted(next.muted)}
+        onClose={() => setAlertQuickOpen(false)}
+      />
+
       <ConfirmModal
         visible={nightConfirmOpen}
         eyebrow="MASTER NIGHT LOCK"

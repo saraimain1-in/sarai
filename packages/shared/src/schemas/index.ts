@@ -900,6 +900,20 @@ export const forensicDayDetailSchema = z.strictObject({
   timeline: z.array(forensicTimelineEventSchema),
 });
 
+export const ownerAlertScopeSchema = z.enum(["owner_only", "all_alerts"]);
+
+export const memberAlertPreferencesSchema = z.strictObject({
+  membership_id: z.uuid(),
+  hotel_id: z.uuid(),
+  role: staffRoleSchema,
+  muted: z.boolean(),
+  alert_scope: z.enum(["owner_only", "all_alerts", "desk_only"]),
+  crimson_alarm: z.boolean(),
+});
+
+export type OwnerAlertScope = z.infer<typeof ownerAlertScopeSchema>;
+export type MemberAlertPreferences = z.infer<typeof memberAlertPreferencesSchema>;
+
 export const ownerAlertPreferencesSchema = z.strictObject({
   membership_id: z.uuid(),
   hotel_id: z.uuid(),
@@ -909,6 +923,8 @@ export const ownerAlertPreferencesSchema = z.strictObject({
     fcm: z.boolean(),
     telegram: z.boolean(),
     crimson_alarm: z.boolean(),
+    muted: z.boolean().default(false),
+    alert_scope: ownerAlertScopeSchema.default("owner_only"),
   }),
   fcm_token_registered: z.boolean(),
   recent_deliveries: z.array(

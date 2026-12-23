@@ -23,28 +23,23 @@ export default function WelcomeScreen() {
       </View>
 
       <View style={styles.bottom}>
-        <Text style={styles.eyebrow}>FOR INDEPENDENT HOTEL OWNERS</Text>
+        <Text style={styles.eyebrow}>OWNERS · FRONT DESK · KITCHEN</Text>
         <Text style={styles.headline}>Manage your hotel{"\n"}smartly.</Text>
         <Text style={styles.sub}>
-          Live occupancy, room-service QR intercom, and cash-pilferage alerts —
-          completely outside GST/accounting books.
+          One phone login for everyone. Manage your own property or join another
+          hotel as Front Desk or Kitchen — roles are assigned by each hotel owner.
         </Text>
 
         <Pressable
           onPress={() => router.push("/(auth)/phone-otp")}
           style={styles.primaryBtn}
         >
-          <Text style={styles.primaryBtnText}>Get Started  →</Text>
+          <Text style={styles.primaryBtnText}>Continue with Phone OTP  →</Text>
         </Pressable>
 
-        <Pressable
-          onPress={() => router.push("/(auth)/staff-pair")}
-          style={styles.staffLink}
-        >
-          <Text style={styles.staffLinkText}>
-            Staff Device? Pair with 6-Digit Code →
-          </Text>
-        </Pressable>
+        <Text style={styles.footerNote}>
+          Logout never removes you from any hotel until the owner revokes access.
+        </Text>
       </View>
     </SafeAreaView>
   );
@@ -130,16 +125,13 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkPrimary,
     letterSpacing: -0.1,
   },
-  staffLink: {
-    paddingVertical: 6,
+  footerNote: {
     borderTopWidth: 1,
     borderTopColor: SARAI_COLORS.hairlineDark,
     paddingTop: 14,
-  },
-  staffLinkText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkMutedOnDark,
-    letterSpacing: 0.4,
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 10,
+    lineHeight: 15,
+    color: "#71717A",
   },
 });
