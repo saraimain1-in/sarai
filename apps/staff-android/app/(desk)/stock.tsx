@@ -6,6 +6,7 @@ import { BellRing, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { DietaryBadge } from "../../components/DietaryBadge";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
 interface DeskMenuRow {
@@ -27,6 +28,7 @@ interface DeskRoomRow {
 export default function FrontDeskStockScreen() {
   const router = useRouter();
   const { activeStaff } = useAppContext();
+  const { t } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [tab, setTab] = useState<"menu" | "rooms">("menu");
@@ -152,24 +154,24 @@ export default function FrontDeskStockScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>GUARDED DESK CONTROLS · LOGGED</Text>
-        <Text style={styles.title}>Stock &amp; Rooms</Text>
+        <Text style={styles.eyebrow}>{t("desk.stockEyebrow")}</Text>
+        <Text style={styles.title}>{t("desk.stockTitle")}</Text>
         <View style={styles.tabRow}>
           <Pressable onPress={() => setTab("menu")} style={[styles.modeTab, tab === "menu" && styles.modeTabActive]}>
             <Text style={[styles.modeTabText, tab === "menu" && styles.modeTabTextActive]}>
-              MENU STOCK ({items.length})
+              {t("desk.stockTabMenu", { count: items.length })}
             </Text>
           </Pressable>
           <Pressable onPress={() => setTab("rooms")} style={[styles.modeTab, tab === "rooms" && styles.modeTabActive]}>
             <Text style={[styles.modeTabText, tab === "rooms" && styles.modeTabTextActive]}>
-              ROOM LABELS ({rooms.length})
+              {t("desk.stockTabRooms", { count: rooms.length })}
             </Text>
           </Pressable>
         </View>
         {tab === "menu" ? (
           <Pressable onPress={() => void handleTurnAllOn()} style={styles.turnOnBtn}>
             <Text style={styles.turnOnText}>
-              {outCount > 0 ? `${outCount} OUT · TURN ALL BACK ON` : "TURN ALL BACK ON"}
+              {outCount > 0 ? t("desk.stockTurnOnOut", { count: outCount }) : t("menu.turnAllOn")}
             </Text>
           </Pressable>
         ) : null}

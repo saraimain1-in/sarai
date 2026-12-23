@@ -14,7 +14,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ArrowLeft, Copy, MessageCircle, Printer } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { InfoTipButton } from "../../../components/InfoTipButton";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import {
   buildHotelCheckinQrUrl,
   buildHotelCheckinShareUrl,
@@ -32,6 +34,7 @@ export default function QrPrintScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
+  const { t } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
@@ -151,11 +154,18 @@ export default function QrPrintScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Pressable onPress={handleBack} style={styles.backBtn}>
-          <ArrowLeft size={18} color="#FFFFFF" />
-        </Pressable>
-        <Text style={styles.eyebrow}>VECTOR SVG · 4 STICKERS / A4 PAGE</Text>
-        <Text style={styles.title}>Print Wall QR Stickers</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <Pressable onPress={handleBack} style={[styles.backBtn, { marginBottom: 0 }]}>
+            <ArrowLeft size={18} color="#FFFFFF" />
+          </Pressable>
+          <InfoTipButton
+            title={t("info.qrTitle")}
+            body={t("info.qrBody")}
+            variant="dark"
+          />
+        </View>
+        <Text style={styles.eyebrow}>{t("qrPrint.eyebrow")}</Text>
+        <Text style={styles.title}>{t("qrPrint.title")}</Text>
         <Pressable
           disabled={printing || rooms.length === 0}
           onPress={() => void handlePrintPdf()}
@@ -167,7 +177,7 @@ export default function QrPrintScreen() {
             <Printer size={15} color="#0D0D0D" />
           )}
           <Text style={styles.printBtnText}>
-            PRINT / SAVE A4 PDF ({rooms.length} ROOMS)
+            {t("qrPrint.printAllBtn", { count: rooms.length })}
           </Text>
         </Pressable>
       </View>
@@ -177,11 +187,9 @@ export default function QrPrintScreen() {
 
         {checkinShortCode ? (
           <View style={styles.posterCard}>
-            <Text style={styles.posterEyebrow}>RECEPTION COUNTER · SELF CHECK-IN QR</Text>
-            <Text style={styles.posterTitle}>Hotel Self Check-in Poster</Text>
-            <Text style={styles.posterSub}>
-              Separate from in-room QRs. Guests scan at Reception to submit Police Register, ID photos &amp; signature for approval.
-            </Text>
+            <Text style={styles.posterEyebrow}>{t("qrPrint.posterEyebrow")}</Text>
+            <Text style={styles.posterTitle}>{t("qrPrint.posterTitle")}</Text>
+            <Text style={styles.posterSub}>{t("qrPrint.posterSub")}</Text>
             <View style={styles.posterRow}>
               {checkinQrData ? (
                 <View style={styles.posterQrWrap}>
@@ -237,12 +245,12 @@ export default function QrPrintScreen() {
               ) : (
                 <Printer size={13} color="#FFFFFF" />
               )}
-              <Text style={styles.posterPrintBtnText}>PRINT A4 COUNTER POSTER</Text>
+              <Text style={styles.posterPrintBtnText}>{t("qrPrint.printPosterBtn")}</Text>
             </Pressable>
           </View>
         ) : null}
 
-        <Text style={styles.sectionLabel}>IN-ROOM WALL QR STICKERS ({rooms.length})</Text>
+        <Text style={styles.sectionLabel}>{t("qrPrint.roomSection", { count: rooms.length })}</Text>
 
         {rooms.map((room) => {
           const url = buildRoomQrUrl(room.shortCode);

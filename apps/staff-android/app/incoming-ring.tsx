@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { setShowWhenLocked, stopAlarm } from "../modules/sarai-alarm";
 import { parseIncomingRingParams } from "../lib/alarm-payload";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 
 const UUID_REGEX =
@@ -14,6 +15,7 @@ const UUID_REGEX =
 export default function IncomingRingScreen() {
   useKeepAwake();
   const router = useRouter();
+  const { t } = useI18n();
   const params = useLocalSearchParams<{
     channel?: string;
     title?: string;
@@ -85,9 +87,7 @@ export default function IncomingRingScreen() {
             isTripwire ? styles.bandEyebrowDark : styles.bandEyebrowLight,
           ]}
         >
-          {isTripwire
-            ? "OWNER TRIPWIRE · owner_tripwire_v1"
-            : "URGENT ORDER · orders_urgent_v1"}
+          {isTripwire ? t("ring.ownerTripwire") : t("ring.incomingOrder")}
         </Text>
         <Text
           style={[
@@ -101,7 +101,7 @@ export default function IncomingRingScreen() {
 
       <View style={styles.body}>
         <Text style={styles.streamTag}>
-          USAGE_ALARM LOOP · 60S SAFETY AUTO-TIMEOUT
+          {t("ring.streamTag")}
         </Text>
         <Text style={styles.title}>{payload.title}</Text>
         <Text style={styles.subtitle}>{payload.subtitle}</Text>
@@ -116,10 +116,10 @@ export default function IncomingRingScreen() {
         >
           <Text style={styles.silenceBtnText}>
             {canOpenAlert
-              ? "SILENCE & OPEN ALERT →"
+              ? t("ring.openAlert")
               : canAcceptOrder
-                ? "SILENCE & ACCEPT ORDER →"
-                : "SILENCE & ACKNOWLEDGE →"}
+                ? t("ring.acceptOrder")
+                : t("ring.acknowledge")}
           </Text>
         </Pressable>
       </View>

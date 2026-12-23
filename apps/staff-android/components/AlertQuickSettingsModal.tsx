@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { Bell, BellOff, ChevronRight, X } from "lucide-react-native";
+import { ChevronRight, Volume2, VolumeX, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -77,9 +77,9 @@ export function AlertQuickSettingsModal({
           <View style={styles.header}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {muted ? (
-                <BellOff size={15} color="#FCD34D" />
+                <VolumeX size={16} color="#FCD34D" />
               ) : (
-                <Bell size={15} color="#FFFFFF" />
+                <Volume2 size={16} color="#FFFFFF" />
               )}
               <Text style={styles.eyebrow}>
                 {t("alerts.quickEyebrow")}
@@ -107,7 +107,7 @@ export function AlertQuickSettingsModal({
               </View>
               <View style={[styles.pill, muted && styles.pillMuted]}>
                 <Text style={[styles.pillText, muted && { color: "#FFFFFF" }]}>
-                  {muted ? "MUTED" : "ON"}
+                  {muted ? t("common.muted") : t("common.on")}
                 </Text>
               </View>
             </Pressable>
@@ -164,7 +164,7 @@ export function AlertQuickSettingsModal({
                         alertScope === "all_alerts" && { color: "#D4D4D8" },
                       ]}
                     >
-                      Owner tripwires + Desk orders &amp; check-ins
+                      {t("alerts.scopeAllAlertsSub")}
                     </Text>
                   </Pressable>
                 </View>
@@ -178,7 +178,7 @@ export function AlertQuickSettingsModal({
                     style={styles.fullLink}
                   >
                     <Text style={styles.fullLinkText}>
-                      TELEGRAM &amp; CHANNEL SETTINGS
+                      {t("alerts.openFull")}
                     </Text>
                     <ChevronRight size={14} color={SARAI_COLORS.inkPrimary} />
                   </Pressable>

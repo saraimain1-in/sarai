@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Bell, BellOff, ChevronDown, ChevronUp, Lock, LogOut } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Lock, LogOut, Volume2, VolumeX } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -186,10 +186,10 @@ export default function KitchenKdsScreen() {
             style={{ flex: 1 }}
           >
             <Text style={styles.eyebrow}>
-              KITCHEN KDS · {(activeStaff?.hotel_name ?? "HOTEL").toUpperCase()}
+              {t("kitchen.eyebrow")} · {(activeStaff?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={styles.title}>Live Orders</Text>
+              <Text style={styles.title}>{t("kitchen.title")}</Text>
               <ChevronDown size={16} color="#FFFFFF" />
             </View>
           </Pressable>
@@ -203,9 +203,9 @@ export default function KitchenKdsScreen() {
               ]}
             >
               {alertsMuted ? (
-                <BellOff size={14} color="#FCD34D" />
+                <VolumeX size={15} color="#FCD34D" />
               ) : (
-                <Bell size={14} color="#FFFFFF" />
+                <Volume2 size={15} color="#FFFFFF" />
               )}
             </Pressable>
             {pairedDevice ? (
@@ -230,7 +230,7 @@ export default function KitchenKdsScreen() {
             <Text style={styles.snapLabel}>{t("kitchen.newOrders")}</Text>
             <Text style={styles.snapValue}>{payload?.snapshot.new_orders ?? 0}</Text>
             <Text style={[styles.snapSub, lateCount > 0 && { color: "#FCA5A5" }]}>
-              {lateCount > 0 ? t("kitchen.lateCount", { count: lateCount }) : "on time"}
+              {lateCount > 0 ? t("kitchen.lateCount", { count: lateCount }) : t("kitchen.onTime")}
             </Text>
           </View>
           <View style={styles.snapCard}>
@@ -238,7 +238,7 @@ export default function KitchenKdsScreen() {
             <Text style={styles.snapValue}>
               {payload?.snapshot.preparing_orders ?? 0}
             </Text>
-            <Text style={styles.snapSub}>active stove</Text>
+            <Text style={styles.snapSub}>{t("kitchen.activeStove")}</Text>
           </View>
           <View style={styles.snapCard}>
             <Text style={styles.snapLabel}>{t("kitchen.doneToday")}</Text>
@@ -270,7 +270,7 @@ export default function KitchenKdsScreen() {
               ord.status === "new"
                 ? { label: t("kitchen.accept"), status: "preparing" as const }
                 : ord.status === "preparing"
-                  ? { label: "MARK READY →", status: "ready" as const }
+                  ? { label: t("kitchen.markReady"), status: "ready" as const }
                   : { label: t("kitchen.markDelivered"), status: "delivered" as const };
 
             return (

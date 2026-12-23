@@ -18,11 +18,13 @@ import {
   ownerRecoverySetupSchema,
 } from "@sarai/shared";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
 export default function RecoverySetupScreen() {
   const router = useRouter();
   const { session, profile, refreshProfile } = useAppContext();
+  const { t } = useI18n();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
   const [recoveryEmail, setRecoveryEmail] = useState(
@@ -129,16 +131,16 @@ export default function RecoverySetupScreen() {
             </Pressable>
           ) : null}
           <Text style={styles.eyebrow}>
-            {generatedCode ? "SAVE RECOVERY CODE ONCE" : "LOGIN SUCCESSFUL"}
+            {generatedCode ? t("auth.profileSavedTitle") : t("auth.profileSetupEyebrow")}
           </Text>
           <Text style={styles.title}>
             {generatedCode
-              ? "SIM-loss backup key"
-              : "Set up your profile"}
+              ? t("auth.recoveryCodeTitle")
+              : t("auth.profileSetupTitle")}
           </Text>
           {!generatedCode ? (
             <Text style={styles.subDark}>
-              Recovery email is optional — skip now and add it anytime from your home hub.
+              {t("auth.profileSetupSub")}
             </Text>
           ) : null}
         </View>
@@ -146,7 +148,7 @@ export default function RecoverySetupScreen() {
         <View style={styles.lightSheet}>
           {!generatedCode ? (
             <>
-              <Text style={styles.label}>YOUR FULL NAME</Text>
+              <Text style={styles.label}>{t("auth.recoveryNameLabel")}</Text>
               <TextInput
                 style={styles.input}
                 value={fullName}
@@ -155,7 +157,7 @@ export default function RecoverySetupScreen() {
                 placeholderTextColor="#A1A1AA"
               />
 
-              <Text style={styles.label}>RECOVERY EMAIL (OPTIONAL · RECOMMENDED)</Text>
+              <Text style={styles.label}>{t("auth.recoveryEmailLabel")}</Text>
               <TextInput
                 style={styles.input}
                 value={recoveryEmail}
@@ -169,8 +171,7 @@ export default function RecoverySetupScreen() {
               <View style={styles.noteBox}>
                 <ShieldAlert size={16} color={SARAI_COLORS.amberBg} />
                 <Text style={styles.noteText}>
-                  If your SIM is ever lost, your Recovery Email + 8-character
-                  Recovery Code lets you reclaim your properties without losing data.
+                  {t("auth.recoveryNote")}
                 </Text>
               </View>
 
@@ -184,7 +185,7 @@ export default function RecoverySetupScreen() {
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.ctaText}>Save &amp; Generate Recovery Code  →</Text>
+                  <Text style={styles.ctaText}>{t("auth.recoverySaveBtn")}</Text>
                 )}
               </Pressable>
 
@@ -193,15 +194,13 @@ export default function RecoverySetupScreen() {
                 onPress={() => void handleSkipEmail()}
                 style={[styles.skipBtn, loading && { opacity: 0.5 }]}
               >
-                <Text style={styles.skipBtnText}>Skip Email for Now  →</Text>
+                <Text style={styles.skipBtnText}>{t("auth.recoverySkipBtn")}</Text>
               </Pressable>
             </>
           ) : (
             <>
               <Text style={styles.body}>
-                Save this 8-character Recovery Code somewhere safe (WhatsApp
-                notes, email, or physical safe). For security, we store only a
-                salted bcrypt hash — it cannot be shown again.
+                {t("auth.recoveryCodeBody")}
               </Text>
 
               <View style={styles.codeBox}>
@@ -213,7 +212,7 @@ export default function RecoverySetupScreen() {
                     <Copy size={14} color="#FFFFFF" />
                   )}
                   <Text style={styles.copyBtnText}>
-                    {copied ? "COPIED" : "COPY"}
+                    {copied ? t("common.copied") : t("common.copyLink")}
                   </Text>
                 </Pressable>
               </View>
@@ -231,7 +230,7 @@ export default function RecoverySetupScreen() {
                   {confirmedSaved ? <Check size={12} color="#FFFFFF" /> : null}
                 </View>
                 <Text style={styles.confirmText}>
-                  I have saved my Recovery Code safely.
+                  {t("auth.recoveryConfirm")}
                 </Text>
               </Pressable>
 
@@ -246,7 +245,7 @@ export default function RecoverySetupScreen() {
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.ctaText}>Go to Home Hub  →</Text>
+                  <Text style={styles.ctaText}>{t("auth.goHomeHub")}</Text>
                 )}
               </Pressable>
             </>

@@ -9,6 +9,7 @@ import {
 } from "@sarai/shared";
 import { DietaryBadge } from "../../components/DietaryBadge";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
 interface KitchenStockRow {
@@ -21,6 +22,7 @@ interface KitchenStockRow {
 
 export default function KitchenStockScreen() {
   const { activeStaff } = useAppContext();
+  const { t } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [items, setItems] = useState<KitchenStockRow[]>([]);
@@ -85,13 +87,13 @@ export default function KitchenStockScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>KITCHEN STOCK · ZERO PRICE EDITING</Text>
-        <Text style={styles.title}>Availability</Text>
+        <Text style={styles.eyebrow}>{t("kitchen.stockEyebrow")}</Text>
+        <Text style={styles.title}>{t("kitchen.stockTitle")}</Text>
         <Pressable onPress={() => void handleTurnAllOn()} style={styles.turnOnBtn}>
           <Text style={styles.turnOnText}>
             {outCount > 0
-              ? `${outCount} ITEMS OUT OF STOCK · TURN ALL BACK ON`
-              : "ALL ITEMS IN STOCK · TURN ALL ON"}
+              ? t("kitchen.stockOutTurnOn", { count: outCount })
+              : t("kitchen.stockAllInOn")}
           </Text>
         </Pressable>
       </View>
@@ -166,7 +168,7 @@ export default function KitchenStockScreen() {
                     item.is_available ? styles.inStockText : styles.outStockText,
                   ]}
                 >
-                  {item.is_available ? "IN STOCK" : "OUT"}
+                  {item.is_available ? t("menu.inStock") : t("kitchen.stockOutShort")}
                 </Text>
               </Pressable>
             </View>

@@ -13,6 +13,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyRound, Plus, ShieldAlert, X } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { BrandMark } from "../components/BrandMark";
 import { LanguageToggle } from "../components/LanguageToggle";
 import { useAppContext } from "../lib/app-context";
 import { useI18n } from "../lib/i18n";
@@ -167,10 +168,13 @@ export default function PortfolioHubScreen() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}>
         <View style={styles.darkStage}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-            <Text style={styles.eyebrow}>
-              {t("hub.eyebrow")} · {(profile?.full_name || "SARAI USER").toUpperCase()}
-            </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <BrandMark size={24} />
+              <Text style={[styles.eyebrow, { marginBottom: 0 }]}>
+                {t("hub.eyebrow")} · {(profile?.full_name || "SARAI USER").toUpperCase()}
+              </Text>
+            </View>
             <LanguageToggle variant="dark" />
           </View>
           <Text style={styles.title}>{t("hub.title")}</Text>
@@ -199,11 +203,13 @@ export default function PortfolioHubScreen() {
                     <View style={{ flex: 1 }}>
                       <View style={styles.badgeLine}>
                         <View style={styles.ownerRolePill}>
-                          <Text style={styles.ownerRoleText}>OWNER</Text>
+                          <Text style={styles.ownerRoleText}>{t("hub.roleOwner")}</Text>
                         </View>
                         <Text style={styles.hotelCity}>
                           {hotel.city.toUpperCase()} ·{" "}
-                          {hotel.active_season === "peak_season" ? "PEAK" : "OFF"}
+                          {hotel.active_season === "peak_season"
+                            ? t("hub.seasonPeak")
+                            : t("hub.seasonOff")}
                         </Text>
                       </View>
                       <Text style={styles.hotelName}>{hotel.name}</Text>
@@ -211,32 +217,33 @@ export default function PortfolioHubScreen() {
                     {hotel.open_alerts_count > 0 ? (
                       <View style={styles.alertBadge}>
                         <Text style={styles.alertBadgeText}>
-                          {hotel.open_alerts_count} ALERT
-                          {hotel.open_alerts_count === 1 ? "" : "S"}
+                          {hotel.open_alerts_count === 1
+                            ? t("hub.alertBadge", { count: hotel.open_alerts_count })
+                            : t("hub.alertsBadge", { count: hotel.open_alerts_count })}
                         </Text>
                       </View>
                     ) : (
                       <View style={styles.okBadge}>
-                        <Text style={styles.okBadgeText}>CLEAR</Text>
+                        <Text style={styles.okBadgeText}>{t("hub.clearBadge")}</Text>
                       </View>
                     )}
                   </View>
 
                   <View style={styles.statsRow}>
                     <View style={styles.statCell}>
-                      <Text style={styles.statLabel}>LOGGED REV.</Text>
+                      <Text style={styles.statLabel}>{t("hub.statLoggedRev")}</Text>
                       <Text style={styles.statVal}>
                         ₹{Number(hotel.logged_revenue_today).toLocaleString("en-IN")}
                       </Text>
                     </View>
                     <View style={styles.statCell}>
-                      <Text style={styles.statLabel}>ROOMS</Text>
+                      <Text style={styles.statLabel}>{t("hub.statRooms")}</Text>
                       <Text style={styles.statVal}>
                         {hotel.occupied_rooms}/{hotel.total_rooms}
                       </Text>
                     </View>
                     <View style={styles.statCell}>
-                      <Text style={styles.statLabel}>ORDERS</Text>
+                      <Text style={styles.statLabel}>{t("hub.statOrders")}</Text>
                       <Text style={styles.statVal}>{hotel.active_orders_count}</Text>
                     </View>
                   </View>
@@ -260,7 +267,7 @@ export default function PortfolioHubScreen() {
                           ]}
                         >
                           <Text style={styles.ownerRoleText}>
-                            {mem.role === "kitchen" ? "KITCHEN" : "FRONT DESK"}
+                            {mem.role === "kitchen" ? t("hub.roleKitchen") : t("hub.roleFrontDesk")}
                           </Text>
                         </View>
                         {mem.city ? (
@@ -269,13 +276,13 @@ export default function PortfolioHubScreen() {
                       </View>
                       <Text style={styles.hotelName}>{mem.hotel_name}</Text>
                     </View>
-                    <Text style={styles.openArrow}>OPEN →</Text>
+                    <Text style={styles.openArrow}>{t("hub.openArrow")}</Text>
                   </View>
 
                   <View style={styles.statsRow}>
                     {mem.role === "front_desk" ? (
                       <View style={styles.statCell}>
-                        <Text style={styles.statLabel}>ROOMS</Text>
+                        <Text style={styles.statLabel}>{t("hub.statRooms")}</Text>
                         <Text style={styles.statVal}>
                           {mem.occupied_rooms ?? 0}/{mem.total_rooms ?? 0}
                         </Text>
@@ -283,7 +290,7 @@ export default function PortfolioHubScreen() {
                     ) : null}
                     <View style={styles.statCell}>
                       <Text style={styles.statLabel}>
-                        {mem.role === "kitchen" ? "KITCHEN ORDERS" : "ACTIVE ORDERS"}
+                        {mem.role === "kitchen" ? t("hub.statKitchenOrders") : t("hub.statActiveOrders")}
                       </Text>
                       <Text style={styles.statVal}>{mem.active_orders_count ?? 0}</Text>
                     </View>
@@ -294,7 +301,7 @@ export default function PortfolioHubScreen() {
           )}
 
           {/* TWO PRIMARY ACTION CARDS: ADD HOTEL & JOIN HOTEL */}
-          <Text style={styles.sectionEyebrow}>GET STARTED OR ADD ACCESS</Text>
+          <Text style={styles.sectionEyebrow}>{t("hub.sectionEyebrow")}</Text>
 
           <Pressable
             onPress={() => router.push("/(onboarding)/create-hotel")}
@@ -304,10 +311,8 @@ export default function PortfolioHubScreen() {
               <Plus size={18} color="#0A0A0A" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.actionTitleDark}>Add Hotel</Text>
-              <Text style={styles.actionSubDark}>
-                Register your own hotel as Owner &amp; generate Wall QRs
-              </Text>
+              <Text style={styles.actionTitleDark}>{t("hub.addHotelTitle")}</Text>
+              <Text style={styles.actionSubDark}>{t("hub.addHotelBody")}</Text>
             </View>
           </Pressable>
 
@@ -322,15 +327,13 @@ export default function PortfolioHubScreen() {
               <KeyRound size={18} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.actionTitleLight}>Join Hotel</Text>
-              <Text style={styles.actionSubLight}>
-                Enter the 6-digit code shared by a hotel owner (Front Desk / Kitchen / Co-Owner)
-              </Text>
+              <Text style={styles.actionTitleLight}>{t("hub.joinHotelTitle")}</Text>
+              <Text style={styles.actionSubLight}>{t("hub.joinHotelBody")}</Text>
             </View>
           </Pressable>
 
           <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
-            <Text style={styles.signOutText}>SIGN OUT</Text>
+            <Text style={styles.signOutText}>{t("common.signOut")}</Text>
           </Pressable>
 
           {/* SKIPPED EMAIL REMINDER — ALWAYS AT THE VERY END OF ALL CARDS */}
@@ -342,15 +345,12 @@ export default function PortfolioHubScreen() {
               <View style={styles.recoveryTop}>
                 <ShieldAlert size={16} color={SARAI_COLORS.amberBg} />
                 <Text style={styles.recoveryEyebrow}>
-                  ACCOUNT RECOVERY · RECOMMENDED
+                  {t("auth.recoveryEyebrow")}
                 </Text>
               </View>
-              <Text style={styles.recoveryTitle}>Add Your Email ID</Text>
-              <Text style={styles.recoveryBody}>
-                You skipped recovery email during signup. Add one now to protect
-                your hotels in case you ever lose your SIM card.
-              </Text>
-              <Text style={styles.recoveryCta}>ADD EMAIL ID →</Text>
+              <Text style={styles.recoveryTitle}>{t("hub.missingEmailTitle")}</Text>
+              <Text style={styles.recoveryBody}>{t("hub.missingEmailBody")}</Text>
+              <Text style={styles.recoveryCta}>{t("hub.missingEmailCta")}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -366,16 +366,13 @@ export default function PortfolioHubScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalEyebrow}>JOIN HOTEL WITH CODE</Text>
+              <Text style={styles.modalEyebrow}>{t("hub.joinModalTitle")}</Text>
               <Pressable onPress={() => setJoinOpen(false)}>
                 <X size={16} color="#FFFFFF" />
               </Pressable>
             </View>
             <View style={{ padding: 18 }}>
-              <Text style={styles.modalBody}>
-                Ask your hotel owner to invite you and share the 6-digit code
-                from Staff &amp; Pairing Codes. Your own hotels stay untouched.
-              </Text>
+              <Text style={styles.modalBody}>{t("hub.joinModalSub")}</Text>
               <TextInput
                 style={styles.codeInput}
                 value={joinCode}
@@ -394,7 +391,7 @@ export default function PortfolioHubScreen() {
                 {joinBusy ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.modalSubmitText}>JOIN HOTEL →</Text>
+                  <Text style={styles.modalSubmitText}>{t("hub.joinSubmit")}</Text>
                 )}
               </Pressable>
             </View>

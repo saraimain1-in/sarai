@@ -19,11 +19,13 @@ import {
   supabasePhoneOtpProvider,
 } from "../../lib/auth-otp";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { isLocalDevSupabase } from "../../lib/supabase";
 
 export default function PhoneOtpScreen() {
   const router = useRouter();
   const { refreshProfile } = useAppContext();
+  const { t } = useI18n();
 
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phoneInput, setPhoneInput] = useState("");
@@ -83,12 +85,12 @@ export default function PhoneOtpScreen() {
             </Pressable>
 
             <Text style={styles.eyebrow}>
-              {step === "phone" ? "OWNER LOGIN · +91 ONLY" : "VERIFY YOUR NUMBER"}
+              {step === "phone" ? t("auth.phoneEyebrow") : t("auth.verifyEyebrow")}
             </Text>
             <Text style={styles.title}>
               {step === "phone"
-                ? "Enter mobile number"
-                : `Enter the OTP sent to`}
+                ? t("auth.enterPhoneTitle")
+                : t("auth.enterOtpTitle")}
             </Text>
             {step === "otp" ? (
               <Text style={styles.phoneEcho}>{normalizedPhone}</Text>
@@ -98,7 +100,7 @@ export default function PhoneOtpScreen() {
           <View style={styles.lightSheet}>
             {step === "phone" ? (
               <>
-                <Text style={styles.label}>INDIAN MOBILE NUMBER</Text>
+                <Text style={styles.label}>{t("auth.phoneFieldLabel")}</Text>
                 <View style={styles.phoneRow}>
                   <View style={styles.prefixBox}>
                     <Text style={styles.prefixText}>+91</Text>
@@ -149,13 +151,13 @@ export default function PhoneOtpScreen() {
                   {loading ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.ctaText}>Send OTP  →</Text>
+                    <Text style={styles.ctaText}>{t("auth.otpSendBtn")}</Text>
                   )}
                 </Pressable>
               </>
             ) : (
               <>
-                <Text style={styles.label}>6-DIGIT OTP CODE</Text>
+                <Text style={styles.label}>{t("auth.otpCodeLabel")}</Text>
                 <TextInput
                   style={styles.otpInput}
                   value={otp}
@@ -186,8 +188,8 @@ export default function PhoneOtpScreen() {
                   style={styles.resendWrap}
                 >
                   <Text style={styles.resendText}>
-                    Didn&apos;t receive OTP?{" "}
-                    <Text style={styles.resendLink}>Resend OTP</Text>
+                    {t("auth.resendPrompt")}{" "}
+                    <Text style={styles.resendLink}>{t("auth.resendLink")}</Text>
                   </Text>
                 </Pressable>
 
@@ -201,7 +203,7 @@ export default function PhoneOtpScreen() {
                   {loading ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.ctaText}>Proceed  →</Text>
+                    <Text style={styles.ctaText}>{t("auth.proceedBtn")}</Text>
                   )}
                 </Pressable>
               </>

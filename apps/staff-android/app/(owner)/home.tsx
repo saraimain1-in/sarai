@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ArrowRight, Bell, BellOff, ChevronDown, Moon, QrCode, Sun } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, ChevronDown, Moon, QrCode, Sun, Volume2, VolumeX } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -274,9 +274,10 @@ export default function OwnerHomeScreen() {
       payload
         ? buildOwnerActionQueue(payload, {
             missingRecoveryEmail: !profile?.recovery_email,
+            t,
           })
         : [],
-    [payload, profile?.recovery_email],
+    [payload, profile?.recovery_email, t],
   );
 
   const filteredRooms = useMemo(
@@ -395,9 +396,9 @@ export default function OwnerHomeScreen() {
                 ]}
               >
                 {alertsMuted ? (
-                  <BellOff size={15} color="#FCD34D" />
+                  <VolumeX size={16} color="#FCD34D" />
                 ) : (
-                  <Bell size={15} color="#FFFFFF" />
+                  <Volume2 size={16} color="#FFFFFF" />
                 )}
                 {(payload?.alerts.length ?? 0) > 0 ? (
                   <View style={styles.alertDot} />
@@ -414,8 +415,8 @@ export default function OwnerHomeScreen() {
 
           {/* 3-CARD SNAPSHOT (Explicitly LOGGED REV., never EARNING) */}
           <View style={styles.snapshotHeader}>
-            <Text style={styles.sectionEyebrow}>TODAY&apos;S SNAPSHOT</Text>
-            <Text style={styles.liveTag}>● LIVE</Text>
+            <Text style={styles.sectionEyebrow}>{t("owner.snapshot")}</Text>
+            <Text style={styles.liveTag}>{t("owner.liveTag")}</Text>
           </View>
 
           {loading ? (
@@ -457,11 +458,11 @@ export default function OwnerHomeScreen() {
               {/* PRIORITY ACTION QUEUE (88% / 12% peek carousel) */}
               <View style={styles.queueHeader}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Text style={styles.sectionEyebrow}>ACTION QUEUE</Text>
+                  <Text style={styles.sectionEyebrow}>{t("owner.actionQueue")}</Text>
                   {payload.alerts.length > 0 ? (
                     <View style={styles.tripwireBadge}>
                       <Text style={styles.tripwireBadgeText}>
-                        {payload.alerts.length} TRIPWIRE
+                        {t("owner.alertCountBadge", { count: payload.alerts.length })}
                       </Text>
                     </View>
                   ) : null}
@@ -704,12 +705,14 @@ export default function OwnerHomeScreen() {
                     numberOfLines={1}
                   >
                     {flagged
-                      ? "FLAGGED"
+                      ? t("owner.statusFlagged")
                       : isDoNotBook
-                        ? "DO NOT BOOK"
+                        ? t("owner.statusDoNotBook")
                         : occupied
                           ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
-                          : room.status}
+                          : room.status === "cleaning"
+                            ? t("owner.statusCleaning")
+                            : t("owner.statusVacant")}
                   </Text>
                   {orderBadge ? (
                     <View style={styles.orderBadge}>
@@ -794,7 +797,7 @@ export default function OwnerHomeScreen() {
 
       <ConfirmModal
         visible={nightConfirmOpen}
-        eyebrow="MASTER NIGHT LOCK"
+        eyebrow={t("owner.nightLockEyebrow")}
         title={
           payload?.accepting_live_orders
             ? t("owner.nightLockTitlePause")

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   GUEST_CUSTOMIZATION_CHIPS,
   formatInr,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/guest-session";
 
 interface GuestCartDrawerProps {
+  lang?: GuestLang;
   kitchenLines: CartLine[];
   roomServiceLines: CartLine[];
   totalCount: number;
@@ -28,6 +30,7 @@ interface GuestCartDrawerProps {
 }
 
 export function GuestCartDrawer({
+  lang = "en",
   kitchenLines,
   roomServiceLines,
   totalCount,
@@ -82,14 +85,14 @@ export function GuestCartDrawer({
         >
           <div className="text-left">
             <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]">
-              {totalCount} {totalCount === 1 ? "ITEM" : "ITEMS"} · {formatInr(totalAmount)}
+              {totalCount} {totalCount === 1 ? tGuest(lang, "cart.item") : tGuest(lang, "cart.items")} · {formatInr(totalAmount)}
             </p>
             <p className="font-mono-tabular text-[9px] uppercase tracking-[0.12em] text-[#A1A1AA]">
-              {acceptingLiveOrders ? "LIVE ORDER" : "MORNING PRE-ORDER"}
+              {acceptingLiveOrders ? tGuest(lang, "cart.liveOrder") : tGuest(lang, "cart.morningOrder")}
             </p>
           </div>
           <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em]">
-            VIEW CART →
+            {tGuest(lang, "cart.viewCart")}
           </span>
         </button>
       </div>
@@ -110,10 +113,10 @@ export function GuestCartDrawer({
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#EBEBEB]">
               <div>
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B]">
-                  {acceptingLiveOrders ? "REVIEW ORDER" : "MORNING PRE-ORDER CART"}
+                  {acceptingLiveOrders ? tGuest(lang, "cart.reviewOrder") : tGuest(lang, "cart.morningCart")}
                 </p>
                 <h2 className="text-[20px] font-extrabold tracking-[-0.025em]">
-                  Your Cart ({totalCount})
+                  {tGuest(lang, "cart.yourCart", { count: totalCount })}
                 </h2>
               </div>
               <button
@@ -122,15 +125,15 @@ export function GuestCartDrawer({
                 onClick={() => setDrawerOpen(false)}
                 className="h-9 px-3 border border-[#EBEBEB] font-mono-tabular text-[11px] font-bold uppercase text-[#52525B]"
               >
-                CLOSE
+                {tGuest(lang, "room.close")}
               </button>
             </div>
 
             {kitchenLines.length > 0 ? (
               <div className="mt-4">
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-2">
-                  KITCHEN ({kitchenLines.length})
-                  {!acceptingLiveOrders ? " · SCHEDULED FOR MORNING" : ""}
+                  {tGuest(lang, "cart.kitchen", { count: kitchenLines.length })}
+                  {!acceptingLiveOrders ? tGuest(lang, "cart.scheduledMorning") : ""}
                 </p>
                 <div className="divide-y divide-[#EBEBEB] border-y border-[#EBEBEB]">
                   {kitchenLines.map((line) => (
@@ -148,7 +151,7 @@ export function GuestCartDrawer({
             {roomServiceLines.length > 0 ? (
               <div className="mt-4">
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-2">
-                  ROOM SERVICE ({roomServiceLines.length}) · FRONT DESK
+                  {tGuest(lang, "cart.roomService", { count: roomServiceLines.length })}
                 </p>
                 <div className="divide-y divide-[#EBEBEB] border-y border-[#EBEBEB]">
                   {roomServiceLines.map((line) => (
@@ -167,19 +170,19 @@ export function GuestCartDrawer({
             {needsSlot ? (
               <div className="mt-4 border border-[#D97706] bg-[#FFFBEB] p-3.5">
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#92400E] mb-2">
-                  SELECT MORNING DELIVERY SLOT
+                  {tGuest(lang, "cart.selectSlot")}
                 </p>
                 {noSlotsAvailable ? (
                   <div>
                     <p className="text-[12px] text-[#92400E] leading-[1.45] mb-2.5">
-                      No morning pre-order slots fit before checkout time. Please call Reception directly for breakfast assistance.
+                      {tGuest(lang, "cart.noSlots")}
                     </p>
                     {receptionPhone ? (
                       <a
                         href={`tel:${receptionPhone}`}
                         className="inline-flex items-center justify-center w-full h-10 bg-[#92400E] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
                       >
-                        CALL RECEPTION ({receptionPhone})
+                        {tGuest(lang, "room.callReceptionPhone", { phone: receptionPhone })}
                       </a>
                     ) : null}
                   </div>
@@ -210,7 +213,7 @@ export function GuestCartDrawer({
             {/* Quick Customization Chips + 1-line note */}
             <div className="mt-4">
               <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-2">
-                CUSTOMIZE REQUEST
+                {tGuest(lang, "cart.customize")}
               </p>
               <div className="flex flex-wrap gap-1.5 mb-2.5">
                 {GUEST_CUSTOMIZATION_CHIPS.map((chip) => {
@@ -236,7 +239,7 @@ export function GuestCartDrawer({
                 maxLength={140}
                 value={freeNote}
                 onChange={(e) => setFreeNote(e.target.value)}
-                placeholder="Optional 1-line note (e.g. extra cups, serve hot)"
+                placeholder={tGuest(lang, "cart.notePlaceholder")}
                 className="w-full h-10 px-3 border border-[#D4D4D8] bg-white text-[#0D0D0D] text-[13px] focus:outline-none focus:border-[#0A0A0A]"
               />
             </div>
@@ -249,10 +252,10 @@ export function GuestCartDrawer({
 
             <div className="mt-4 pt-3 border-t border-[#EBEBEB] flex items-center justify-between mb-3">
               <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
-                TOTAL AMOUNT
+                {tGuest(lang, "cart.total")}
               </span>
               <span className="font-mono-tabular text-[18px] font-bold text-[#0D0D0D]">
-                {totalAmount > 0 ? formatInr(totalAmount) : "FREE"}
+                {totalAmount > 0 ? formatInr(totalAmount) : tGuest(lang, "menu.free")}
               </span>
             </div>
 
@@ -264,10 +267,10 @@ export function GuestCartDrawer({
               className="w-full h-12 bg-[#0A0A0A] text-white font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em] disabled:opacity-50"
             >
               {submitting
-                ? "SENDING..."
+                ? tGuest(lang, "cart.sending")
                 : acceptingLiveOrders
-                  ? "PLACE ORDER →"
-                  : "SCHEDULE MORNING ORDER →"}
+                  ? tGuest(lang, "cart.placeOrder")
+                  : tGuest(lang, "cart.scheduleOrder")}
             </button>
           </div>
         </div>

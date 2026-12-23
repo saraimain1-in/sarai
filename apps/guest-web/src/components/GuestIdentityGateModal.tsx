@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import { normalizeGuestPhoneClient } from "@/lib/guest-session";
 
 export interface IdentitySubmitValue {
@@ -10,6 +11,7 @@ export interface IdentitySubmitValue {
 }
 
 interface GuestIdentityGateModalProps {
+  lang?: GuestLang;
   open: boolean;
   actionTitle: string;
   roomLabel: string;
@@ -21,6 +23,7 @@ interface GuestIdentityGateModalProps {
 }
 
 export function GuestIdentityGateModal({
+  lang = "en",
   open,
   actionTitle,
   roomLabel,
@@ -42,12 +45,12 @@ export function GuestIdentityGateModal({
     e.preventDefault();
     const cleanName = name.trim();
     if (!cleanName) {
-      setLocalError("Please enter your name.");
+      setLocalError(tGuest(lang, "gate.errName"));
       return;
     }
     const normalized = normalizeGuestPhoneClient(phoneDigits);
     if (!normalized) {
-      setLocalError("Enter a valid 10-digit Indian WhatsApp number.");
+      setLocalError(tGuest(lang, "gate.errPhone"));
       return;
     }
     setLocalError(null);
@@ -71,7 +74,7 @@ export function GuestIdentityGateModal({
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
             <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B] mb-1">
-              ONE-TIME ROOM CHECK · ROOM {roomLabel}
+              {tGuest(lang, "gate.eyebrow", { room: roomLabel })}
             </p>
             <h2
               id="identity-gate-title"
@@ -86,13 +89,12 @@ export function GuestIdentityGateModal({
             disabled={submitting}
             className="h-9 px-3 border border-[#EBEBEB] font-mono-tabular text-[11px] font-bold uppercase text-[#52525B] hover:text-[#0D0D0D]"
           >
-            CLOSE
+            {tGuest(lang, "room.close")}
           </button>
         </div>
 
         <p className="text-[13px] text-[#52525B] leading-[1.45] mb-4">
-          Enter your name and WhatsApp number once to verify your room session at{" "}
-          <span className="font-semibold text-[#0D0D0D]">{hotelName}</span>.
+          {tGuest(lang, "gate.desc", { hotel: hotelName })}
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -101,13 +103,13 @@ export function GuestIdentityGateModal({
               htmlFor="guest-name-input"
               className="block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-1"
             >
-              YOUR NAME
+              {tGuest(lang, "gate.nameLabel")}
             </label>
             <input
               id="guest-name-input"
               type="text"
               autoComplete="name"
-              placeholder="e.g. Aarav Sharma"
+              placeholder={tGuest(lang, "gate.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
@@ -120,7 +122,7 @@ export function GuestIdentityGateModal({
               htmlFor="guest-phone-input"
               className="block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-1"
             >
-              WHATSAPP NUMBER (+91)
+              {tGuest(lang, "gate.phoneLabel")}
             </label>
             <div className="flex border border-[#0D0D0D] focus-within:ring-2 focus-within:ring-[#0A0A0A]">
               <span className="h-11 px-3 bg-[#F4F4F5] border-r border-[#EBEBEB] flex items-center font-mono-tabular text-[13px] font-bold text-[#0D0D0D]">
@@ -151,7 +153,7 @@ export function GuestIdentityGateModal({
               className="mt-0.5 h-4 w-4 accent-[#0A0A0A] shrink-0"
             />
             <span className="text-[11px] leading-[1.4] text-[#52525B]">
-              Optional: Send me direct-booking offers &amp; seasonal hill-station deals on WhatsApp (DPDP opt-in). Leave unchecked to use room services only.
+              {tGuest(lang, "gate.dpdpText")}
             </span>
           </label>
 
@@ -166,7 +168,7 @@ export function GuestIdentityGateModal({
             disabled={submitting}
             className="w-full h-12 bg-[#0A0A0A] text-white font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em] disabled:opacity-60"
           >
-            {submitting ? "VERIFYING..." : "CONTINUE →"}
+            {submitting ? tGuest(lang, "gate.verifying") : tGuest(lang, "gate.continue")}
           </button>
         </form>
       </div>

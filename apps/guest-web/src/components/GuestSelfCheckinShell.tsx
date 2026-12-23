@@ -367,17 +367,25 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
         {/* Dark Stage Header */}
         <header className="bg-[#0A0A0A] text-white px-5 pt-6 pb-5 border-b border-[#222226]">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1.5">
-                {hotel.hotel_name.toUpperCase()} · {hotel.city.toUpperCase()}
-              </p>
-              <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15]">
-                {step === "select_room"
-                  ? tGuest(lang, "sc.title")
-                  : step === "fork_booking"
-                    ? `Room ${selectedRoom?.label}`
-                    : tGuest(lang, "sc.registerTitle", { room: selectedRoom?.label ?? "" })}
-              </h1>
+            <div className="min-w-0 flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/sarai-logo.png"
+                alt="Sarai Desk"
+                className="w-7 h-7 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1.5">
+                  {hotel.hotel_name.toUpperCase()} · {hotel.city.toUpperCase()}
+                </p>
+                <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15]">
+                  {step === "select_room"
+                    ? tGuest(lang, "sc.title")
+                    : step === "fork_booking"
+                      ? `Room ${selectedRoom?.label}`
+                      : tGuest(lang, "sc.registerTitle", { room: selectedRoom?.label ?? "" })}
+                </h1>
+              </div>
             </div>
             <button
               type="button"
@@ -410,22 +418,22 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
           {step === "select_room" ? (
             <div>
               <p className="text-[13px] text-[#52525B] mb-4">
-                Choose the room shown to you by Front Desk.
+                {tGuest(lang, "sc.pickRoomSub")}
               </p>
               {hotel.rooms.length === 0 ? (
                 <div className="border border-[#EBEBEB] p-5 text-center">
                   <p className="text-[14px] font-bold text-[#0D0D0D] mb-2">
-                    No Rooms Available Right Now
+                    {tGuest(lang, "sc.noRoomsTitle")}
                   </p>
                   <p className="text-[13px] text-[#52525B] mb-4">
-                    Please speak with Reception to assign your room.
+                    {tGuest(lang, "sc.noRoomsBody")}
                   </p>
                   {hotel.reception_phone ? (
                     <a
                       href={`tel:${hotel.reception_phone}`}
                       className="inline-flex items-center justify-center px-5 h-10 bg-[#0A0A0A] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.1em]"
                     >
-                      CALL RECEPTION
+                      {tGuest(lang, "room.callReception")}
                     </a>
                   ) : null}
                 </div>
@@ -444,7 +452,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                         </span>
                         {room.has_confirmed_booking ? (
                           <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] bg-[#FEF3C7] text-[#92400E] border border-[#D97706] px-1.5 py-0.5">
-                            BOOKED
+                            {tGuest(lang, "sc.bookedBadge")}
                           </span>
                         ) : null}
                       </div>
@@ -465,11 +473,11 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 onClick={() => setStep("select_room")}
                 className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B] mb-2"
               >
-                ← CHANGE ROOM
+                {tGuest(lang, "sc.changeRoom")}
               </button>
 
               <p className="text-[13px] text-[#52525B] mb-2">
-                This room has a confirmed reservation on file. How are you checking in?
+                {tGuest(lang, "sc.forkSub")}
               </p>
 
               <button
@@ -478,16 +486,16 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 className="w-full text-left border-2 border-[#0A0A0A] bg-[#FAFAFA] p-4 hover:bg-[#F4F4F5]"
               >
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#059669] mb-1">
-                  VIA BOOKING
+                  {tGuest(lang, "sc.viaBookingTag")}
                 </p>
                 <p className="text-[16px] font-extrabold text-[#0A0A0A]">
-                  I have a Booking
+                  {tGuest(lang, "sc.viaBookingTitle")}
                 </p>
                 <p className="font-mono-tabular text-[12px] text-[#52525B] mt-1">
                   {selectedRoom.booking_preview.guest_name} · {selectedRoom.booking_preview.masked_phone}
                 </p>
                 <p className="text-[11px] text-[#71717A] mt-1.5">
-                  Checking in for a spouse/family member? You can update name &amp; phone on the next step.
+                  {tGuest(lang, "sc.viaBookingHint")}
                 </p>
               </button>
 
@@ -497,13 +505,13 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 className="w-full text-left border border-[#D4D4D8] bg-white p-4 hover:border-[#0A0A0A]"
               >
                 <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-1">
-                  WALK-IN GUEST
+                  {tGuest(lang, "sc.walkinTag")}
                 </p>
                 <p className="text-[16px] font-extrabold text-[#0A0A0A]">
-                  New Walk-in Check-in
+                  {tGuest(lang, "sc.walkinTitle")}
                 </p>
                 <p className="text-[12px] text-[#52525B] mt-1">
-                  Choose this if the previous booking was cancelled or does not belong to you.
+                  {tGuest(lang, "sc.walkinHint")}
                 </p>
               </button>
             </div>
@@ -647,7 +655,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
               <div>
                 <label className="block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B] mb-1.5">
-                  GOVERNMENT ID TYPE *
+                  {tGuest(lang, "sc.idType")}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {ID_TYPE_OPTIONS.map((opt) => (
@@ -670,6 +678,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               <div className="grid grid-cols-2 gap-2.5">
                 <UploadBox
                   label={tGuest(lang, "sc.idFront")}
+                  uploadingLabel={tGuest(lang, "sc.uploading")}
+                  tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                  uploadedLabel={tGuest(lang, "sc.uploaded")}
+                  chooseLabel={tGuest(lang, "sc.choosePhoto")}
                   uploading={uploadingFront}
                   previewUrl={idFrontPreview}
                   uploaded={Boolean(idFrontPath)}
@@ -681,6 +693,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                       ? tGuest(lang, "sc.idBackReq")
                       : tGuest(lang, "sc.idBackOpt")
                   }
+                  uploadingLabel={tGuest(lang, "sc.uploading")}
+                  tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                  uploadedLabel={tGuest(lang, "sc.uploaded")}
+                  chooseLabel={tGuest(lang, "sc.choosePhoto")}
                   uploading={uploadingBack}
                   previewUrl={idBackPreview}
                   uploaded={Boolean(idBackPath)}
@@ -733,12 +749,20 @@ function FieldLabel({
 
 function UploadBox({
   label,
+  uploadingLabel,
+  tapCameraLabel,
+  uploadedLabel,
+  chooseLabel,
   uploading,
   previewUrl,
   uploaded,
   onSelect,
 }: {
   label: string;
+  uploadingLabel: string;
+  tapCameraLabel: string;
+  uploadedLabel: string;
+  chooseLabel: string;
   uploading: boolean;
   previewUrl: string | null;
   uploaded: boolean;
@@ -759,12 +783,12 @@ function UploadBox({
       ) : (
         <div className="w-full h-20 border border-dashed border-[#A1A1AA] flex items-center justify-center mb-1.5 bg-white">
           <span className="font-mono-tabular text-[10px] text-[#71717A]">
-            {uploading ? "UPLOADING..." : "TAP / CAMERA"}
+            {uploading ? uploadingLabel : tapCameraLabel}
           </span>
         </div>
       )}
       <span className="font-mono-tabular text-[9px] font-bold uppercase text-[#059669]">
-        {uploading ? "UPLOADING..." : uploaded ? "✓ UPLOADED" : "CHOOSE PHOTO"}
+        {uploading ? uploadingLabel : uploaded ? uploadedLabel : chooseLabel}
       </span>
       <input
         type="file"

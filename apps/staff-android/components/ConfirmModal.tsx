@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { useI18n } from "../lib/i18n";
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -20,16 +21,20 @@ interface ConfirmModalProps {
  */
 export function ConfirmModal({
   visible,
-  eyebrow = "CONFIRM ACTION",
+  eyebrow,
   title,
   body,
-  confirmLabel = "CONFIRM",
-  declineLabel = "DECLINE",
+  confirmLabel,
+  declineLabel,
   destructive = false,
   busy = false,
   onConfirm,
   onDecline,
 }: ConfirmModalProps) {
+  const { t } = useI18n();
+  const resolvedEyebrow = eyebrow ?? t("common.confirm");
+  const resolvedConfirm = confirmLabel ?? t("common.confirm");
+  const resolvedDecline = declineLabel ?? t("common.decline");
   return (
     <Modal
       visible={visible}
@@ -45,7 +50,7 @@ export function ConfirmModal({
               destructive && { backgroundColor: SARAI_COLORS.crimsonBg },
             ]}
           >
-            <Text style={styles.eyebrow}>{eyebrow}</Text>
+            <Text style={styles.eyebrow}>{resolvedEyebrow}</Text>
           </View>
           <View style={styles.content}>
             <Text style={styles.title}>{title}</Text>
@@ -57,7 +62,7 @@ export function ConfirmModal({
                 onPress={onDecline}
                 style={styles.declineBtn}
               >
-                <Text style={styles.declineText}>{declineLabel}</Text>
+                <Text style={styles.declineText}>{resolvedDecline}</Text>
               </Pressable>
               <Pressable
                 disabled={busy}
@@ -69,7 +74,7 @@ export function ConfirmModal({
                 ]}
               >
                 <Text style={styles.confirmText}>
-                  {busy ? "WAIT..." : confirmLabel}
+                  {busy ? t("auth.wait") : resolvedConfirm}
                 </Text>
               </Pressable>
             </View>

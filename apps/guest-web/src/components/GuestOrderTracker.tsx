@@ -1,5 +1,6 @@
 "use client";
 
+import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   computeNudgeCountdown,
   formatInr,
@@ -10,6 +11,7 @@ import {
 import { PostOrderAdSlot } from "./PostOrderAdSlot";
 
 interface GuestOrderTrackerProps {
+  lang?: GuestLang;
   orders: GuestOrderStatusItemDto[];
   sponsor: GuestPostOrderSponsorDto | null;
   qrToken?: string;
@@ -22,9 +24,9 @@ interface GuestOrderTrackerProps {
 }
 
 const STEPS = [
-  { key: "sent", label: "SENT" },
-  { key: "preparing", label: "PREPARING" },
-  { key: "delivered", label: "DELIVERED" },
+  { key: "sent", labelKey: "tracker.sent" },
+  { key: "preparing", labelKey: "tracker.preparing" },
+  { key: "delivered", labelKey: "tracker.delivered" },
 ] as const;
 
 function getStepIndex(status: GuestOrderStatusItemDto["status"]): number {
@@ -33,14 +35,15 @@ function getStepIndex(status: GuestOrderStatusItemDto["status"]): number {
   return 0;
 }
 
-function formatKindLabel(order: GuestOrderStatusItemDto): string {
-  if (order.request_kind === "waiter_call") return "WAITER CALL";
-  if (order.department === "room_service") return "ROOM SERVICE";
-  if (order.delivery_mode === "morning_scheduled") return "MORNING PRE-ORDER";
-  return "KITCHEN ORDER";
+function formatKindLabel(lang: GuestLang, order: GuestOrderStatusItemDto): string {
+  if (order.request_kind === "waiter_call") return tGuest(lang, "tracker.waiterCall");
+  if (order.department === "room_service") return tGuest(lang, "tracker.roomService");
+  if (order.delivery_mode === "morning_scheduled") return tGuest(lang, "tracker.morningPreorder");
+  return tGuest(lang, "tracker.kitchenOrder");
 }
 
 export function GuestOrderTracker({
+  lang = "en",
   orders,
   sponsor,
   qrToken,
@@ -61,10 +64,10 @@ export function GuestOrderTracker({
       <div className="flex items-center justify-between mb-3">
         <div>
           <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B]">
-            LIVE ORDER TRACKER
+            {tGuest(lang, "tracker.eyebrow")}
           </p>
           <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#0D0D0D]">
-            Your Requests ({orders.length})
+            {tGuest(lang, "tracker.title", { count: orders.length })}
           </h2>
         </div>
         <button
@@ -73,7 +76,7 @@ export function GuestOrderTracker({
           disabled={refreshing}
           className="h-9 px-3 border border-[#0D0D0D] bg-white text-[#0D0D0D] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] disabled:opacity-50"
         >
-          {refreshing ? "SYNCING..." : "REFRESH"}
+          {refreshing ? tGuest(lang, "tracker.syncing") : tGuest(lang, "tracker.refresh")}
         </button>
       </div>
 
@@ -99,7 +102,7 @@ export function GuestOrderTracker({
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div>
                   <span className="inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 bg-[#0A0A0A] text-white">
-                    {formatKindLabel(order)}
+                    {formatKindLabel(lang, order)}
                   </span>
                   {order.delivery_mode === "morning_scheduled" && order.scheduled_slot ? (
                     <span className="ml-1.5 inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
@@ -126,12 +129,14 @@ export function GuestOrderTracker({
               ) : null}
 
               {order.note ? (
-                <p className="text-[11px] text-[#52525B] mb-2">Note: {order.note}</p>
+                <p className="text-[11px] text-[#52525B] mb-2">
+                  {tGuest(lang, "tracker.notePrefix")}{order.note}
+                </p>
               ) : null}
 
               {order.status === "cancelled" ? (
                 <p className="font-mono-tabular text-[11px] font-bold uppercase text-[#991B1B] border-t border-[#EBEBEB] pt-2">
-                  CANCELLED
+                  {tGuest(lang, "tracker.cancelled")}
                 </p>
               ) : (
                 <div className="border-t border-[#EBEBEB] pt-2.5">
@@ -150,7 +155,7 @@ export function GuestOrderTracker({
                               active ? "text-[#0D0D0D]" : "text-[#A1A1AA]"
                             }`}
                           >
-                            {step.label}
+                            {tGuest(lang, step.labelKey)}
                           </p>
                         </div>
                       );
@@ -162,14 +167,16 @@ export function GuestOrderTracker({
               <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-mono-tabular text-[#52525B]">
                 <span>
                   {countdown.elapsedMinutes === 0
-                    ? "JUST NOW"
-                    : `${countdown.elapsedMinutes}M AGO`}
-                  {order.nudge_count > 0 ? ` · NUDGED ${order.nudge_count}x` : ""}
+                    ? tGuest(lang, "tracker.justNow")
+                    : tGuest(lang, "tracker.minsAgo", { count: countdown.elapsedMinutes })}
+                  {order.nudge_count > 0
+                    ? tGuest(lang, "tracker.nudged", { count: order.nudge_count })
+                    : ""}
                 </span>
 
                 {order.status === "ready" ? (
                   <span className="font-bold text-[#15803D] uppercase">
-                    ON THE WAY
+                    {tGuest(lang, "tracker.onTheWay")}
                   </span>
                 ) : null}
               </div>
@@ -185,14 +192,14 @@ export function GuestOrderTracker({
                       className="w-full h-10 bg-[#92400E] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] disabled:opacity-60"
                     >
                       {nudgingOrderId === order.id
-                        ? "NUDGING FRONT DESK..."
-                        : "NUDGE FRONT DESK →"}
+                        ? tGuest(lang, "tracker.nudging")
+                        : tGuest(lang, "tracker.nudgeBtn")}
                     </button>
                   ) : (
                     <p className="font-mono-tabular text-[10px] text-[#71717A] uppercase tracking-[0.08em]">
                       {countdown.inCooldown
-                        ? `NUDGE SENT · RETRY IN ${countdown.minutesUntilNextNudge}M`
-                        : `NUDGE UNLOCKS IN ${Math.max(1, countdown.minutesUntilEligible)}M`}
+                        ? tGuest(lang, "tracker.nudgeRetry", { count: countdown.minutesUntilNextNudge })
+                        : tGuest(lang, "tracker.nudgeUnlocks", { count: Math.max(1, countdown.minutesUntilEligible) })}
                     </p>
                   )}
                   {nudgeFeedback[order.id] ? (

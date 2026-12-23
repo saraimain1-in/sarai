@@ -22,6 +22,7 @@ import {
   Users,
 } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { InfoTipButton } from "../../../components/InfoTipButton";
 import { LanguageToggle } from "../../../components/LanguageToggle";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
@@ -102,23 +103,30 @@ export default function OwnerSettingsScreen() {
         <View style={styles.darkStage}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <Text style={styles.eyebrow}>{t("tab.settings")} · {activeHotel?.hotel_name ?? "HOTEL"}</Text>
-            <LanguageToggle variant="dark" />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <InfoTipButton
+                title={t("info.settingsTitle")}
+                body={t("info.settingsBody")}
+                variant="dark"
+              />
+              <LanguageToggle variant="dark" />
+            </View>
           </View>
           <Text style={styles.title}>{t("settings.title")}</Text>
         </View>
 
         <View style={styles.lightSheet}>
           {/* QUICK NAVIGATION */}
-          <Text style={styles.sectionLabel}>OPERATIONS &amp; SETUP</Text>
+          <Text style={styles.sectionLabel}>{t("settings.opsLabel")}</Text>
           {(
             [
-              { label: t("settings.roomsRates"), sub: "Add/remove rooms, Do Not Book, rename & floor rates", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
-              { label: t("settings.qrPrint"), sub: "Vector SVG QR sheet (4 per page) & Counter Poster", route: "/(owner)/settings/qr-print", Icon: QrCode },
-              { label: t("settings.staff"), sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
-              { label: t("settings.alerts"), sub: "Per-owner Chat ID, FCM & Crimson siren toggles", route: "/(owner)/settings/alerts", Icon: BellRing },
-              { label: t("settings.whitelist"), sub: "Manage numbers that bypass vacant-room QR alerts", route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
-              { label: "Multi-Hotel Portfolio Hub", sub: "Switch or add another hotel", route: "/portfolio-hub", Icon: Building2 },
-              { label: "Hardware Ring Readiness (0A)", sub: "USAGE_ALARM siren & OEM battery wizard", route: "/hardware-spike", Icon: BellRing },
+              { label: t("settings.roomsRates"), sub: t("settings.roomsRatesSub"), route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
+              { label: t("settings.qrPrint"), sub: t("settings.qrPrintSub"), route: "/(owner)/settings/qr-print", Icon: QrCode },
+              { label: t("settings.staff"), sub: t("settings.staffSub"), route: "/(owner)/settings/staff", Icon: Users },
+              { label: t("settings.alerts"), sub: t("settings.alertsSub"), route: "/(owner)/settings/alerts", Icon: BellRing },
+              { label: t("settings.whitelist"), sub: t("settings.whitelistSub"), route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
+              { label: t("settings.myHotels"), sub: t("settings.myHotelsSub"), route: "/portfolio-hub", Icon: Building2 },
+              { label: t("settings.phoneCheck"), sub: t("settings.phoneCheckSub"), route: "/hardware-spike", Icon: BellRing },
             ] as const
           ).map(({ label, sub, route, Icon }) => (
             <Pressable
@@ -139,13 +147,13 @@ export default function OwnerSettingsScreen() {
 
           {/* ACTIVE SEASON & HOTEL SETTINGS */}
           <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-            PROPERTY &amp; ACTIVE SEASON
+            {t("settings.seasonLabel")}
           </Text>
           <View style={styles.pillRow}>
             {(
               [
-                { id: "off_season", label: "OFF-SEASON" },
-                { id: "peak_season", label: "PEAK SEASON" },
+                { id: "off_season", label: t("settings.offSeason") },
+                { id: "peak_season", label: t("settings.peakSeason") },
               ] as const
             ).map((s) => (
               <Pressable
@@ -165,31 +173,29 @@ export default function OwnerSettingsScreen() {
             ))}
           </View>
 
-          <Text style={styles.fieldLabel}>WI-FI SSID</Text>
+          <Text style={styles.fieldLabel}>{t("settings.wifiName")}</Text>
           <TextInput style={styles.input} value={wifiSsid} onChangeText={setWifiSsid} />
 
-          <Text style={styles.fieldLabel}>WI-FI PASSWORD</Text>
+          <Text style={styles.fieldLabel}>{t("settings.wifiPassword")}</Text>
           <TextInput style={styles.input} value={wifiPassword} onChangeText={setWifiPassword} />
 
-          <Text style={styles.fieldLabel}>RECEPTION PHONE</Text>
+          <Text style={styles.fieldLabel}>{t("settings.receptionPhone")}</Text>
           <TextInput style={styles.input} value={receptionPhone} onChangeText={setReceptionPhone} />
 
-          <Text style={styles.fieldLabel}>UPI VPA</Text>
+          <Text style={styles.fieldLabel}>{t("settings.upiId")}</Text>
           <TextInput style={styles.input} value={upiVpa} onChangeText={setUpiVpa} autoCapitalize="none" />
 
           <Pressable onPress={() => void handleSaveSettings()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>SAVE PROPERTY SETTINGS</Text>
+            <Text style={styles.primaryBtnText}>{t("settings.saveHotelBtn")}</Text>
           </Pressable>
 
           {/* RECOVERY CODE REGENERATION */}
           <View style={styles.recoveryBox}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
               <KeyRound size={14} color={SARAI_COLORS.inkPrimary} />
-              <Text style={styles.navTitle}>SIM-Loss Recovery Code</Text>
+              <Text style={styles.navTitle}>{t("settings.backupTitle")}</Text>
             </View>
-            <Text style={styles.navSub}>
-              Regenerate your 8-character bcrypt-hashed backup key if misplaced.
-            </Text>
+            <Text style={styles.navSub}>{t("settings.backupSub")}</Text>
             {regenCode ? (
               <Text style={styles.regenCode}>{regenCode}</Text>
             ) : null}
@@ -197,7 +203,7 @@ export default function OwnerSettingsScreen() {
               onPress={() => void handleRegenerateRecovery()}
               style={styles.secondaryBtn}
             >
-              <Text style={styles.secondaryBtnText}>REGENERATE &amp; COPY CODE</Text>
+              <Text style={styles.secondaryBtnText}>{t("settings.backupBtn")}</Text>
             </Pressable>
           </View>
 
@@ -205,7 +211,7 @@ export default function OwnerSettingsScreen() {
 
           <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
             <LogOut size={14} color={SARAI_COLORS.crimsonBg} />
-            <Text style={styles.signOutText}>SIGN OUT</Text>
+            <Text style={styles.signOutText}>{t("common.signOut")}</Text>
           </Pressable>
         </View>
       </ScrollView>

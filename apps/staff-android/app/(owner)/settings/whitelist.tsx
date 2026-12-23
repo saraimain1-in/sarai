@@ -18,12 +18,15 @@ import {
   whitelistedPhonesListSchema,
   type WhitelistedPhonesList,
 } from "@sarai/shared";
+import { InfoTipButton } from "../../../components/InfoTipButton";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
 
 export default function WhitelistSettingsScreen() {
   const router = useRouter();
   const { activeHotelId, activeHotel } = useAppContext();
+  const { t } = useI18n();
 
   const [list, setList] = useState<WhitelistedPhonesList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,24 +106,29 @@ export default function WhitelistSettingsScreen() {
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.darkStage}>
-          <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(owner)/settings"))}
-            style={styles.backRow}
-          >
-            <ArrowLeft size={16} color="#FFFFFF" />
-            <Text style={styles.backText}>SETTINGS</Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/(owner)/settings"))}
+              style={[styles.backRow, { marginBottom: 0 }]}
+            >
+              <ArrowLeft size={16} color="#FFFFFF" />
+              <Text style={styles.backText}>{t("tab.settings")}</Text>
+            </Pressable>
+            <InfoTipButton
+              title={t("info.whitelistTitle")}
+              body={t("info.whitelistBody")}
+              variant="dark"
+            />
+          </View>
           <Text style={styles.eyebrow}>
-            FALSE-ALARM CONTROL · {activeHotel?.hotel_name ?? "HOTEL"}
+            {t("whitelist.eyebrow")} · {activeHotel?.hotel_name ?? "HOTEL"}
           </Text>
-          <Text style={styles.title}>Whitelisted Phones</Text>
+          <Text style={styles.title}>{t("whitelist.title")}</Text>
         </View>
 
         <View style={styles.lightSheet}>
-          <Text style={styles.sectionLabel}>+ ADD PHONE TO WHITELIST</Text>
-          <Text style={styles.helper}>
-            Whitelisted numbers (family, owner, cleaners) bypass vacant-room QR tripwires.
-          </Text>
+          <Text style={styles.sectionLabel}>{t("whitelist.addLabel")}</Text>
+          <Text style={styles.helper}>{t("whitelist.helper")}</Text>
           <TextInput
             style={styles.input}
             value={phoneInput}
@@ -138,7 +146,7 @@ export default function WhitelistSettingsScreen() {
           />
           <Pressable onPress={() => void handleAdd()} style={styles.primaryBtn}>
             <ShieldCheck size={14} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>ADD TO WHITELIST →</Text>
+            <Text style={styles.primaryBtnText}>{t("whitelist.addBtn")}</Text>
           </Pressable>
 
           {err ? <Text style={styles.errBox}>{err}</Text> : null}
@@ -149,10 +157,10 @@ export default function WhitelistSettingsScreen() {
           ) : (
             <>
               <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-                MANUAL WHITELIST ({list?.manual.length ?? 0})
+                {t("whitelist.manualLabel", { count: list?.manual.length ?? 0 })}
               </Text>
               {(list?.manual.length ?? 0) === 0 ? (
-                <Text style={styles.muted}>No manually whitelisted phones yet.</Text>
+                <Text style={styles.muted}>{t("whitelist.noneYet")}</Text>
               ) : (
                 list?.manual.map((entry) => (
                   <View key={entry.id} style={styles.row}>
@@ -165,14 +173,14 @@ export default function WhitelistSettingsScreen() {
                       style={styles.removeBtn}
                     >
                       <Trash2 size={14} color={SARAI_COLORS.crimsonBg} />
-                      <Text style={styles.removeText}>REMOVE</Text>
+                      <Text style={styles.removeText}>{t("common.remove")}</Text>
                     </Pressable>
                   </View>
                 ))
               )}
 
               <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-                STAFF &amp; OWNERS (AUTO-WHITELISTED · {list?.staff_auto.length ?? 0})
+                {t("whitelist.staffAutoLabel", { count: list?.staff_auto.length ?? 0 })}
               </Text>
               {list?.staff_auto.map((st) => (
                 <View key={st.membership_id} style={styles.row}>
@@ -183,7 +191,7 @@ export default function WhitelistSettingsScreen() {
                     </Text>
                   </View>
                   <View style={styles.autoBadge}>
-                    <Text style={styles.autoBadgeText}>STAFF AUTO</Text>
+                    <Text style={styles.autoBadgeText}>{t("whitelist.staffAutoBadge")}</Text>
                   </View>
                 </View>
               ))}

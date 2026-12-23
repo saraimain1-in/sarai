@@ -131,11 +131,11 @@ export function HotelCheckinQrModal({
             <View style={styles.actionRow}>
               <Pressable onPress={() => void handleCopy()} style={styles.secondaryBtn}>
                 <Copy size={13} color={SARAI_COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText}>COPY LINK</Text>
+                <Text style={styles.secondaryBtnText}>{t("common.copyLink")}</Text>
               </Pressable>
               <Pressable onPress={() => void handleWhatsApp()} style={styles.secondaryBtn}>
                 <MessageCircle size={13} color={SARAI_COLORS.emeraldAccent} />
-                <Text style={styles.secondaryBtnText}>WHATSAPP</Text>
+                <Text style={styles.secondaryBtnText}>{t("common.whatsapp")}</Text>
               </Pressable>
             </View>
 

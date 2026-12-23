@@ -26,6 +26,7 @@ import {
   formatInrShort,
   getAlertTypeMeta,
 } from "../lib/forensic-calendar";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 
 interface OwnerAlertResolutionModalProps {
@@ -43,6 +44,7 @@ export function OwnerAlertResolutionModal({
   onClose,
   onResolved,
 }: OwnerAlertResolutionModalProps) {
+  const { t } = useI18n();
   const [detail, setDetail] = useState<OwnerAlertResolutionDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -104,8 +106,8 @@ export function OwnerAlertResolutionModal({
       }
       setNotice(
         action === "whitelist_phone"
-          ? "False alarm resolved & phone added to whitelist."
-          : "Alert acknowledged and logged to your forensic timeline.",
+          ? t("alertModal.savedWhitelisted")
+          : t("alertModal.savedResolved"),
       );
       await onResolved();
       await loadDetail();
@@ -148,17 +150,17 @@ export function OwnerAlertResolutionModal({
               <Text style={styles.bandEyebrow}>
                 {detail
                   ? `${detail.severity.toUpperCase()} · ${detail.status.replaceAll("_", " ").toUpperCase()}`
-                  : "ALERT REVIEW"}
+                  : t("alertModal.eyebrow")}
               </Text>
               <Text style={styles.bandTitle}>
-                {meta?.title ?? "Loading Tripwire..."}
+                {meta?.title ?? t("alertModal.loadingTitle")}
               </Text>
               {detail?.room_label ? (
                 <Text style={styles.roomBadge}>ROOM {detail.room_label}</Text>
               ) : null}
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>CLOSE</Text>
+              <Text style={styles.closeBtnText}>{t("common.close")}</Text>
             </Pressable>
           </View>
 
@@ -174,7 +176,7 @@ export function OwnerAlertResolutionModal({
 
                 <View style={styles.metaGrid}>
                   <View style={styles.metaCell}>
-                    <Text style={styles.metaLabel}>RECORDED</Text>
+                    <Text style={styles.metaLabel}>{t("alertModal.recorded")}</Text>
                     <Text style={styles.metaVal}>
                       {new Date(detail.created_at).toLocaleString("en-IN", {
                         day: "2-digit",
@@ -185,15 +187,15 @@ export function OwnerAlertResolutionModal({
                     </Text>
                   </View>
                   <View style={styles.metaCell}>
-                    <Text style={styles.metaLabel}>EVENTS</Text>
+                    <Text style={styles.metaLabel}>{t("alertModal.events")}</Text>
                     <Text style={styles.metaVal}>{detail.action_count}×</Text>
                   </View>
                   {detail.trigger_phone_e164 ? (
                     <View style={[styles.metaCell, { width: "100%" }]}>
-                      <Text style={styles.metaLabel}>TRIGGER PHONE</Text>
+                      <Text style={styles.metaLabel}>{t("alertModal.triggerPhone")}</Text>
                       <Text style={styles.metaVal}>
                         {detail.trigger_phone_e164}
-                        {detail.is_phone_whitelisted ? " · WHITELISTED" : ""}
+                        {detail.is_phone_whitelisted ? ` · ${t("alertModal.whitelistedTag")}` : ""}
                       </Text>
                     </View>
                   ) : null}
@@ -211,7 +213,7 @@ export function OwnerAlertResolutionModal({
 
                 {detail.linked_stay ? (
                   <View style={styles.linkedBox}>
-                    <Text style={styles.sectionLabel}>LINKED STAY</Text>
+                    <Text style={styles.sectionLabel}>{t("alertModal.linkedStay")}</Text>
                     <Text style={styles.linkedTitle}>
                       {detail.linked_stay.guest_name} ({detail.linked_stay.guest_phone_e164})
                     </Text>
@@ -225,7 +227,7 @@ export function OwnerAlertResolutionModal({
 
                 {detail.linked_order ? (
                   <View style={styles.linkedBox}>
-                    <Text style={styles.sectionLabel}>LINKED ORDER</Text>
+                    <Text style={styles.sectionLabel}>{t("alertModal.linkedOrder")}</Text>
                     <Text style={styles.linkedTitle}>
                       {detail.linked_order.request_kind.replaceAll("_", " ").toUpperCase()} ·{" "}
                       {formatInrShort(detail.linked_order.total_amount)}
@@ -242,14 +244,14 @@ export function OwnerAlertResolutionModal({
                   <View style={styles.resolvedBanner}>
                     <CheckCircle2 size={15} color={SARAI_COLORS.emeraldAccent} />
                     <Text style={styles.resolvedBannerText}>
-                      Resolved ({detail.status.replaceAll("_", " ")})
-                      {detail.resolved_by_name ? ` by ${detail.resolved_by_name}` : ""}
+                      {t("alertModal.resolvedPrefix")} ({detail.status.replaceAll("_", " ")})
+                      {detail.resolved_by_name ? ` · ${detail.resolved_by_name}` : ""}
                     </Text>
                   </View>
                 ) : null}
 
                 <Text style={[styles.sectionLabel, { marginTop: 14 }]}>
-                  PRIVATE OWNER NOTE (HIDDEN FROM DESK &amp; KITCHEN)
+                  {t("alertModal.noteLabel")}
                 </Text>
                 <TextInput
                   style={styles.noteInput}
@@ -258,7 +260,7 @@ export function OwnerAlertResolutionModal({
                   multiline
                   numberOfLines={3}
                   maxLength={400}
-                  placeholder="e.g. Called reception — walk-in checked into register late, verified ₹2,000 UPI."
+                  placeholder={t("alertModal.notePlaceholder")}
                   placeholderTextColor="#A1A1AA"
                 />
 
@@ -269,7 +271,7 @@ export function OwnerAlertResolutionModal({
                   <Pressable onPress={handleCallDesk} style={styles.callDeskBtn}>
                     <Phone size={14} color={SARAI_COLORS.inkPrimary} />
                     <Text style={styles.callDeskText}>
-                      CALL DESK ({detail.reception_phone}) →
+                      {t("alertModal.callDeskWithPhone", { phone: detail.reception_phone })}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -281,7 +283,7 @@ export function OwnerAlertResolutionModal({
                 >
                   <CheckCircle2 size={15} color="#FFFFFF" />
                   <Text style={styles.primaryBtnText}>
-                    {isResolved ? "UPDATE OWNER NOTE →" : "ACKNOWLEDGE & RESOLVE →"}
+                    {isResolved ? t("alertModal.updateNoteBtn") : t("alertModal.resolveBtn")}
                   </Text>
                 </Pressable>
 
@@ -293,7 +295,7 @@ export function OwnerAlertResolutionModal({
                   >
                     <ShieldCheck size={15} color={SARAI_COLORS.emeraldAccent} />
                     <Text style={styles.whitelistBtnText}>
-                      FALSE ALARM — WHITELIST PHONE →
+                      {t("alertModal.whitelistBtn")}
                     </Text>
                   </Pressable>
                 ) : null}

@@ -27,6 +27,7 @@ import {
 } from "@sarai/shared";
 import { DietaryBadge } from "../../components/DietaryBadge";
 import { useAppContext } from "../../lib/app-context";
+import { useI18n } from "../../lib/i18n";
 import { extractMenuFromPhotos, mergeOcrMenuItems } from "../../lib/menu-ocr";
 import { supabase } from "../../lib/supabase";
 
@@ -144,6 +145,7 @@ function buildStarterDrafts(): DraftMenuItem[] {
 
 export default function OwnerMenuScreen() {
   const { activeHotelId } = useAppContext();
+  const { t } = useI18n();
 
   const [tab, setTab] = useState<"builder" | "live">("builder");
   const [drafts, setDrafts] = useState<DraftMenuItem[]>(buildStarterDrafts);
@@ -533,8 +535,8 @@ export default function OwnerMenuScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>DUAL 60-SECOND MENU BUILDER</Text>
-        <Text style={styles.title}>Menu &amp; Stock</Text>
+        <Text style={styles.eyebrow}>{t("menu.eyebrow")}</Text>
+        <Text style={styles.title}>{t("menu.title")}</Text>
 
         <View style={styles.modeTabs}>
           <Pressable
@@ -547,7 +549,7 @@ export default function OwnerMenuScreen() {
                 tab === "builder" && styles.modeTabTextActive,
               ]}
             >
-              BUILD ({drafts.length})
+              {t("menu.buildTab", { count: drafts.length })}
             </Text>
           </Pressable>
           <Pressable
@@ -560,7 +562,7 @@ export default function OwnerMenuScreen() {
                 tab === "live" && styles.modeTabTextActive,
               ]}
             >
-              LIVE MENU ({published.length})
+              {t("menu.liveTab", { count: published.length })}
             </Text>
           </Pressable>
         </View>
@@ -580,10 +582,10 @@ export default function OwnerMenuScreen() {
                 )}
                 <Text style={styles.ocrBtnText}>
                   {ocrLoading
-                    ? ocrProgress ?? "SCANNING..."
+                    ? ocrProgress ?? t("common.loading")
                     : draftSource === "ocr"
-                      ? "+ ADD MENU PAGES (OCR)"
-                      : "SNAP PAPER MENU (OCR)"}
+                      ? t("menu.ocrAddMore")
+                      : t("menu.ocrSnap")}
                 </Text>
               </Pressable>
               <Pressable
@@ -597,7 +599,7 @@ export default function OwnerMenuScreen() {
                 style={styles.resetBtn}
               >
                 <RefreshCw size={13} color="#FFFFFF" />
-                <Text style={styles.resetBtnText}>72-ITEM CATALOG</Text>
+                <Text style={styles.resetBtnText}>{t("menu.catalogBtn")}</Text>
               </Pressable>
             </View>
             <Pressable
@@ -610,14 +612,14 @@ export default function OwnerMenuScreen() {
                 <Plus size={13} color="#FFFFFF" />
               )}
               <Text style={styles.darkOutlineBtnText}>
-                {showAddForm ? "CANCEL NEW ITEM" : "ADD ITEM MANUALLY"}
+                {showAddForm ? t("menu.cancelNewItem") : t("menu.addManual")}
               </Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.ocrRow}>
             <Pressable onPress={() => void handleTurnAllOn()} style={[styles.darkOutlineBtn, { flex: 1 }]}>
-              <Text style={styles.darkOutlineBtnText}>TURN ALL BACK ON</Text>
+              <Text style={styles.darkOutlineBtnText}>{t("menu.turnAllOn")}</Text>
             </Pressable>
             <Pressable
               onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
@@ -629,7 +631,7 @@ export default function OwnerMenuScreen() {
                 <Plus size={13} color="#0D0D0D" />
               )}
               <Text style={styles.liveAddBtnText}>
-                {showAddForm ? "CANCEL" : "ADD ITEM"}
+                {showAddForm ? t("common.cancel") : t("menu.addItem")}
               </Text>
             </Pressable>
           </View>

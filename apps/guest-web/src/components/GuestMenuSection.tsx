@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   formatInr,
   type GuestMenuCategoryDto,
@@ -9,6 +10,7 @@ import {
 import { DietaryIcon } from "./DietaryIcon";
 
 interface GuestMenuSectionProps {
+  lang?: GuestLang;
   categories: GuestMenuCategoryDto[];
   items: GuestMenuItemDto[];
   cart: Record<string, number>;
@@ -19,6 +21,7 @@ interface GuestMenuSectionProps {
 }
 
 export function GuestMenuSection({
+  lang = "en",
   categories,
   items,
   cart,
@@ -56,11 +59,11 @@ export function GuestMenuSection({
 
     const otherItems = byCat.get("other");
     if (otherItems && otherItems.length > 0) {
-      groups.push({ id: "other", name: "More Items", items: otherItems });
+      groups.push({ id: "other", name: tGuest(lang, "menu.moreItems"), items: otherItems });
     }
 
     return groups;
-  }, [categories, items, vegOnly]);
+  }, [categories, items, lang, vegOnly]);
 
   const totalCartItems = useMemo(
     () => Object.values(cart).reduce((sum, n) => sum + (n > 0 ? n : 0), 0),
@@ -111,7 +114,7 @@ export function GuestMenuSection({
                   : "bg-white text-[#0D0D0D] border-[#EBEBEB]"
               }`}
             >
-              ALL
+              {tGuest(lang, "menu.all")}
             </button>
             {grouped.map((group) => (
               <button
@@ -154,15 +157,15 @@ export function GuestMenuSection({
                 vegOnly ? "bg-white" : "bg-[#15803D]"
               }`}
             />
-            VEG ONLY
+            {tGuest(lang, "menu.vegOnly")}
           </button>
 
           <span className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#52525B]">
             {acceptingLiveOrders
-              ? "TAP + ADD TO ORDER"
+              ? tGuest(lang, "menu.hintLive")
               : morningSlotsAvailable
-                ? "MORNING PRE-ORDER MENU"
-                : "VIEW ONLY · CALL RECEPTION"}
+                ? tGuest(lang, "menu.hintMorning")
+                : tGuest(lang, "menu.hintViewOnly")}
           </span>
         </div>
       </div>
@@ -171,12 +174,12 @@ export function GuestMenuSection({
       {grouped.length === 0 ? (
         <div className="px-4 py-12 text-center">
           <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-1">
-            NO MENU ITEMS
+            {tGuest(lang, "menu.emptyTitle")}
           </p>
           <p className="text-[13px] text-[#71717A]">
             {vegOnly
-              ? "No vegetarian items match this filter."
-              : "The hotel has not published menu items yet."}
+              ? tGuest(lang, "menu.emptyVeg")
+              : tGuest(lang, "menu.emptyNone")}
           </p>
         </div>
       ) : (
@@ -220,12 +223,12 @@ export function GuestMenuSection({
                         <DietaryIcon type={item.dietary} />
                         {item.department === "room_service" ? (
                           <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] px-1.5 py-0.5 bg-[#F4F4F5] text-[#0D0D0D] border border-[#D4D4D8]">
-                            RM SVC
+                            {tGuest(lang, "menu.rmSvc")}
                           </span>
                         ) : null}
                         {item.is_morning_preorder_eligible ? (
                           <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]">
-                            MORNING
+                            {tGuest(lang, "menu.morning")}
                           </span>
                         ) : null}
                       </div>
@@ -241,22 +244,22 @@ export function GuestMenuSection({
                       ) : null}
 
                       <p className="font-mono-tabular text-[13px] font-bold text-[#0D0D0D] mt-1.5">
-                        {item.price > 0 ? formatInr(item.price) : "FREE"}
+                        {item.price > 0 ? formatInr(item.price) : tGuest(lang, "menu.free")}
                       </p>
                     </div>
 
                     <div className="shrink-0 pt-1">
                       {!item.is_available ? (
                         <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D4D4D8] bg-[#F4F4F5] text-[#71717A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em]">
-                          OUT OF STOCK
+                          {tGuest(lang, "menu.outOfStock")}
                         </span>
                       ) : nightLockedRoomService ? (
                         <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D97706] bg-[#FFFBEB] text-[#92400E] font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em]">
-                          CALL DESK
+                          {tGuest(lang, "menu.callDesk")}
                         </span>
                       ) : nightLockedNoSlots ? (
                         <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D4D4D8] bg-[#F4F4F5] text-[#71717A] font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em]">
-                          CLOSED
+                          {tGuest(lang, "menu.closed")}
                         </span>
                       ) : qty > 0 ? (
                         <div className="flex items-center border border-[#0A0A0A] bg-[#0A0A0A] text-white h-9">
@@ -288,7 +291,7 @@ export function GuestMenuSection({
                           onClick={() => onAdd(item.id)}
                           className="h-9 px-3.5 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] hover:bg-[#0A0A0A] hover:text-white transition-colors"
                         >
-                          {acceptingLiveOrders ? "+ ADD" : "+ MORNING"}
+                          {acceptingLiveOrders ? tGuest(lang, "menu.add") : tGuest(lang, "menu.addMorning")}
                         </button>
                       )}
                     </div>
@@ -312,7 +315,7 @@ export function GuestMenuSection({
           onClick={() => setJumpOpen(true)}
           className="pointer-events-auto h-11 px-4 bg-[#0A0A0A] text-white border border-[#222226] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.16em] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
         >
-          ≡ MENU
+          {tGuest(lang, "menu.floatingBtn")}
         </button>
       </div>
 
@@ -331,14 +334,14 @@ export function GuestMenuSection({
           >
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-[#222226]">
               <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA]">
-                JUMP TO CATEGORY
+                {tGuest(lang, "menu.jumpTitle")}
               </span>
               <button
                 type="button"
                 onClick={() => setJumpOpen(false)}
                 className="font-mono-tabular text-[11px] font-bold uppercase text-white px-2 py-1 border border-[#222226]"
               >
-                CLOSE
+                {tGuest(lang, "room.close")}
               </button>
             </div>
             <div className="divide-y divide-[#222226]">

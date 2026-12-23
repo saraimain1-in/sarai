@@ -18,6 +18,7 @@ import {
   type ForensicCalendarResponse,
   type ForensicDayDetail,
 } from "@sarai/shared";
+import { InfoTipButton } from "../../components/InfoTipButton";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { OwnerCheckinRecordsTab } from "../../components/OwnerCheckinRecordsTab";
 import { useAppContext } from "../../lib/app-context";
@@ -173,6 +174,7 @@ export default function OwnerForensicLogScreen() {
           paddingTop: 10,
           paddingBottom: 10,
           gap: 8,
+          alignItems: "center",
           borderBottomWidth: 1,
           borderBottomColor: SARAI_COLORS.hairlineDark,
         }}
@@ -210,6 +212,11 @@ export default function OwnerForensicLogScreen() {
             </Pressable>
           );
         })}
+        <InfoTipButton
+          title={t("info.recordsTitle")}
+          body={t("info.recordsBody")}
+          variant="dark"
+        />
       </View>
 
       {recordsTab === "checkins" ? (

@@ -23,6 +23,7 @@ import {
 } from "../../components/RoomOperationalDrawer";
 import { useAppContext } from "../../lib/app-context";
 import { addDaysToIstDate } from "../../lib/desk-helpers";
+import { useI18n } from "../../lib/i18n";
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { supabase } from "../../lib/supabase";
 
@@ -31,6 +32,7 @@ type PaymentMode = (typeof PAYMENT_MODES)[number];
 
 export default function FrontDeskBookingsScreen() {
   const { activeStaff } = useAppContext();
+  const { t } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [payload, setPayload] = useState<FrontDeskHomePayload | null>(null);
@@ -173,8 +175,8 @@ export default function FrontDeskBookingsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>UPCOMING RESERVATIONS</Text>
-        <Text style={styles.title}>Bookings</Text>
+        <Text style={styles.eyebrow}>{t("desk.bookingsEyebrow")}</Text>
+        <Text style={styles.title}>{t("desk.bookingsTitle")}</Text>
         <Pressable
           onPress={() => setShowForm((v) => !v)}
           style={styles.addBtn}
@@ -185,7 +187,7 @@ export default function FrontDeskBookingsScreen() {
             <Plus size={14} color="#0A0A0A" />
           )}
           <Text style={styles.addBtnText}>
-            {showForm ? "CANCEL" : "+ ADD UPCOMING BOOKING"}
+            {showForm ? t("common.cancel") : t("desk.newBookingBtn")}
           </Text>
         </Pressable>
       </View>
@@ -277,7 +279,7 @@ export default function FrontDeskBookingsScreen() {
               {saving ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.saveBtnText}>SAVE BOOKING →</Text>
+                <Text style={styles.saveBtnText}>{t("desk.saveBookingBtn")}</Text>
               )}
             </Pressable>
           </View>
@@ -285,7 +287,7 @@ export default function FrontDeskBookingsScreen() {
 
         {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} /> : null}
         {(payload?.bookings ?? []).length === 0 && !loading ? (
-          <Text style={styles.empty}>No confirmed upcoming bookings yet.</Text>
+          <Text style={styles.empty}>{t("desk.noBookings")}</Text>
         ) : (
           (payload?.bookings ?? []).map((b) => {
             const roomLbl = b.room_id ? rooms.find((r) => r.id === b.room_id)?.label : null;
@@ -295,18 +297,21 @@ export default function FrontDeskBookingsScreen() {
                   <Text style={styles.cardEyebrow}>
                     {b.check_in_date}
                     {b.expected_arrival_time ? ` · ${b.expected_arrival_time}` : ""} ·{" "}
-                    {roomLbl ? `RM ${roomLbl}` : "ASSIGN ON ARRIVAL"}
+                    {roomLbl ? `RM ${roomLbl}` : t("desk.assignOnArrival")}
                   </Text>
                   <Text style={styles.cardName}>{b.guest_name}</Text>
                   <Text style={styles.cardMeta}>
-                    {b.guest_phone_e164} · Tariff ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
+                    {b.guest_phone_e164} · ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
                   </Text>
                   <Text style={styles.balance}>
-                    Balance due: ₹{Math.max(0, b.quoted_tariff - b.advance_paid)}
+                    {t("desk.balanceDue", {
+                      balance: Math.max(0, b.quoted_tariff - b.advance_paid),
+                      adv: b.advance_paid,
+                    })}
                   </Text>
                 </View>
                 <Pressable onPress={() => handleConvert(b)} style={styles.convertBtn}>
-                  <Text style={styles.convertText}>CONVERT →</Text>
+                  <Text style={styles.convertText}>{t("desk.convertBtn")}</Text>
                 </Pressable>
               </View>
             );

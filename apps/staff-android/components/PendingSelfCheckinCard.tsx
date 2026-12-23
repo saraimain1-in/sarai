@@ -139,28 +139,28 @@ export function PendingSelfCheckinCard({
     <View style={styles.card}>
       <View style={styles.banner}>
         <Text style={styles.bannerEyebrow}>
-          PENDING SELF CHECK-IN · {request.checkin_mode === "booking" ? "VIA BOOKING" : "WALK-IN"}
+          {t("drawer.pendingTitle")} · {request.checkin_mode === "booking" ? t("drawer.viaBooking") : t("drawer.walkIn")}
         </Text>
         <Text style={styles.bannerTitle}>
-          Approve {request.guest_name} for Room {roomLabel}
+          {t("drawer.approveGuestTitle", { name: request.guest_name, room: roomLabel })}
         </Text>
       </View>
 
       <View style={styles.body}>
         <View style={styles.kvGrid}>
-          <Kv label="FATHER / GUARDIAN" value={request.father_name} />
+          <Kv label={t("records.father")} value={request.father_name} />
           <Kv label="PHONE" value={request.guest_phone_e164} mono />
-          <Kv label="NATIONALITY" value={request.nationality} />
-          <Kv label="ID TYPE" value={ID_LABELS[request.id_type]} />
-          <Kv label="COMING FROM" value={request.coming_from} />
-          <Kv label="GOING TO" value={request.going_to} />
+          <Kv label={t("records.nationality")} value={request.nationality} />
+          <Kv label={t("records.idType")} value={ID_LABELS[request.id_type]} />
+          <Kv label={t("records.comingFrom")} value={request.coming_from} />
+          <Kv label={t("records.goingTo")} value={request.going_to} />
           <Kv
-            label="VEHICLE"
-            value={request.no_vehicle ? "No Vehicle / Taxi" : (request.vehicle_number ?? "—")}
+            label={t("records.vehicle")}
+            value={request.no_vehicle ? t("records.noVehicle") : (request.vehicle_number ?? "—")}
             mono
           />
           <Kv
-            label="CHECK-OUT"
+            label={t("records.checkout")}
             value={new Date(request.checkout_datetime).toLocaleString("en-IN", {
               dateStyle: "medium",
               timeStyle: "short",
@@ -169,24 +169,24 @@ export function PendingSelfCheckinCard({
           />
         </View>
         <View style={{ marginBottom: 10 }}>
-          <Text style={styles.k}>HOME ADDRESS</Text>
+          <Text style={styles.k}>{t("records.homeAddress")}</Text>
           <Text style={styles.v}>{request.guest_address}</Text>
         </View>
 
-        <Text style={styles.k}>ID PHOTOS &amp; SIGNATURE (TAP TO ZOOM)</Text>
+        <Text style={styles.k}>{t("drawer.mediaHint")}</Text>
         <View style={styles.mediaRow}>
-          <MediaThumb label="ID FRONT" uri={frontUrl} onPress={() => frontUrl && setZoomUri(frontUrl)} />
+          <MediaThumb label={t("records.idFront")} uri={frontUrl} onPress={() => frontUrl && setZoomUri(frontUrl)} />
           {request.id_back_path ? (
-            <MediaThumb label="ID BACK" uri={backUrl} onPress={() => backUrl && setZoomUri(backUrl)} />
+            <MediaThumb label={t("records.idBack")} uri={backUrl} onPress={() => backUrl && setZoomUri(backUrl)} />
           ) : null}
-          <MediaThumb label="SIGNATURE" uri={sigUrl} onPress={() => sigUrl && setZoomUri(sigUrl)} />
+          <MediaThumb label={t("records.signature")} uri={sigUrl} onPress={() => sigUrl && setZoomUri(sigUrl)} />
         </View>
 
         <View style={styles.divider} />
 
         <View style={styles.inputRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.k}>NIGHTLY TARIFF (₹)</Text>
+            <Text style={styles.k}>{t("drawer.tariff")}</Text>
             <TextInput
               value={tariff}
               onChangeText={setTariff}
@@ -195,7 +195,7 @@ export function PendingSelfCheckinCard({
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.k}>ADVANCE PAID (₹)</Text>
+            <Text style={styles.k}>{t("drawer.advance")}</Text>
             <TextInput
               value={advancePaid}
               onChangeText={setAdvancePaid}
@@ -207,7 +207,7 @@ export function PendingSelfCheckinCard({
 
         {isBelowFloor ? (
           <Text style={styles.floorWarn}>
-            Below seasonal floor rate (₹{floorRate}). Owner will be notified silently.
+            {t("drawer.floorWarn", { floor: floorRate })}
           </Text>
         ) : null}
 
@@ -226,7 +226,7 @@ export function PendingSelfCheckinCard({
         </View>
 
         <View style={styles.guestRow}>
-          <Text style={styles.k}>GUESTS</Text>
+          <Text style={styles.k}>{t("drawer.guests")}</Text>
           <View style={{ flexDirection: "row", gap: 6 }}>
             {[1, 2, 3, 4].map((n) => (
               <Pressable
@@ -249,7 +249,7 @@ export function PendingSelfCheckinCard({
             <TextInput
               value={rejectReason}
               onChangeText={setRejectReason}
-              placeholder="Reason (e.g., blurry ID photo)"
+              placeholder={t("drawer.rejectPlaceholder")}
               style={[styles.input, { marginBottom: 8 }]}
             />
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -286,7 +286,7 @@ export function PendingSelfCheckinCard({
               onPress={() => setShowRejectBox(true)}
               style={styles.rejectBtn}
             >
-              <Text style={styles.rejectText}>REJECT</Text>
+              <Text style={styles.rejectText}>{t("drawer.reject")}</Text>
             </Pressable>
           </View>
         )}

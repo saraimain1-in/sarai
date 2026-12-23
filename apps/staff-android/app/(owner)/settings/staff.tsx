@@ -18,6 +18,7 @@ import {
   normalizeIndianPhoneE164,
 } from "@sarai/shared";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
 
 interface MemberRow {
@@ -33,6 +34,7 @@ export default function StaffSettingsScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
+  const { t } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
@@ -163,14 +165,14 @@ export default function StaffSettingsScreen() {
         <Pressable onPress={handleBack} style={styles.backBtn}>
           <ArrowLeft size={18} color="#FFFFFF" />
         </Pressable>
-        <Text style={styles.eyebrow}>ASSIGN ROLES · PHONE OTP OR 6-DIGIT JOIN CODE</Text>
-        <Text style={styles.title}>Staff &amp; Join Codes</Text>
+        <Text style={styles.eyebrow}>{t("staff.eyebrow")}</Text>
+        <Text style={styles.title}>{t("staff.title")}</Text>
       </View>
 
       <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         {/* INVITE FORM */}
         <View style={styles.box}>
-          <Text style={styles.boxEyebrow}>INVITE TEAM MEMBER</Text>
+          <Text style={styles.boxEyebrow}>{t("staff.inviteTitle")}</Text>
           <View style={styles.roleRow}>
             {(["front_desk", "kitchen", "owner"] as const).map((r) => (
               <Pressable
@@ -206,7 +208,7 @@ export default function StaffSettingsScreen() {
             keyboardType="phone-pad"
           />
           <Pressable onPress={() => void handleInvite()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>ADD MEMBER &amp; WHITELIST PHONE</Text>
+            <Text style={styles.primaryBtnText}>{t("staff.addMemberBtn")}</Text>
           </Pressable>
         </View>
 
@@ -252,7 +254,7 @@ export default function StaffSettingsScreen() {
         ) : null}
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          <Text style={styles.boxEyebrow}>DEFAULT 4-DIGIT PIN FOR NEW CODE:</Text>
+          <Text style={styles.boxEyebrow}>{t("staff.defaultPinLabel")}</Text>
           <TextInput
             style={styles.pinSmallInput}
             value={pinDraft}

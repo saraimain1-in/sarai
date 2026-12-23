@@ -5,6 +5,7 @@ import Svg, { Path, Rect } from "react-native-svg";
 import { Check, Copy, MessageCircle } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { buildRoomLinkWhatsAppUrl } from "../lib/desk-helpers";
+import { useI18n } from "../lib/i18n";
 import { buildQrSvgPathData, buildRoomShareUrl } from "../lib/qr-pdf";
 
 interface RoomQrCardProps {
@@ -24,6 +25,7 @@ export function RoomQrCard({
   guestPhoneE164,
   wifiSsid,
 }: RoomQrCardProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const roomUrl = useMemo(() => buildRoomShareUrl(shortCode), [shortCode]);
@@ -57,7 +59,7 @@ export function RoomQrCard({
       </View>
 
       <View style={styles.right}>
-        <Text style={styles.eyebrow}>ROOM {roomLabel.toUpperCase()} · GUEST QR LINK</Text>
+        <Text style={styles.eyebrow}>{t("qrCard.roomLinkEyebrow", { room: roomLabel.toUpperCase() })}</Text>
         <Text style={styles.url} selectable numberOfLines={2}>
           {roomUrl}
         </Text>
@@ -73,7 +75,7 @@ export function RoomQrCard({
               <Copy size={12} color={SARAI_COLORS.inkPrimary} />
             )}
             <Text style={[styles.copyText, copied && { color: "#FFFFFF" }]}>
-              {copied ? "COPIED ✓" : "COPY LINK"}
+              {copied ? t("common.copied") : t("common.copyLink")}
             </Text>
           </Pressable>
 
@@ -82,7 +84,7 @@ export function RoomQrCard({
             style={[styles.btn, styles.waBtn]}
           >
             <MessageCircle size={12} color="#FFFFFF" />
-            <Text style={styles.waText}>WHATSAPP →</Text>
+            <Text style={styles.waText}>{t("common.whatsapp")} →</Text>
           </Pressable>
         </View>
       </View>

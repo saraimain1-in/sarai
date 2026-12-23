@@ -12,7 +12,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { ConfirmModal } from "../../../components/ConfirmModal";
+import { InfoTipButton } from "../../../components/InfoTipButton";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
 
 interface EditableRoom {
@@ -32,6 +34,7 @@ export default function RoomsRatesScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId } = useAppContext();
+  const { t } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
@@ -214,19 +217,28 @@ export default function RoomsRatesScreen() {
           <Pressable onPress={handleBack} style={styles.backBtn}>
             <ArrowLeft size={18} color="#FFFFFF" />
           </Pressable>
-          <Pressable
-            onPress={() => {
-              setError(null);
-              setShowAddForm((v) => !v);
-            }}
-            style={styles.addBtn}
-          >
-            <Plus size={14} color="#0A0A0A" />
-            <Text style={styles.addBtnText}>{showAddForm ? "CLOSE" : "ADD ROOM"}</Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <InfoTipButton
+              title={t("info.roomsTitle")}
+              body={t("info.roomsBody")}
+              variant="dark"
+            />
+            <Pressable
+              onPress={() => {
+                setError(null);
+                setShowAddForm((v) => !v);
+              }}
+              style={styles.addBtn}
+            >
+              <Plus size={14} color="#0A0A0A" />
+              <Text style={styles.addBtnText}>
+                {showAddForm ? t("common.close") : t("rooms.addBtn")}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-        <Text style={styles.eyebrow}>ADD · REMOVE · DO NOT BOOK · FLOOR RATES</Text>
-        <Text style={styles.title}>Edit Rooms ({rooms.length})</Text>
+        <Text style={styles.eyebrow}>{t("rooms.eyebrow")}</Text>
+        <Text style={styles.title}>{t("rooms.title", { count: rooms.length })}</Text>
       </View>
 
       <ScrollView
@@ -235,7 +247,7 @@ export default function RoomsRatesScreen() {
       >
         {showAddForm ? (
           <View style={styles.addBox}>
-            <Text style={styles.addTitle}>ADD NEW ROOM (AUTO-PROVISIONS WALL QR)</Text>
+            <Text style={styles.addTitle}>{t("rooms.addTitle")}</Text>
             <TextInput
               style={[styles.input, { marginBottom: 8 }]}
               value={newLabel}
@@ -263,8 +275,8 @@ export default function RoomsRatesScreen() {
               ))}
             </View>
             <View style={styles.ratePair}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.miniLbl}>OFF-SEASON FLOOR (₹)</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.miniLbl}>{t("rooms.offCol")}</Text>
                 <TextInput
                   style={styles.input}
                   value={newOffRate}
@@ -272,8 +284,8 @@ export default function RoomsRatesScreen() {
                   onChangeText={setNewOffRate}
                 />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.miniLbl}>PEAK FLOOR (₹)</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.miniLbl}>{t("rooms.peakCol")}</Text>
                 <TextInput
                   style={styles.input}
                   value={newPeakRate}
@@ -287,15 +299,15 @@ export default function RoomsRatesScreen() {
               onPress={() => void handleAddRoom()}
               style={styles.addSubmitBtn}
             >
-              <Text style={styles.saveBtnText}>CREATE ROOM + QR →</Text>
+              <Text style={styles.saveBtnText}>{t("rooms.createBtn")}</Text>
             </Pressable>
           </View>
         ) : null}
 
         <View style={styles.colHeaders}>
-          <Text style={[styles.colHdr, { width: 72 }]}>LABEL</Text>
-          <Text style={[styles.colHdr, { flex: 1 }]}>OFF (₹)</Text>
-          <Text style={[styles.colHdr, { flex: 1 }]}>PEAK (₹)</Text>
+          <Text style={[styles.colHdr, { width: 68 }]}>{t("rooms.labelCol")}</Text>
+          <Text style={[styles.colHdr, { flex: 1, minWidth: 0 }]}>{t("rooms.offCol")}</Text>
+          <Text style={[styles.colHdr, { flex: 1, minWidth: 0 }]}>{t("rooms.peakCol")}</Text>
         </View>
 
         {rooms.map((r) => {
@@ -308,7 +320,7 @@ export default function RoomsRatesScreen() {
             >
               <View style={styles.row}>
                 <TextInput
-                  style={[styles.input, { width: 72 }]}
+                  style={[styles.input, { width: 68, flexShrink: 0 }]}
                   value={r.label}
                   onChangeText={(val) =>
                     setRooms((prev) =>
@@ -317,7 +329,7 @@ export default function RoomsRatesScreen() {
                   }
                 />
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[styles.input, { flex: 1, minWidth: 0 }]}
                   value={r.floor_rate_off_season}
                   keyboardType="number-pad"
                   onChangeText={(val) =>
@@ -329,7 +341,7 @@ export default function RoomsRatesScreen() {
                   }
                 />
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[styles.input, { flex: 1, minWidth: 0 }]}
                   value={r.floor_rate_peak_season}
                   keyboardType="number-pad"
                   onChangeText={(val) =>
@@ -364,10 +376,10 @@ export default function RoomsRatesScreen() {
                       ]}
                     >
                       {isOccupied
-                        ? "OCCUPIED"
+                        ? t("rooms.occupied")
                         : isDoNotBook
-                          ? "ALLOW BOOKING"
-                          : "DO NOT BOOK"}
+                          ? t("rooms.allowBooking")
+                          : t("rooms.doNotBook")}
                     </Text>
                   </Pressable>
 
@@ -383,7 +395,7 @@ export default function RoomsRatesScreen() {
                         isOccupied && { color: "#A1A1AA" },
                       ]}
                     >
-                      REMOVE
+                      {t("common.remove")}
                     </Text>
                   </Pressable>
                 </View>
@@ -400,18 +412,18 @@ export default function RoomsRatesScreen() {
           onPress={() => void handleSave()}
           style={[styles.saveBtn, busy && { opacity: 0.6 }]}
         >
-          <Text style={styles.saveBtnText}>SAVE LABELS &amp; FLOOR RATES</Text>
+          <Text style={styles.saveBtnText}>{t("rooms.saveAllBtn")}</Text>
         </Pressable>
       </ScrollView>
 
       <ConfirmModal
         visible={Boolean(archiveTarget)}
         destructive
-        eyebrow="REMOVE ROOM (HISTORY PRESERVED)"
-        title={`Remove Room ${archiveTarget?.label ?? ""}?`}
-        body="This hides the room from the live grid and blocks new bookings. Past stays, orders, and audit records remain intact."
-        confirmLabel="REMOVE ROOM"
-        declineLabel="KEEP ROOM"
+        eyebrow={t("rooms.removeRoom")}
+        title={t("rooms.removeTitle", { label: archiveTarget?.label ?? "" })}
+        body={t("rooms.removeBody")}
+        confirmLabel={t("rooms.removeRoom")}
+        declineLabel={t("rooms.keepRoom")}
         busy={busy}
         onConfirm={() => void handleConfirmArchive()}
         onDecline={() => setArchiveTarget(null)}
@@ -523,18 +535,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     padding: 10,
     marginBottom: 10,
+    overflow: "hidden",
   },
   roomCardBlocked: {
     borderColor: "#D97706",
     backgroundColor: "#FFFBEB",
   },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: "row", gap: 8, width: "100%" },
   input: {
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,
     backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 9,
+    minWidth: 0,
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 13,
     color: SARAI_COLORS.inkPrimary,

@@ -13,8 +13,6 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  Bell,
-  BellOff,
   Check,
   ChevronDown,
   Lock,
@@ -24,6 +22,8 @@ import {
   QrCode,
   RefreshCw,
   Sun,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from "lucide-react-native";
 import {
@@ -352,7 +352,7 @@ export default function FrontDeskHomeScreen() {
               style={{ flex: 1 }}
             >
               <Text style={styles.eyebrow}>
-                FRONT DESK · {(activeStaff?.display_name ?? "RECEPTION").toUpperCase()}
+                {t("desk.eyebrow")} · {(activeStaff?.display_name ?? "RECEPTION").toUpperCase()}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Text style={styles.title} numberOfLines={1}>
@@ -394,9 +394,9 @@ export default function FrontDeskHomeScreen() {
                 ]}
               >
                 {alertsMuted ? (
-                  <BellOff size={14} color="#FCD34D" />
+                  <VolumeX size={15} color="#FCD34D" />
                 ) : (
-                  <Bell size={14} color="#FFFFFF" />
+                  <Volume2 size={15} color="#FFFFFF" />
                 )}
               </Pressable>
 
@@ -529,7 +529,7 @@ export default function FrontDeskHomeScreen() {
           {(payload?.desk_nudges ?? []).map((nudge) => (
             <View key={nudge.id} style={styles.nudgeCard}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.nudgeEyebrow}>ACTION REMINDER</Text>
+                <Text style={styles.nudgeEyebrow}>{t("desk.actionReminder")}</Text>
                 <Text style={styles.nudgeMsg}>{nudge.message}</Text>
               </View>
               <View style={styles.nudgeBtns}>
@@ -540,13 +540,13 @@ export default function FrontDeskHomeScreen() {
                   }}
                   style={styles.nudgeCta}
                 >
-                  <Text style={styles.nudgeCtaText}>CHECK IN</Text>
+                  <Text style={styles.nudgeCtaText}>{t("desk.checkIn")}</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void handleDismissNudge(nudge.id)}
                   style={styles.nudgeDismiss}
                 >
-                  <Text style={styles.nudgeDismissText}>OK</Text>
+                  <Text style={styles.nudgeDismissText}>{t("desk.ok")}</Text>
                 </Pressable>
               </View>
             </View>
@@ -557,20 +557,22 @@ export default function FrontDeskHomeScreen() {
             <View key={b.id} style={styles.bookingCard}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.bookingEyebrow}>
-                  UPCOMING · {b.check_in_date}
+                  {t("desk.upcoming")} · {b.check_in_date}
                   {b.expected_arrival_time ? ` · ${b.expected_arrival_time}` : ""}
                 </Text>
                 <Text style={styles.bookingName}>{b.guest_name}</Text>
                 <Text style={styles.bookingMeta}>
-                  Balance due: ₹{Math.max(0, b.quoted_tariff - b.advance_paid)} · Adv ₹
-                  {b.advance_paid}
+                  {t("desk.balanceDue", {
+                    balance: Math.max(0, b.quoted_tariff - b.advance_paid),
+                    adv: b.advance_paid,
+                  })}
                 </Text>
               </View>
               <Pressable
                 onPress={() => handleConvertBooking(b)}
                 style={styles.convertBtn}
               >
-                <Text style={styles.convertBtnText}>CHECK IN →</Text>
+                <Text style={styles.convertBtnText}>{t("desk.checkInArrow")}</Text>
               </Pressable>
             </View>
           ))}
@@ -601,12 +603,12 @@ export default function FrontDeskHomeScreen() {
           <View style={styles.filterRow}>
             {(
               [
-                { id: "all", label: `all (${rooms.length})` },
-                { id: "occupied", label: `occ (${occCount})` },
-                { id: "vacant", label: `vac (${vacantCount})` },
-                { id: "cleaning", label: `clean (${cleaningCount})` },
+                { id: "all", label: t("desk.filterAll", { count: rooms.length }) },
+                { id: "occupied", label: t("desk.filterOcc", { count: occCount }) },
+                { id: "vacant", label: t("desk.filterVac", { count: vacantCount }) },
+                { id: "cleaning", label: t("desk.filterClean", { count: cleaningCount }) },
                 ...(blockedCount > 0
-                  ? ([{ id: "maintenance", label: `do not book (${blockedCount})` }] as const)
+                  ? ([{ id: "maintenance", label: t("desk.filterBlocked", { count: blockedCount }) }] as const)
                   : []),
               ] as const
             ).map((pill) => (
@@ -677,10 +679,12 @@ export default function FrontDeskHomeScreen() {
                     numberOfLines={1}
                   >
                     {isDoNotBook
-                      ? "DO NOT BOOK"
+                      ? t("owner.statusDoNotBook")
                       : occupied
-                        ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
-                        : room.status}
+                        ? (room.active_guest_name ?? t("desk.statusOccupied")).split(" ")[0]?.toLowerCase()
+                        : room.status === "cleaning"
+                          ? t("owner.statusCleaning")
+                          : t("owner.statusVacant")}
                   </Text>
                   {orderBadge ? (
                     <View style={styles.orderBadge}>
@@ -692,7 +696,7 @@ export default function FrontDeskHomeScreen() {
                   {(room.pending_checkin_count ?? 0) > 0 ? (
                     <View style={styles.approvalBadge}>
                       <Text style={styles.approvalBadgeText} numberOfLines={1}>
-                        APPROVAL
+                        {t("owner.statusApproval")}
                       </Text>
                     </View>
                   ) : null}
@@ -715,9 +719,9 @@ export default function FrontDeskHomeScreen() {
                     RM {ord.room_label} ·{" "}
                     {ord.department === "room_service"
                       ? ord.request_kind === "waiter_call"
-                        ? "WAITER CALL"
-                        : "RM SVC"
-                      : "KITCHEN"}
+                        ? t("desk.waiterCall")
+                        : t("desk.rmSvc")
+                      : t("desk.kitchen")}
                   </Text>
                   <Text style={styles.orderSub}>
                     {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
@@ -735,7 +739,7 @@ export default function FrontDeskHomeScreen() {
                   style={styles.doneBtn}
                 >
                   <Check size={13} color="#FFFFFF" />
-                  <Text style={styles.doneBtnText}>DONE</Text>
+                  <Text style={styles.doneBtnText}>{t("desk.done")}</Text>
                 </Pressable>
               </View>
             ))
@@ -775,19 +779,19 @@ export default function FrontDeskHomeScreen() {
 
       <ConfirmModal
         visible={nightConfirmOpen}
-        eyebrow="MASTER NIGHT LOCK"
+        eyebrow={t("owner.nightLockEyebrow")}
         title={
           effectiveAcceptingOrders
-            ? "Pause Live Guest Orders?"
-            : "Resume Live Guest Orders?"
+            ? t("owner.nightLockTitlePause")
+            : t("owner.nightLockTitleResume")
         }
         body={
           effectiveAcceptingOrders
-            ? "Guest QR menus will switch to Morning Pre-Order mode and live order sirens will pause until you turn LIVE back on."
-            : "Guests will immediately be able to place live kitchen and room-service orders from their room QR."
+            ? t("owner.nightLockBodyPause")
+            : t("owner.nightLockBodyResume")
         }
-        confirmLabel="CONFIRM"
-        declineLabel="DECLINE"
+        confirmLabel={t("common.confirm")}
+        declineLabel={t("common.decline")}
         onConfirm={() => {
           setNightConfirmOpen(false);
           void handleToggleNightLock();

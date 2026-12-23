@@ -5,11 +5,13 @@ const config: ExpoConfig = {
   slug: "sarai-desk",
   scheme: "saraidesk",
   version: "0.1.0",
+  icon: "./assets/images/sarai-logo.png",
   platforms: ["android", "web"],
   userInterfaceStyle: "dark",
   web: {
     bundler: "metro",
     output: "single",
+    favicon: "./assets/images/sarai-logo.png",
   },
   runtimeVersion: {
     policy: "appVersion",
@@ -23,6 +25,7 @@ const config: ExpoConfig = {
     package: "com.saraidesk.staff",
     versionCode: 1,
     adaptiveIcon: {
+      foregroundImage: "./assets/images/sarai-logo.png",
       backgroundColor: "#0A0A0A",
     },
   },

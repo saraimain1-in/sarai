@@ -17,12 +17,15 @@ import {
   ownerAlertPreferencesSchema,
   type OwnerAlertPreferences,
 } from "@sarai/shared";
+import { InfoTipButton } from "../../../components/InfoTipButton";
 import { useAppContext } from "../../../lib/app-context";
+import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
 
 export default function OwnerAlertPreferencesScreen() {
   const router = useRouter();
   const { activeHotelId, activeHotel } = useAppContext();
+  const { t } = useI18n();
 
   const [prefs, setPrefs] = useState<OwnerAlertPreferences | null>(null);
   const [telegramChatId, setTelegramChatId] = useState("");
@@ -78,7 +81,7 @@ export default function OwnerAlertPreferencesScreen() {
       });
       if (error || !data) throw new Error(error?.message ?? "Failed to save.");
       setPrefs(ownerAlertPreferencesSchema.parse(data));
-      setMsg("Alert & Telegram preferences saved for your Owner account.");
+      setMsg(t("alertPage.savedMsg"));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Save failed.");
     } finally {
@@ -98,21 +101,16 @@ export default function OwnerAlertPreferencesScreen() {
       if (error) {
         const errorText = error.message || "Telegram bot test unavailable.";
         if (errorText.includes("503") || errorText.includes("NOT_CONFIGURED")) {
-          setMsg(
-            "TELEGRAM_BOT_TOKEN is not configured locally. Your Chat ID is saved and ready for production.",
-          );
+          setMsg(t("alertPage.telegramNotConfigured"));
           return;
         }
         throw new Error(errorText);
       }
       const res = data as { sent?: boolean; message?: string; code?: string } | null;
       if (res?.code === "NOT_CONFIGURED") {
-        setMsg(
-          res.message ??
-            "TELEGRAM_BOT_TOKEN is not configured locally. Your Chat ID is saved and ready for production.",
-        );
+        setMsg(res.message ?? t("alertPage.telegramNotConfigured"));
       } else if (res?.sent) {
-        setMsg("Test Telegram alert sent! Check your Telegram chat.");
+        setMsg(t("alertPage.telegramSent"));
       } else {
         setErr(res?.message ?? "Telegram test did not succeed.");
       }
@@ -131,17 +129,24 @@ export default function OwnerAlertPreferencesScreen() {
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={styles.darkStage}>
-          <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(owner)/settings"))}
-            style={styles.backRow}
-          >
-            <ArrowLeft size={16} color="#FFFFFF" />
-            <Text style={styles.backText}>SETTINGS</Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/(owner)/settings"))}
+              style={[styles.backRow, { marginBottom: 0 }]}
+            >
+              <ArrowLeft size={16} color="#FFFFFF" />
+              <Text style={styles.backText}>{t("tab.settings")}</Text>
+            </Pressable>
+            <InfoTipButton
+              title={t("info.alertsTitle")}
+              body={t("info.alertsBody")}
+              variant="dark"
+            />
+          </View>
           <Text style={styles.eyebrow}>
-            MULTI-OWNER FAN-OUT · {activeHotel?.hotel_name ?? "HOTEL"}
+            {t("alertPage.eyebrow")} · {activeHotel?.hotel_name ?? "HOTEL"}
           </Text>
-          <Text style={styles.title}>Telegram &amp; Alerts</Text>
+          <Text style={styles.title}>{t("alertPage.title")}</Text>
         </View>
 
         <View style={styles.lightSheet}>
@@ -149,24 +154,24 @@ export default function OwnerAlertPreferencesScreen() {
             <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} />
           ) : (
             <>
-              <Text style={styles.sectionLabel}>YOUR ALERT CHANNELS (INDEPENDENT PER CO-OWNER)</Text>
+              <Text style={styles.sectionLabel}>{t("alertPage.channelsLabel")}</Text>
               {(
                 [
                   {
-                    label: "Crimson Lock-Screen Siren (owner_tripwire_v1)",
-                    sub: "Rings alarm stream immediately on open Crimson tripwires",
+                    label: t("alertPage.loudAlarmTitle"),
+                    sub: t("alertPage.loudAlarmSub"),
                     val: crimsonAlarm,
                     toggle: () => setCrimsonAlarm((v) => !v),
                   },
                   {
-                    label: "FCM High-Priority Push",
-                    sub: "Background push delivery to this Android phone",
+                    label: t("alertPage.phonePushTitle"),
+                    sub: t("alertPage.phonePushSub"),
                     val: fcmEnabled,
                     toggle: () => setFcmEnabled((v) => !v),
                   },
                   {
-                    label: "Telegram Bot Mirror",
-                    sub: "Out-of-band backup alerts even if Android kills background apps",
+                    label: t("alertPage.telegramTitle"),
+                    sub: t("alertPage.telegramSub"),
                     val: telegramEnabled,
                     toggle: () => setTelegramEnabled((v) => !v),
                   },
@@ -189,17 +194,17 @@ export default function OwnerAlertPreferencesScreen() {
                         item.val ? { color: "#FFFFFF" } : { color: SARAI_COLORS.inkSecondary },
                       ]}
                     >
-                      {item.val ? "ON" : "OFF"}
+                      {item.val ? t("common.on") : t("common.off")}
                     </Text>
                   </View>
                 </Pressable>
               ))}
 
               <Text style={[styles.sectionLabel, { marginTop: 18 }]}>
-                TELEGRAM CHAT ID
+                {t("alertPage.telegramIdLabel")}
               </Text>
               <Text style={styles.helper}>
-                Message @userinfobot or your Sarai Telegram bot to get your numeric Chat ID, then paste it below.
+                {t("alertPage.telegramHelp")}
               </Text>
               <TextInput
                 style={styles.input}
@@ -216,7 +221,7 @@ export default function OwnerAlertPreferencesScreen() {
                 style={[styles.primaryBtn, saving && { opacity: 0.6 }]}
               >
                 <Text style={styles.primaryBtnText}>
-                  {saving ? "SAVING..." : "SAVE ALERT PREFERENCES"}
+                  {saving ? t("alertPage.saving") : t("alertPage.saveBtn")}
                 </Text>
               </Pressable>
 
@@ -227,7 +232,7 @@ export default function OwnerAlertPreferencesScreen() {
               >
                 <Send size={13} color={SARAI_COLORS.inkPrimary} />
                 <Text style={styles.secondaryBtnText}>
-                  {testing ? "TESTING..." : "SEND TEST TELEGRAM →"}
+                  {testing ? t("alertPage.testing") : t("alertPage.testTelegramBtn")}
                 </Text>
               </Pressable>
 
@@ -237,7 +242,7 @@ export default function OwnerAlertPreferencesScreen() {
               >
                 <BellRing size={13} color={SARAI_COLORS.inkPrimary} />
                 <Text style={styles.secondaryBtnText}>
-                  OPEN HARDWARE RING READINESS (0A) →
+                  {t("alertPage.phoneCheckBtn")}
                 </Text>
               </Pressable>
 
@@ -245,10 +250,10 @@ export default function OwnerAlertPreferencesScreen() {
               {msg ? <Text style={styles.msgBox}>{msg}</Text> : null}
 
               <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-                RECENT DELIVERY RECEIPTS ({prefs?.recent_deliveries.length ?? 0})
+                {t("alertPage.recentLabel", { count: prefs?.recent_deliveries.length ?? 0 })}
               </Text>
               {(prefs?.recent_deliveries.length ?? 0) === 0 ? (
-                <Text style={styles.helper}>No outbound alerts queued for your account yet.</Text>
+                <Text style={styles.helper}>{t("alertPage.noDeliveries")}</Text>
               ) : (
                 prefs?.recent_deliveries.map((d) => (
                   <View key={d.id} style={styles.deliveryRow}>

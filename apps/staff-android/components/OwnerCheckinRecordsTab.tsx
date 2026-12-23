@@ -235,6 +235,10 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 },
                 style: {
                   width: "100%",
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  boxSizing: "border-box",
+                  display: "block",
                   height: 36,
                   border: "1px solid #0A0A0A",
                   borderRadius: 0,
@@ -278,6 +282,10 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 },
                 style: {
                   width: "100%",
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  boxSizing: "border-box",
+                  display: "block",
                   height: 36,
                   border: "1px solid #0A0A0A",
                   borderRadius: 0,
@@ -583,9 +591,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginBottom: 10,
+    width: "100%",
   },
   dateInputWrap: {
     flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
   },
   nativeDateBtn: {
     flexDirection: "row",

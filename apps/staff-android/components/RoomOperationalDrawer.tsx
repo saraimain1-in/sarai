@@ -34,6 +34,7 @@ import type { OfflineMutationType } from "../lib/offline-queue/types";
 import { buildRoomShareUrl } from "../lib/qr-pdf";
 import { formatRoomStatusDisplay } from "../lib/room-presets";
 import { supabase } from "../lib/supabase";
+import { useI18n } from "../lib/i18n";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { RoomQrCard } from "./RoomQrCard";
 
@@ -98,6 +99,7 @@ export function RoomOperationalDrawer({
   executeOrQueue,
 }: RoomOperationalDrawerProps) {
   const [detail, setDetail] = useState<RoomOperationalDetail | null>(null);
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -932,7 +934,7 @@ export function RoomOperationalDrawer({
                     keyboardType="number-pad"
                     onChangeText={(v) => setAmendTariff(v.replace(/[^0-9.]/g, ""))}
                   />
-                  <Text style={styles.label}>ADVANCE PAID (₹)</Text>
+                  <Text style={styles.label}>{t("drawer.advance")}</Text>
                   <TextInput
                     style={styles.input}
                     value={amendAdvance}
@@ -1017,17 +1019,17 @@ export function RoomOperationalDrawer({
               {detail?.room.status === "maintenance" ? (
                 <View style={styles.dnbBanner}>
                   <Text style={styles.dnbBannerTitle}>
-                    ROOM MARKED DO NOT BOOK
+                    {t("drawer.dnbTitle")}
                   </Text>
                   <Text style={styles.dnbBannerBody}>
-                    Check-in and new bookings are paused. Tap the status button above to switch back to Vacant when ready.
+                    {t("drawer.dnbBody")}
                   </Text>
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleSetRoomStatus("vacant")}
                     style={styles.dnbRestoreBtn}
                   >
-                    <Text style={styles.dnbRestoreText}>SWITCH TO VACANT →</Text>
+                    <Text style={styles.dnbRestoreText}>{t("drawer.restoreVacantBtn")}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -1035,22 +1037,22 @@ export function RoomOperationalDrawer({
               <View style={styles.tabRow}>
                 {(
                   [
-                    { id: "checkin", label: "CHECK-IN" },
-                    { id: "booking", label: "+ BOOKING" },
+                    { id: "checkin", label: t("drawer.tabCheckin") },
+                    { id: "booking", label: t("drawer.tabBooking") },
                   ] as const
-                ).map((t) => (
+                ).map((tab) => (
                   <Pressable
-                    key={t.id}
-                    onPress={() => setVacantTab(t.id)}
-                    style={[styles.tabPill, vacantTab === t.id && styles.tabPillActive]}
+                    key={tab.id}
+                    onPress={() => setVacantTab(tab.id)}
+                    style={[styles.tabPill, vacantTab === tab.id && styles.tabPillActive]}
                   >
                     <Text
                       style={[
                         styles.tabPillText,
-                        vacantTab === t.id && styles.tabPillTextActive,
+                        vacantTab === tab.id && styles.tabPillTextActive,
                       ]}
                     >
-                      {t.label}
+                      {tab.label}
                     </Text>
                   </Pressable>
                 ))}
@@ -1065,7 +1067,7 @@ export function RoomOperationalDrawer({
                     </View>
                   ) : null}
 
-                  <Text style={styles.label}>GUEST NAME *</Text>
+                  <Text style={styles.label}>{t("drawer.guestName")}</Text>
                   <TextInput
                     style={styles.input}
                     value={guestName}
@@ -1074,7 +1076,7 @@ export function RoomOperationalDrawer({
                     placeholderTextColor="#A1A1AA"
                   />
 
-                  <Text style={styles.label}>WHATSAPP / MOBILE (+91) *</Text>
+                  <Text style={styles.label}>{t("drawer.phone")}</Text>
                   <TextInput
                     style={styles.input}
                     value={guestPhone}
@@ -1110,7 +1112,7 @@ export function RoomOperationalDrawer({
 
                   <View style={styles.twoCol}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>NIGHTS</Text>
+                      <Text style={styles.label}>{t("drawer.nights")}</Text>
                       <View style={styles.stepper}>
                         <Pressable
                           onPress={() => setNights((n) => Math.max(1, n - 1))}
@@ -1129,7 +1131,7 @@ export function RoomOperationalDrawer({
                     </View>
 
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>NIGHTLY TARIFF (₹)</Text>
+                      <Text style={styles.label}>{t("drawer.tariff")}</Text>
                       <TextInput
                         style={styles.input}
                         value={tariff}
@@ -1147,7 +1149,7 @@ export function RoomOperationalDrawer({
 
                   {vacantTab === "checkin" ? (
                     <View style={{ marginBottom: 10 }}>
-                      <Text style={styles.label}>GUESTS</Text>
+                      <Text style={styles.label}>{t("drawer.guests")}</Text>
                       <View style={styles.stepper}>
                         <Pressable
                           onPress={() => setGuestCount((c) => Math.max(1, c - 1))}
@@ -1166,7 +1168,7 @@ export function RoomOperationalDrawer({
                     </View>
                   ) : null}
 
-                  <Text style={styles.label}>ADVANCE PAID (₹)</Text>
+                  <Text style={styles.label}>{t("drawer.advance")}</Text>
                   <TextInput
                     style={styles.input}
                     value={advancePaid}
@@ -1198,7 +1200,7 @@ export function RoomOperationalDrawer({
                   {vacantTab === "checkin" ? (
                     <>
                       <Text style={[styles.label, { marginTop: 10 }]}>
-                        RETURN CODE (OPTIONAL)
+                        {t("drawer.returnCode")}
                       </Text>
                       <TextInput
                         style={styles.input}
@@ -1228,7 +1230,7 @@ export function RoomOperationalDrawer({
                             color: SARAI_COLORS.inkPrimary,
                           }}
                         >
-                          {regOpen ? "− Hide" : "+ Guest"} Register &amp; ID Details (Optional)
+                          {regOpen ? t("drawer.optionalRegisterHide") : t("drawer.optionalRegisterShow")}
                         </Text>
                       </Pressable>
 
@@ -1242,25 +1244,25 @@ export function RoomOperationalDrawer({
                             backgroundColor: "#FAFAFA",
                           }}
                         >
-                          <Text style={styles.label}>FATHER&apos;S / GUARDIAN&apos;S NAME</Text>
+                          <Text style={styles.label}>{t("records.father")}</Text>
                           <TextInput style={styles.input} value={regFatherName} onChangeText={setRegFatherName} placeholder="Optional" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>NATIONALITY</Text>
+                          <Text style={styles.label}>{t("records.nationality")}</Text>
                           <TextInput style={styles.input} value={regNationality} onChangeText={setRegNationality} placeholder="Indian" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>HOME ADDRESS</Text>
+                          <Text style={styles.label}>{t("records.homeAddress")}</Text>
                           <TextInput style={styles.input} value={regAddress} onChangeText={setRegAddress} placeholder="City, State" placeholderTextColor="#A1A1AA" />
                           <View style={styles.twoCol}>
                             <View style={{ flex: 1 }}>
-                              <Text style={styles.label}>COMING FROM</Text>
+                              <Text style={styles.label}>{t("records.comingFrom")}</Text>
                               <TextInput style={styles.input} value={regComingFrom} onChangeText={setRegComingFrom} placeholder="City" placeholderTextColor="#A1A1AA" />
                             </View>
                             <View style={{ flex: 1 }}>
-                              <Text style={styles.label}>GOING TO</Text>
+                              <Text style={styles.label}>{t("records.goingTo")}</Text>
                               <TextInput style={styles.input} value={regGoingTo} onChangeText={setRegGoingTo} placeholder="Next stop" placeholderTextColor="#A1A1AA" />
                             </View>
                           </View>
-                          <Text style={styles.label}>VEHICLE NUMBER</Text>
+                          <Text style={styles.label}>{t("records.vehicle")}</Text>
                           <TextInput style={styles.input} value={regVehicle} autoCapitalize="characters" onChangeText={setRegVehicle} placeholder="UK07AB1234" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>ID TYPE</Text>
+                          <Text style={styles.label}>{t("records.idType")}</Text>
                           <View style={styles.chipsWrap}>
                             {REGISTER_ID_TYPES.map((opt) => (
                               <Pressable
@@ -1318,8 +1320,8 @@ export function RoomOperationalDrawer({
                     ) : (
                       <Text style={styles.primaryBtnText}>
                         {vacantTab === "checkin"
-                          ? `CHECK IN TO ROOM ${roomLabel} →`
-                          : `SAVE BOOKING FOR ${roomLabel} →`}
+                          ? t("drawer.checkinRoomBtn", { room: roomLabel })
+                          : t("drawer.saveBookingBtn", { room: roomLabel })}
                       </Text>
                     )}
                   </Pressable>
@@ -1339,7 +1341,7 @@ export function RoomOperationalDrawer({
             <View style={styles.statusModal}>
               <View style={styles.statusModalHeader}>
                 <Text style={styles.statusModalEyebrow}>
-                  CHANGE STATUS · ROOM {roomLabel}
+                  {t("drawer.changeStatus")} · {roomLabel}
                 </Text>
                 <Pressable onPress={() => setStatusPickerOpen(false)}>
                   <X size={16} color="#FFFFFF" />
@@ -1350,18 +1352,18 @@ export function RoomOperationalDrawer({
                   [
                     {
                       id: "vacant",
-                      title: "VACANT",
-                      sub: "Ready for walk-in check-in or booking",
+                      title: t("drawer.statusVacant"),
+                      sub: t("drawer.statusVacantSub"),
                     },
                     {
                       id: "cleaning",
-                      title: "CLEANING",
-                      sub: "Housekeeping in progress",
+                      title: t("drawer.statusCleaning"),
+                      sub: t("drawer.statusCleaningSub"),
                     },
                     {
                       id: "maintenance",
-                      title: "DO NOT BOOK (MAINTENANCE)",
-                      sub: "Unsuitable for guests — blocks bookings & check-ins",
+                      title: t("drawer.statusBlocked"),
+                      sub: t("drawer.statusBlockedSub"),
                     },
                   ] as const
                 ).map((opt) => {
