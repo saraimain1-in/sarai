@@ -351,6 +351,8 @@ const roomSummarySchema = z.strictObject({
   grid_order: z.number().int(),
   active_stay_id: z.uuid().nullable(),
   active_guest_name: z.string().nullable(),
+  pending_orders_count: z.number().int().nonnegative().default(0),
+  oldest_pending_order_at: z.iso.datetime().nullable().default(null),
 });
 
 const alertCardSchema = z.strictObject({
@@ -524,7 +526,18 @@ const ownerRoomSummarySchema = z.strictObject({
   active_stay_id: z.uuid().nullable(),
   active_guest_name: z.string().nullable(),
   has_open_alert: z.boolean(),
+  pending_orders_count: z.number().int().nonnegative().default(0),
+  oldest_pending_order_at: z.iso.datetime().nullable().default(null),
 });
+
+export const addHotelRoomInputSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  label: z.string().trim().min(1, "Room label is required").max(20),
+  tier: z.string().trim().min(1).max(40).default("standard"),
+  floor_rate_off_season: z.number().nonnegative().default(0),
+  floor_rate_peak_season: z.number().nonnegative().default(0),
+});
+export type AddHotelRoomInput = z.infer<typeof addHotelRoomInputSchema>;
 
 export const ownerHomePayloadSchema = z.strictObject({
   role: z.literal("owner"),

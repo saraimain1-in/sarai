@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Check, MessageCircle, X } from "lucide-react-native";
+import { Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -29,6 +29,7 @@ import {
 import type { OfflineExecuteResult } from "../lib/offline-queue/useOfflineSync";
 import type { OfflineMutationType } from "../lib/offline-queue/types";
 import { buildRoomShareUrl } from "../lib/qr-pdf";
+import { formatRoomStatusDisplay } from "../lib/room-presets";
 import { supabase } from "../lib/supabase";
 import { RoomQrCard } from "./RoomQrCard";
 
@@ -90,8 +91,9 @@ export function RoomOperationalDrawer({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Vacant tabs
-  const [vacantTab, setVacantTab] = useState<"checkin" | "booking" | "status">("checkin");
+  // Vacant tabs (STATUS moved to inline tappable pill under Room label)
+  const [vacantTab, setVacantTab] = useState<"checkin" | "booking">("checkin");
+  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestCount, setGuestCount] = useState(2);
@@ -581,11 +583,42 @@ export function RoomOperationalDrawer({
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.eyebrow}>
-              {(detail?.room.status ?? "ROOM").toUpperCase()} ·{" "}
               {detail?.active_season === "peak_season" ? "PEAK FLOOR" : "OFF FLOOR"} ₹
               {activeSeasonFloor}
             </Text>
             <Text style={styles.title}>Room {roomLabel}</Text>
+            {isOccupied ? (
+              <View style={[styles.inlineStatusPill, { borderColor: "#4ADE80" }]}>
+                <Text style={[styles.inlineStatusText, { color: "#4ADE80" }]}>
+                  OCCUPIED
+                </Text>
+              </View>
+            ) : (
+              <Pressable
+                disabled={submitting}
+                onPress={() => setStatusPickerOpen(true)}
+                style={[
+                  styles.inlineStatusPill,
+                  detail?.room.status === "maintenance" && {
+                    borderColor: "#F59E0B",
+                    backgroundColor: "#451A03",
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.inlineStatusText,
+                    detail?.room.status === "maintenance" && { color: "#FCD34D" },
+                  ]}
+                >
+                  {formatRoomStatusDisplay(detail?.room.status ?? "vacant")}
+                </Text>
+                <ChevronDown
+                  size={12}
+                  color={detail?.room.status === "maintenance" ? "#FCD34D" : "#FFFFFF"}
+                />
+              </Pressable>
+            )}
           </View>
           <Pressable onPress={onClose} style={styles.closeBtn}>
             <X size={18} color="#FFFFFF" />
@@ -884,12 +917,29 @@ export function RoomOperationalDrawer({
             </>
           ) : !checkoutReceipt ? (
             <>
+              {detail?.room.status === "maintenance" ? (
+                <View style={styles.dnbBanner}>
+                  <Text style={styles.dnbBannerTitle}>
+                    ROOM MARKED DO NOT BOOK
+                  </Text>
+                  <Text style={styles.dnbBannerBody}>
+                    Check-in and new bookings are paused. Tap the status button above to switch back to Vacant when ready.
+                  </Text>
+                  <Pressable
+                    disabled={submitting}
+                    onPress={() => void handleSetRoomStatus("vacant")}
+                    style={styles.dnbRestoreBtn}
+                  >
+                    <Text style={styles.dnbRestoreText}>SWITCH TO VACANT →</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
               <View style={styles.tabRow}>
                 {(
                   [
                     { id: "checkin", label: "CHECK-IN" },
                     { id: "booking", label: "+ BOOKING" },
-                    { id: "status", label: "STATUS" },
                   ] as const
                 ).map((t) => (
                   <Pressable
@@ -909,34 +959,7 @@ export function RoomOperationalDrawer({
                 ))}
               </View>
 
-              {vacantTab === "status" ? (
-                <View style={styles.sectionBox}>
-                  <Text style={styles.label}>SET ROOM STATUS</Text>
-                  <View style={styles.chipsWrap}>
-                    {(["vacant", "cleaning", "maintenance"] as const).map((s) => (
-                      <Pressable
-                        key={s}
-                        disabled={submitting}
-                        onPress={() => void handleSetRoomStatus(s)}
-                        style={[
-                          styles.chip,
-                          detail?.room.status === s && styles.chipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            detail?.room.status === s && styles.chipTextActive,
-                          ]}
-                        >
-                          {s.toUpperCase()}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.sectionBox}>
+              <View style={styles.sectionBox}>
                   {selectedBookingId && vacantTab === "checkin" ? (
                     <View style={styles.bookingBadge}>
                       <Text style={styles.bookingBadgeText}>
@@ -1092,13 +1115,18 @@ export function RoomOperationalDrawer({
                   ) : null}
 
                   <Pressable
-                    disabled={submitting}
+                    disabled={submitting || detail?.room.status === "maintenance"}
                     onPress={() =>
                       void (vacantTab === "checkin"
                         ? handleCheckIn()
                         : handleCreateRoomBooking())
                     }
-                    style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                    style={[
+                      styles.primaryBtn,
+                      (submitting || detail?.room.status === "maintenance") && {
+                        opacity: 0.45,
+                      },
+                    ]}
                   >
                     {submitting ? (
                       <ActivityIndicator color="#FFFFFF" />
@@ -1111,10 +1139,84 @@ export function RoomOperationalDrawer({
                     )}
                   </Pressable>
                 </View>
-              )}
             </>
           ) : null}
         </ScrollView>
+
+        {/* Inline Room Status Picker Popup */}
+        <Modal
+          visible={statusPickerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setStatusPickerOpen(false)}
+        >
+          <View style={styles.statusBackdrop}>
+            <View style={styles.statusModal}>
+              <View style={styles.statusModalHeader}>
+                <Text style={styles.statusModalEyebrow}>
+                  CHANGE STATUS · ROOM {roomLabel}
+                </Text>
+                <Pressable onPress={() => setStatusPickerOpen(false)}>
+                  <X size={16} color="#FFFFFF" />
+                </Pressable>
+              </View>
+              <View style={{ padding: 14, gap: 8 }}>
+                {(
+                  [
+                    {
+                      id: "vacant",
+                      title: "VACANT",
+                      sub: "Ready for walk-in check-in or booking",
+                    },
+                    {
+                      id: "cleaning",
+                      title: "CLEANING",
+                      sub: "Housekeeping in progress",
+                    },
+                    {
+                      id: "maintenance",
+                      title: "DO NOT BOOK (MAINTENANCE)",
+                      sub: "Unsuitable for guests — blocks bookings & check-ins",
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = (detail?.room.status ?? "vacant") === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      disabled={submitting}
+                      onPress={() => {
+                        setStatusPickerOpen(false);
+                        void handleSetRoomStatus(opt.id);
+                      }}
+                      style={[
+                        styles.statusOption,
+                        active && styles.statusOptionActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusOptionTitle,
+                          active && { color: "#FFFFFF" },
+                        ]}
+                      >
+                        {opt.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.statusOptionSub,
+                          active && { color: "#D4D4D8" },
+                        ]}
+                      >
+                        {opt.sub}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </Modal>
   );
@@ -1450,5 +1552,105 @@ const styles = StyleSheet.create({
     fontFamily: "PlusJakartaSans_400Regular",
     fontSize: 12,
     color: SARAI_COLORS.inkSecondary,
+  },
+  inlineStatusPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: "#52525B",
+    backgroundColor: "#18181B",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: SARAI_RADIUS.none,
+  },
+  inlineStatusText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1,
+    color: "#FFFFFF",
+  },
+  dnbBanner: {
+    borderWidth: 1,
+    borderColor: "#D97706",
+    backgroundColor: "#FFFBEB",
+    padding: 12,
+    marginBottom: 12,
+  },
+  dnbBannerTitle: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1,
+    color: "#92400E",
+    marginBottom: 4,
+  },
+  dnbBannerBody: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#78350F",
+    marginBottom: 8,
+  },
+  dnbRestoreBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "#92400E",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  dnbRestoreText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: "#FFFFFF",
+  },
+  statusBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  statusModal: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+  },
+  statusModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  statusModalEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: "#FFFFFF",
+  },
+  statusOption: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    padding: 12,
+    backgroundColor: "#FFFFFF",
+  },
+  statusOptionActive: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_COLORS.canvasDark,
+  },
+  statusOptionTitle: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 12,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  statusOptionSub: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 11,
+    color: SARAI_COLORS.inkSecondary,
+    marginTop: 2,
   },
 });

@@ -744,8 +744,14 @@ isOneToOne: false
 "acknowledge_desk_nudge":
 { Args: { "p_hotel_id": string,"p_nudge_id": string }; Returns: Json
                            },
+"add_hotel_room":
+{ Args: { "p_floor_rate_off_season"?: number,"p_floor_rate_peak_season"?: number,"p_hotel_id": string,"p_label": string,"p_tier"?: string }; Returns: Json
+                           },
 "amend_stay_financials":
 { Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_reason"?: string,"p_stay_id": string }; Returns: Json
+                           },
+"archive_hotel_room":
+{ Args: { "p_hotel_id": string,"p_reason"?: string,"p_room_id": string }; Returns: Json
                            },
 "bootstrap_owner_profile":
 { Args: { "p_phone_e164"?: string }; Returns: Json

@@ -106,7 +106,7 @@ export default function OwnerSettingsScreen() {
           <Text style={styles.sectionLabel}>OPERATIONS &amp; SETUP</Text>
           {(
             [
-              { label: "Rooms & Seasonal Floor Rates", sub: "Rename labels, grid order & off/peak floors", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
+              { label: "Edit Rooms & Rates", sub: "Add/remove rooms, Do Not Book, rename & floor rates", route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
               { label: "Print A4 Wall QR Stickers", sub: "Vector SVG QR sheet (4 per page)", route: "/(owner)/settings/qr-print", Icon: QrCode },
               { label: "Staff & Pairing Codes", sub: "Invite Desk/Kitchen/Co-Owner · 6-digit code & PIN", route: "/(owner)/settings/staff", Icon: Users },
               { label: "Telegram & Alert Preferences", sub: "Per-owner Chat ID, FCM & Crimson siren toggles", route: "/(owner)/settings/alerts", Icon: BellRing },

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ArrowRight, Bell, ChevronDown, Moon, Sun } from "lucide-react-native";
 import {
@@ -18,13 +20,19 @@ import {
   type OwnerHomePayload,
 } from "@sarai/shared";
 import { AdSlot } from "../../components/AdSlot";
+import { ConfirmModal } from "../../components/ConfirmModal";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
 import { buildOwnerActionQueue } from "../../lib/action-queue";
 import { useAppContext } from "../../lib/app-context";
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
-import { filterMatrixRooms, type RoomFilterPill } from "../../lib/room-presets";
+import {
+  computeResponsiveRoomGrid,
+  filterMatrixRooms,
+  formatRoomPendingOrderBadge,
+  type RoomFilterPill,
+} from "../../lib/room-presets";
 import { supabase } from "../../lib/supabase";
 import { useOwnerTripwireAlarm } from "../../lib/tripwire-ring-listener";
 
@@ -42,6 +50,9 @@ export default function OwnerHomeScreen() {
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [activeAlertId, setActiveAlertId] = useState<string | null>(null);
   const [crimsonAlarmEnabled, setCrimsonAlarmEnabled] = useState(true);
+  const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
+  const [gridContainerWidth, setGridContainerWidth] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const queueScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
@@ -72,15 +83,6 @@ export default function OwnerHomeScreen() {
     }
     return map;
   }, [payload?.rooms]);
-
-  useOwnerTripwireAlarm({
-    hotelId: activeHotelId,
-    enabled: crimsonAlarmEnabled,
-    roomLabelsById,
-  });
-
-  const shellWidth = Math.min(width, 430);
-  const cardWidth = Math.max(260, Math.round((shellWidth - 40) * 0.88));
 
   const loadHome = useCallback(async () => {
     if (!activeHotelId) {
@@ -117,6 +119,63 @@ export default function OwnerHomeScreen() {
     loadHomeRef.current = loadHome;
   }, [loadHome]);
 
+  useOwnerTripwireAlarm({
+    hotelId: activeHotelId,
+    enabled: crimsonAlarmEnabled,
+    roomLabelsById,
+    alertsSnapshot: payload?.alerts ?? null,
+    onReconnect: () => {
+      void loadHomeRef.current();
+    },
+  });
+
+  // Live elapsed timer tick for "1 order (3m ago)" room badges
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Re-sync whenever tab regains focus, app returns to foreground, or 15s fallback tick
+  useFocusEffect(
+    useCallback(() => {
+      void loadHomeRef.current();
+      const pollId = setInterval(() => {
+        void loadHomeRef.current();
+      }, 15_000);
+      return () => clearInterval(pollId);
+    }, []),
+  );
+
+  useEffect(() => {
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void loadHomeRef.current();
+      }
+    });
+    let onVis: (() => void) | null = null;
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      onVis = () => {
+        if (document.visibilityState === "visible") {
+          void loadHomeRef.current();
+        }
+      };
+      document.addEventListener("visibilitychange", onVis);
+    }
+    return () => {
+      appSub.remove();
+      if (onVis && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVis);
+      }
+    };
+  }, []);
+
+  const shellWidth = Math.min(width, 430);
+  const cardWidth = Math.max(260, Math.round((shellWidth - 40) * 0.88));
+  const gridLayout = computeResponsiveRoomGrid(
+    gridContainerWidth > 0 ? gridContainerWidth : width - 40,
+    8,
+  );
+
   const offline = useOfflineSync(activeHotelId, () => {
     void loadHomeRef.current();
   });
@@ -137,8 +196,13 @@ export default function OwnerHomeScreen() {
       .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "menu_items", filter: `hotel_id=eq.${activeHotelId}` }, handleChange)
-      .subscribe();
+      .subscribe((status) => {
+        if (!disposed && status === "SUBSCRIBED") {
+          void loadHomeRef.current();
+        }
+      });
 
     return () => {
       disposed = true;
@@ -160,6 +224,8 @@ export default function OwnerHomeScreen() {
   const occupiedCount = payload?.rooms.filter((r) => r.status === "occupied").length ?? 0;
   const vacantCount =
     payload?.rooms.filter((r) => r.status === "vacant" || r.status === "cleaning").length ?? 0;
+  const blockedCount =
+    payload?.rooms.filter((r) => r.status === "maintenance").length ?? 0;
 
   const handleTrackSponsorEvent = useCallback(
     (campaignId: string, clicked: boolean) => {
@@ -237,7 +303,7 @@ export default function OwnerHomeScreen() {
 
             <View style={styles.headerIcons}>
               <Pressable
-                onPress={handleToggleNightLock}
+                onPress={() => setNightConfirmOpen(true)}
                 style={[
                   styles.nightPill,
                   payload && !payload.accepting_live_orders
@@ -458,7 +524,7 @@ export default function OwnerHomeScreen() {
                 })
               }
             >
-              <Text style={styles.matrixLink}>edit rates →</Text>
+              <Text style={styles.matrixLink}>Edit Rooms →</Text>
             </Pressable>
           </View>
 
@@ -469,6 +535,9 @@ export default function OwnerHomeScreen() {
                 { id: "flagged", label: `flagged (${flaggedCount})` },
                 { id: "occupied", label: `occupied (${occupiedCount})` },
                 { id: "vacant", label: `vacant (${vacantCount})` },
+                ...(blockedCount > 0
+                  ? ([{ id: "maintenance", label: `do not book (${blockedCount})` }] as const)
+                  : []),
               ] as const
             ).map((pill) => (
               <Pressable
@@ -491,18 +560,34 @@ export default function OwnerHomeScreen() {
             ))}
           </View>
 
-          <View style={styles.roomGrid}>
+          <View
+            style={[styles.roomGrid, { gap: gridLayout.gap }]}
+            onLayout={(e) => {
+              const w = Math.floor(e.nativeEvent.layout.width);
+              if (w > 0 && Math.abs(w - gridContainerWidth) > 2) {
+                setGridContainerWidth(w);
+              }
+            }}
+          >
             {filteredRooms.map((room) => {
               const occupied = room.status === "occupied";
               const flagged = room.has_open_alert;
+              const isDoNotBook = room.status === "maintenance";
+              const orderBadge = formatRoomPendingOrderBadge(
+                room.pending_orders_count ?? 0,
+                room.oldest_pending_order_at,
+                nowMs,
+              );
               return (
                 <Pressable
                   key={room.id}
                   onPress={() => setSelectedRoomId(room.id)}
                   style={[
                     styles.roomTile,
+                    { width: gridLayout.tileWidth },
                     occupied && !flagged && styles.roomOccupied,
                     flagged && styles.roomFlagged,
+                    isDoNotBook && !flagged && styles.roomBlocked,
                   ]}
                 >
                   <View style={styles.roomTop}>
@@ -511,6 +596,7 @@ export default function OwnerHomeScreen() {
                         styles.roomLabel,
                         occupied && !flagged && styles.roomLabelOnDark,
                         flagged && styles.roomLabelFlagged,
+                        isDoNotBook && !flagged && styles.roomLabelBlocked,
                       ]}
                       numberOfLines={1}
                     >
@@ -523,15 +609,25 @@ export default function OwnerHomeScreen() {
                       styles.roomStatus,
                       occupied && !flagged && styles.roomStatusOnDark,
                       flagged && styles.roomStatusFlagged,
+                      isDoNotBook && !flagged && styles.roomStatusBlocked,
                     ]}
                     numberOfLines={1}
                   >
                     {flagged
                       ? "FLAGGED"
-                      : occupied
-                        ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
-                        : room.status}
+                      : isDoNotBook
+                        ? "DO NOT BOOK"
+                        : occupied
+                          ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
+                          : room.status}
                   </Text>
+                  {orderBadge ? (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText} numberOfLines={1}>
+                        {orderBadge}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -571,6 +667,28 @@ export default function OwnerHomeScreen() {
         alertId={activeAlertId}
         onClose={() => setActiveAlertId(null)}
         onResolved={loadHome}
+      />
+
+      <ConfirmModal
+        visible={nightConfirmOpen}
+        eyebrow="MASTER NIGHT LOCK"
+        title={
+          payload?.accepting_live_orders
+            ? "Pause Live Guest Orders?"
+            : "Resume Live Guest Orders?"
+        }
+        body={
+          payload?.accepting_live_orders
+            ? "Guest QR menus will switch to Morning Pre-Order mode and live order sirens will pause until you turn LIVE back on."
+            : "Guests will immediately be able to place live kitchen and room-service orders from their room QR."
+        }
+        confirmLabel="CONFIRM"
+        declineLabel="DECLINE"
+        onConfirm={() => {
+          setNightConfirmOpen(false);
+          void handleToggleNightLock();
+        }}
+        onDecline={() => setNightConfirmOpen(false)}
       />
     </SafeAreaView>
   );
@@ -863,18 +981,38 @@ const styles = StyleSheet.create({
   roomGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
   },
   roomTile: {
-    width: "18.5%",
-    minWidth: 58,
-    minHeight: 62,
+    minHeight: 74,
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,
     backgroundColor: "#FFFFFF",
     padding: 8,
     justifyContent: "space-between",
     borderRadius: SARAI_RADIUS.none,
+  },
+  roomBlocked: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#D97706",
+    borderStyle: "dashed",
+  },
+  roomLabelBlocked: { color: "#92400E" },
+  roomStatusBlocked: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    color: "#92400E",
+  },
+  orderBadge: {
+    marginTop: 4,
+    backgroundColor: "#D97706",
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  orderBadgeText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8,
+    color: "#FFFFFF",
   },
   roomOccupied: {
     backgroundColor: SARAI_COLORS.canvasDark,

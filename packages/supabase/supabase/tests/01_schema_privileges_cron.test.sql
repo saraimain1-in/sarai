@@ -2,7 +2,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(64);
+SELECT plan(67);
 
 -- 1. All hotel-scoped tables have hotel_id NOT NULL
 SELECT col_not_null('public', t, 'hotel_id', t || '.hotel_id is NOT NULL')
@@ -291,6 +291,31 @@ SELECT ok(
   AND NOT has_table_privilege('authenticated', 'public.sponsor_impressions', 'INSERT')
   AND NOT has_table_privilege('authenticated', 'public.sponsor_impressions', 'DELETE'),
   'sponsor_impressions direct DML remains revoked from anon and authenticated'
+);
+
+-- 10. Step 6A: Realtime REPLICA IDENTITY FULL, bookings publication & room lifecycle RPCs
+SELECT ok(
+  (SELECT relreplident FROM pg_class WHERE oid = 'public.alerts'::regclass) = 'f'
+  AND (SELECT relreplident FROM pg_class WHERE oid = 'public.orders'::regclass) = 'f',
+  'alerts and orders use REPLICA IDENTITY FULL for reliable Realtime UPDATE filtering'
+);
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'bookings'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename IN ('order_contacts', 'platform_guests')
+  ),
+  'bookings added to supabase_realtime while order_contacts and platform_guests remain excluded'
+);
+SELECT ok(
+  has_function_privilege('authenticated', 'public.add_hotel_room(uuid, text, text, numeric, numeric)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.add_hotel_room(uuid, text, text, numeric, numeric)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.archive_hotel_room(uuid, uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.archive_hotel_room(uuid, uuid, text)', 'EXECUTE'),
+  'add_hotel_room and archive_hotel_room executable by authenticated and revoked from anon'
 );
 
 SELECT * FROM finish();

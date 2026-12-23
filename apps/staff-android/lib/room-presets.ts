@@ -1,7 +1,12 @@
 import type { RoomSetupItem } from "@sarai/shared";
 
 export type RoomPresetId = "numeric_101" | "ground_g1" | "custom";
-export type RoomFilterPill = "all" | "flagged" | "occupied" | "vacant";
+export type RoomFilterPill =
+  | "all"
+  | "flagged"
+  | "occupied"
+  | "vacant"
+  | "maintenance";
 
 export function buildRoomsFromPreset(
   preset: RoomPresetId,
@@ -57,6 +62,8 @@ export interface MatrixRoomItem {
   active_stay_id: string | null;
   active_guest_name: string | null;
   has_open_alert: boolean;
+  pending_orders_count?: number;
+  oldest_pending_order_at?: string | null;
 }
 
 export function filterMatrixRooms(
@@ -70,7 +77,86 @@ export function filterMatrixRooms(
       return rooms.filter((r) => r.status === "occupied");
     case "vacant":
       return rooms.filter((r) => r.status === "vacant" || r.status === "cleaning");
+    case "maintenance":
+      return rooms.filter((r) => r.status === "maintenance");
     default:
       return rooms;
+  }
+}
+
+export interface ResponsiveRoomGridLayout {
+  columns: number;
+  gap: number;
+  tileWidth: number;
+}
+
+/**
+ * Computes responsive Flexbox room tile dimensions from available container width
+ * so tiles wrap smoothly on 360px phones, tablets, and desktop Chrome without fixed 5-col cramping.
+ */
+export function computeResponsiveRoomGrid(
+  containerWidth: number,
+  gap = 8,
+): ResponsiveRoomGridLayout {
+  const safeWidth = Math.max(240, Math.floor(containerWidth));
+  let columns = 3;
+  if (safeWidth >= 1000) {
+    columns = 6;
+  } else if (safeWidth >= 720) {
+    columns = 5;
+  } else if (safeWidth >= 480) {
+    columns = 4;
+  } else {
+    columns = 3;
+  }
+  const totalGap = gap * (columns - 1);
+  const tileWidth = Math.max(76, Math.floor((safeWidth - totalGap) / columns));
+  return { columns, gap, tileWidth };
+}
+
+/**
+ * Formats the live pending order badge displayed on room tiles until delivered.
+ * Example: "1 order (3m ago)", "2 orders (just now)", "1 order (1h 12m ago)".
+ */
+export function formatRoomPendingOrderBadge(
+  count: number,
+  oldestIso: string | null | undefined,
+  nowMs: number = Date.now(),
+): string | null {
+  if (!Number.isFinite(count) || count <= 0) {
+    return null;
+  }
+  const noun = count === 1 ? "order" : "orders";
+  if (!oldestIso) {
+    return `${count} ${noun}`;
+  }
+  const createdMs = new Date(oldestIso).getTime();
+  if (Number.isNaN(createdMs)) {
+    return `${count} ${noun}`;
+  }
+  const diffMin = Math.max(0, Math.floor((nowMs - createdMs) / 60_000));
+  let elapsed = "just now";
+  if (diffMin >= 60) {
+    const hrs = Math.floor(diffMin / 60);
+    const mins = diffMin % 60;
+    elapsed = mins > 0 ? `${hrs}h ${mins}m ago` : `${hrs}h ago`;
+  } else if (diffMin >= 1) {
+    elapsed = `${diffMin}m ago`;
+  }
+  return `${count} ${noun} (${elapsed})`;
+}
+
+export function formatRoomStatusDisplay(
+  status: "vacant" | "occupied" | "cleaning" | "maintenance",
+): string {
+  switch (status) {
+    case "maintenance":
+      return "DO NOT BOOK";
+    case "cleaning":
+      return "CLEANING";
+    case "occupied":
+      return "OCCUPIED";
+    default:
+      return "VACANT";
   }
 }

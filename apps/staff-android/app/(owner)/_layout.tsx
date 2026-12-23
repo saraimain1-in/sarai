@@ -58,8 +58,14 @@ export default function OwnerTabsLayout() {
         name="settings"
         options={{
           title: "SETTINGS",
+          popToTopOnBlur: true,
           tabBarIcon: ({ color }) => <Settings size={18} color={color} />,
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate("settings", { screen: "index" });
+          },
+        })}
       />
     </Tabs>
   );

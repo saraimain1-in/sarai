@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { startAlarm } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "./alarm-payload";
+import { reconcileNewAlertIds } from "./alert-reconcile";
 import { getAlertTypeMeta } from "./forensic-calendar";
 import { createUniqueRealtimeChannelName } from "./realtime";
 import { supabase } from "./supabase";
@@ -18,18 +19,23 @@ interface RealtimeAlertRow {
 
 /**
  * Listens for open Crimson anti-pilferage alerts strictly on Owner sessions
- * and triggers the Milestone 0A owner_tripwire_v1 siren + /incoming-ring screen.
+ * via BOTH Supabase Realtime (INSERT + UPDATE with REPLICA IDENTITY FULL)
+ * AND snapshot reconciliation on focus / reconnect / poll.
  * Strictly deduplicates per alert.id.
  */
 export function useOwnerTripwireAlarm(input: {
   hotelId: string | null;
   enabled: boolean;
   roomLabelsById?: Record<string, string>;
+  alertsSnapshot?: ReadonlyArray<Omit<RealtimeAlertRow, "hotel_id">> | null;
+  onReconnect?: () => void;
 }) {
   const router = useRouter();
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const hydratedRef = useRef(false);
   const enabledRef = useRef(input.enabled);
   const labelsRef = useRef(input.roomLabelsById ?? {});
+  const onReconnectRef = useRef(input.onReconnect);
 
   useEffect(() => {
     enabledRef.current = input.enabled;
@@ -38,6 +44,50 @@ export function useOwnerTripwireAlarm(input: {
   useEffect(() => {
     labelsRef.current = input.roomLabelsById ?? {};
   }, [input.roomLabelsById]);
+
+  useEffect(() => {
+    onReconnectRef.current = input.onReconnect;
+  }, [input.onReconnect]);
+
+  // Reset dedupe set cleanly when switching hotels
+  useEffect(() => {
+    seenIdsRef.current = new Set();
+    hydratedRef.current = false;
+  }, [input.hotelId]);
+
+  // Snapshot reconciliation: catches alerts missed during WebSocket drops
+  useEffect(() => {
+    if (!input.hotelId || !input.alertsSnapshot) return;
+    const crimsonOpen = input.alertsSnapshot.filter(
+      (a) => a.status === "open" && a.severity === "crimson",
+    );
+    const freshIds = reconcileNewAlertIds(
+      crimsonOpen.map((a) => a.id),
+      seenIdsRef.current,
+      hydratedRef.current,
+    );
+    hydratedRef.current = true;
+    if (!enabledRef.current || freshIds.length === 0) return;
+
+    const latest = crimsonOpen.find((a) => a.id === freshIds[0]);
+    if (!latest) return;
+
+    const roomLabel = latest.room_id
+      ? (labelsRef.current[latest.room_id] ?? "ROOM")
+      : "HOTEL";
+    const meta = getAlertTypeMeta(latest.alert_type);
+    const alarmPayload = {
+      channel: "owner_tripwire" as const,
+      title: meta.title,
+      subtitle: latest.summary || meta.explanation,
+      roomLabel,
+      orderId: latest.id,
+      alertId: latest.id,
+      hotelId: input.hotelId,
+    };
+    void startAlarm(alarmPayload);
+    router.push(buildIncomingRingHref(alarmPayload));
+  }, [input.alertsSnapshot, input.hotelId, router]);
 
   useEffect(() => {
     if (!input.hotelId) return;
@@ -91,7 +141,11 @@ export function useOwnerTripwireAlarm(input: {
         },
         (payload) => handleAlertRow(payload.new as RealtimeAlertRow | undefined),
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (!disposed && status === "SUBSCRIBED") {
+          onReconnectRef.current?.();
+        }
+      });
 
     return () => {
       disposed = true;

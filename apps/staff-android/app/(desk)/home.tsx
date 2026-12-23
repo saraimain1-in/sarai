@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Check,
@@ -25,6 +28,7 @@ import {
   frontDeskHomePayloadSchema,
   type FrontDeskHomePayload,
 } from "@sarai/shared";
+import { ConfirmModal } from "../../components/ConfirmModal";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
@@ -37,12 +41,17 @@ import {
 import { useOfflineSync } from "../../lib/offline-queue/useOfflineSync";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
+import {
+  computeResponsiveRoomGrid,
+  formatRoomPendingOrderBadge,
+} from "../../lib/room-presets";
 import { supabase } from "../../lib/supabase";
 
-type DeskRoomFilter = "all" | "occupied" | "vacant" | "cleaning";
+type DeskRoomFilter = "all" | "occupied" | "vacant" | "cleaning" | "maintenance";
 
 export default function FrontDeskHomeScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { activeStaff, pairedDevice, lockPin, signOut } = useAppContext();
   const hotelId = activeStaff?.hotel_id ?? null;
 
@@ -53,6 +62,9 @@ export default function FrontDeskHomeScreen() {
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [prefillBooking, setPrefillBooking] = useState<PrefillBookingInput | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
+  const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
+  const [gridContainerWidth, setGridContainerWidth] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadDesk = useCallback(async () => {
     if (!hotelId) {
@@ -111,14 +123,57 @@ export default function FrontDeskHomeScreen() {
       .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "stays", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `hotel_id=eq.${hotelId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `hotel_id=eq.${hotelId}` }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "desk_nudges", filter: `hotel_id=eq.${hotelId}` }, onChange)
-      .subscribe();
+      .subscribe((status) => {
+        if (!disposed && status === "SUBSCRIBED") {
+          void loadDeskRef.current();
+        }
+      });
 
     return () => {
       disposed = true;
       void supabase.removeChannel(channel);
     };
   }, [hotelId]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadDeskRef.current();
+      const pollId = setInterval(() => {
+        void loadDeskRef.current();
+      }, 15_000);
+      return () => clearInterval(pollId);
+    }, []),
+  );
+
+  useEffect(() => {
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void loadDeskRef.current();
+      }
+    });
+    let onVis: (() => void) | null = null;
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      onVis = () => {
+        if (document.visibilityState === "visible") {
+          void loadDeskRef.current();
+        }
+      };
+      document.addEventListener("visibilitychange", onVis);
+    }
+    return () => {
+      appSub.remove();
+      if (onVis && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVis);
+      }
+    };
+  }, []);
 
   const roomLabelsById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -138,6 +193,10 @@ export default function FrontDeskHomeScreen() {
     role: "front_desk",
     acceptingLiveOrders: effectiveAcceptingOrders,
     roomLabelsById,
+    ordersSnapshot: payload?.orders ?? null,
+    onReconnect: () => {
+      void loadDeskRef.current();
+    },
   });
 
   const handleToggleNightLock = async () => {
@@ -226,6 +285,11 @@ export default function FrontDeskHomeScreen() {
   const occCount = rooms.filter((r) => r.status === "occupied").length;
   const vacantCount = rooms.filter((r) => r.status === "vacant").length;
   const cleaningCount = rooms.filter((r) => r.status === "cleaning").length;
+  const blockedCount = rooms.filter((r) => r.status === "maintenance").length;
+  const gridLayout = computeResponsiveRoomGrid(
+    gridContainerWidth > 0 ? gridContainerWidth : width - 32,
+    8,
+  );
 
   const selectedRoomObj = rooms.find((r) => r.id === selectedRoomId) ?? null;
 
@@ -244,7 +308,7 @@ export default function FrontDeskHomeScreen() {
             </View>
             <View style={styles.headerActions}>
               <Pressable
-                onPress={() => void handleToggleNightLock()}
+                onPress={() => setNightConfirmOpen(true)}
                 style={[
                   styles.nightPill,
                   effectiveAcceptingOrders ? styles.nightOn : styles.nightOff,
@@ -435,6 +499,9 @@ export default function FrontDeskHomeScreen() {
                 { id: "occupied", label: `occ (${occCount})` },
                 { id: "vacant", label: `vac (${vacantCount})` },
                 { id: "cleaning", label: `clean (${cleaningCount})` },
+                ...(blockedCount > 0
+                  ? ([{ id: "maintenance", label: `do not book (${blockedCount})` }] as const)
+                  : []),
               ] as const
             ).map((pill) => (
               <Pressable
@@ -454,9 +521,23 @@ export default function FrontDeskHomeScreen() {
             ))}
           </View>
 
-          <View style={styles.roomGrid}>
+          <View
+            style={[styles.roomGrid, { gap: gridLayout.gap }]}
+            onLayout={(e) => {
+              const w = Math.floor(e.nativeEvent.layout.width);
+              if (w > 0 && Math.abs(w - gridContainerWidth) > 2) {
+                setGridContainerWidth(w);
+              }
+            }}
+          >
             {filteredRooms.map((room) => {
               const occupied = room.status === "occupied";
+              const isDoNotBook = room.status === "maintenance";
+              const orderBadge = formatRoomPendingOrderBadge(
+                room.pending_orders_count ?? 0,
+                room.oldest_pending_order_at,
+                nowMs,
+              );
               return (
                 <Pressable
                   key={room.id}
@@ -464,16 +545,44 @@ export default function FrontDeskHomeScreen() {
                     setPrefillBooking(null);
                     setSelectedRoomId(room.id);
                   }}
-                  style={[styles.roomTile, occupied && styles.roomOccupied]}
+                  style={[
+                    styles.roomTile,
+                    { width: gridLayout.tileWidth },
+                    occupied && styles.roomOccupied,
+                    isDoNotBook && styles.roomBlocked,
+                  ]}
                 >
-                  <Text style={[styles.roomLabel, occupied && styles.onDark]} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.roomLabel,
+                      occupied && styles.onDark,
+                      isDoNotBook && styles.roomLabelBlocked,
+                    ]}
+                    numberOfLines={1}
+                  >
                     {room.label}
                   </Text>
-                  <Text style={[styles.roomStatus, occupied && styles.onDarkMuted]} numberOfLines={1}>
-                    {occupied
-                      ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
-                      : room.status}
+                  <Text
+                    style={[
+                      styles.roomStatus,
+                      occupied && styles.onDarkMuted,
+                      isDoNotBook && styles.roomStatusBlocked,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {isDoNotBook
+                      ? "DO NOT BOOK"
+                      : occupied
+                        ? (room.active_guest_name ?? "occupied").split(" ")[0]?.toLowerCase()
+                        : room.status}
                   </Text>
+                  {orderBadge ? (
+                    <View style={styles.orderBadge}>
+                      <Text style={styles.orderBadgeText} numberOfLines={1}>
+                        {orderBadge}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -534,6 +643,27 @@ export default function FrontDeskHomeScreen() {
         }}
         onMutated={loadDesk}
         executeOrQueue={offline.executeOrQueue}
+      />
+      <ConfirmModal
+        visible={nightConfirmOpen}
+        eyebrow="MASTER NIGHT LOCK"
+        title={
+          effectiveAcceptingOrders
+            ? "Pause Live Guest Orders?"
+            : "Resume Live Guest Orders?"
+        }
+        body={
+          effectiveAcceptingOrders
+            ? "Guest QR menus will switch to Morning Pre-Order mode and live order sirens will pause until you turn LIVE back on."
+            : "Guests will immediately be able to place live kitchen and room-service orders from their room QR."
+        }
+        confirmLabel="CONFIRM"
+        declineLabel="DECLINE"
+        onConfirm={() => {
+          setNightConfirmOpen(false);
+          void handleToggleNightLock();
+        }}
+        onDecline={() => setNightConfirmOpen(false)}
       />
     </SafeAreaView>
   );
@@ -715,21 +845,41 @@ const styles = StyleSheet.create({
   },
   filterText: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, color: SARAI_COLORS.inkPrimary },
   filterTextActive: { color: "#FFFFFF" },
-  roomGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  roomGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   roomTile: {
-    width: "18.8%",
-    minWidth: 62,
-    minHeight: 62,
+    minHeight: 74,
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,
     backgroundColor: "#FFFFFF",
-    padding: 7,
+    padding: 8,
     justifyContent: "space-between",
     borderRadius: SARAI_RADIUS.none,
   },
   roomOccupied: {
     backgroundColor: SARAI_COLORS.canvasDark,
     borderColor: SARAI_COLORS.canvasDark,
+  },
+  roomBlocked: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#D97706",
+    borderStyle: "dashed",
+  },
+  roomLabelBlocked: { color: "#92400E" },
+  roomStatusBlocked: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    color: "#92400E",
+  },
+  orderBadge: {
+    marginTop: 4,
+    backgroundColor: "#D97706",
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  orderBadgeText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8,
+    color: "#FFFFFF",
   },
   roomLabel: {
     fontFamily: "JetBrainsMono_700Bold",
