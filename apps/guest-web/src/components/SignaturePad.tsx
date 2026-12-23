@@ -18,6 +18,8 @@ interface SignaturePadProps {
   label?: string;
   clearLabel?: string;
   hint?: string;
+  hasError?: boolean;
+  errorText?: string;
 }
 
 export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
@@ -27,6 +29,8 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
       label = "GUEST SIGNATURE *",
       clearLabel = "CLEAR",
       hint = "Sign inside the box with your finger or mouse.",
+      hasError = false,
+      errorText,
     },
     ref,
   ) {
@@ -125,7 +129,11 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
     return (
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
+          <label
+            className={`font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
+              hasError ? "text-[#DC2626]" : "text-[#52525B]"
+            }`}
+          >
             {label}
           </label>
           <button
@@ -136,7 +144,13 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
             {clearLabel}
           </button>
         </div>
-        <div className="border border-[#0A0A0A] bg-white">
+        <div
+          className={`border ${
+            hasError
+              ? "border-[#DC2626] border-2 bg-[#FEF2F2]"
+              : "border-[#0A0A0A] bg-white"
+          }`}
+        >
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
@@ -148,9 +162,15 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
             aria-label="Guest signature canvas"
           />
         </div>
-        <p className="font-mono-tabular text-[10px] text-[#71717A] mt-1">
-          {hint}
-        </p>
+        {hasError && errorText ? (
+          <p className="text-[11px] font-semibold text-[#DC2626] mt-1">
+            {errorText}
+          </p>
+        ) : (
+          <p className="font-mono-tabular text-[10px] text-[#71717A] mt-1">
+            {hint}
+          </p>
+        )}
       </div>
     );
   },

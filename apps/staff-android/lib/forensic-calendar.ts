@@ -153,6 +153,15 @@ export function formatFinancialDiffChips(payload: Record<string, unknown>): stri
   if (typeof payload.discount_pct === "number") {
     chips.push(`Discount: ${payload.discount_pct}%`);
   }
+  if (
+    typeof payload.old_planned_checkout_date === "string" &&
+    typeof payload.new_planned_checkout_date === "string" &&
+    payload.old_planned_checkout_date !== payload.new_planned_checkout_date
+  ) {
+    chips.push(
+      `Checkout: ${payload.old_planned_checkout_date} → ${payload.new_planned_checkout_date}`,
+    );
+  }
   if (typeof payload.reason === "string" && payload.reason.trim()) {
     chips.push(`Reason: ${payload.reason.trim()}`);
   }

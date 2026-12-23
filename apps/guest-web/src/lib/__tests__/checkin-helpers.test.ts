@@ -72,9 +72,25 @@ describe("checkin-helpers validation", () => {
     expect(ok.normalizedPhoneE164).toBe("+919876543210");
   });
 
-  it("requires signature stroke", () => {
-    expect(
-      validateSelfCheckinDraft(makeValidDraft({ hasSignatureStroke: false })).ok,
-    ).toBe(false);
+  it("requires signature stroke and returns fieldErrors + firstErrorField in top-to-bottom order", () => {
+    const noSig = validateSelfCheckinDraft(makeValidDraft({ hasSignatureStroke: false }));
+    expect(noSig.ok).toBe(false);
+    expect(noSig.firstErrorField).toBe("signature");
+    expect(noSig.fieldErrors.signature).toBeTruthy();
+
+    const multi = validateSelfCheckinDraft(
+      makeValidDraft({
+        guestName: "",
+        guestPhone: "12345",
+        idBackPath: null,
+        hasSignatureStroke: false,
+      }),
+    );
+    expect(multi.ok).toBe(false);
+    expect(multi.firstErrorField).toBe("guestName");
+    expect(multi.fieldErrors.guestName).toBeTruthy();
+    expect(multi.fieldErrors.guestPhone).toBeTruthy();
+    expect(multi.fieldErrors.idBackPath).toBeTruthy();
+    expect(multi.fieldErrors.signature).toBeTruthy();
   });
 });

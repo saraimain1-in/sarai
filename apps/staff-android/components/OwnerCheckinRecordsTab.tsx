@@ -375,12 +375,17 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
               <Meta
                 label={t("records.checkout")}
                 value={
-                  rec.checkout_datetime
-                    ? new Date(rec.checkout_datetime).toLocaleString("en-IN", {
+                  rec.status === "checked_out" && rec.checked_out_at
+                    ? new Date(rec.checked_out_at).toLocaleString("en-IN", {
                         dateStyle: "medium",
                         timeStyle: "short",
                       })
-                    : rec.planned_checkout_date
+                    : rec.checkout_datetime
+                      ? new Date(rec.checkout_datetime).toLocaleString("en-IN", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })
+                      : rec.planned_checkout_date
                 }
                 mono
               />

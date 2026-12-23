@@ -76,13 +76,67 @@ export interface SelfCheckinDraft {
   hasSignatureStroke: boolean;
 }
 
+export type SelfCheckinFieldKey =
+  | "roomId"
+  | "guestName"
+  | "fatherName"
+  | "guestPhone"
+  | "nationality"
+  | "guestAddress"
+  | "checkinDatetimeLocal"
+  | "checkoutDatetimeLocal"
+  | "comingFrom"
+  | "goingTo"
+  | "vehicleNumber"
+  | "idFrontPath"
+  | "idBackPath"
+  | "signature";
+
+export type SelfCheckinErrorCode =
+  | "errRoom"
+  | "errName"
+  | "errFather"
+  | "errPhone"
+  | "errNationality"
+  | "errAddress"
+  | "errCheckin"
+  | "errCheckout"
+  | "errCheckoutOrder"
+  | "errComingFrom"
+  | "errGoingTo"
+  | "errVehicle"
+  | "errIdFront"
+  | "errIdBack"
+  | "errSignature";
+
 export interface SelfCheckinValidationResult {
   ok: boolean;
   error: string | null;
+  fieldErrors: Partial<Record<SelfCheckinFieldKey, string>>;
+  fieldErrorCodes: Partial<Record<SelfCheckinFieldKey, SelfCheckinErrorCode>>;
+  firstErrorField: SelfCheckinFieldKey | null;
   normalizedPhoneE164: string | null;
   checkinIso: string | null;
   checkoutIso: string | null;
 }
+
+const DEFAULT_ERR_MESSAGES: Record<SelfCheckinErrorCode, string> = {
+  errRoom: "Select a room first.",
+  errName: "Enter full guest name.",
+  errFather: "Enter father's / guardian's name.",
+  errPhone: "Enter a valid 10-digit Indian WhatsApp number.",
+  errNationality: "Enter nationality.",
+  errAddress: "Enter full home address.",
+  errCheckin: "Enter valid check-in date and time.",
+  errCheckout: "Enter valid check-out date and time.",
+  errCheckoutOrder: "Check-out date and time must be after check-in date and time.",
+  errComingFrom: "Enter where you are coming from.",
+  errGoingTo: "Enter where you are going next.",
+  errVehicle: "Enter vehicle number or check 'No Vehicle / Taxi / Bus'.",
+  errIdFront: "Upload front photo of your selected ID.",
+  errIdBack: "Upload back photo of your ID (optional only for Passport).",
+  errSignature: "Please sign in the signature box.",
+};
 
 export function isIdBackRequired(idType: KycIdType): boolean {
   return idType !== "passport";
@@ -117,45 +171,76 @@ export function getDefaultCheckinWindow(): {
 
 export function validateSelfCheckinDraft(
   draft: SelfCheckinDraft,
+  resolveMessage?: (code: SelfCheckinErrorCode) => string,
 ): SelfCheckinValidationResult {
-  const fail = (error: string): SelfCheckinValidationResult => ({
-    ok: false,
-    error,
-    normalizedPhoneE164: null,
-    checkinIso: null,
-    checkoutIso: null,
-  });
+  const msg = (code: SelfCheckinErrorCode) =>
+    resolveMessage ? resolveMessage(code) : DEFAULT_ERR_MESSAGES[code];
+  const fieldErrors: Partial<Record<SelfCheckinFieldKey, string>> = {};
+  const fieldErrorCodes: Partial<Record<SelfCheckinFieldKey, SelfCheckinErrorCode>> = {};
 
-  if (!draft.roomId) return fail("Select a room first.");
-  if (draft.guestName.trim().length < 2) return fail("Enter full guest name.");
-  if (draft.fatherName.trim().length < 2) return fail("Enter father's / guardian's name.");
+  const setErr = (field: SelfCheckinFieldKey, code: SelfCheckinErrorCode) => {
+    if (!fieldErrors[field]) {
+      fieldErrorCodes[field] = code;
+      fieldErrors[field] = msg(code);
+    }
+  };
+
+  if (!draft.roomId) setErr("roomId", "errRoom");
+  if (draft.guestName.trim().length < 2) setErr("guestName", "errName");
+  if (draft.fatherName.trim().length < 2) setErr("fatherName", "errFather");
+
   const normalizedPhone = normalizeGuestPhoneClient(draft.guestPhone);
-  if (!normalizedPhone) return fail("Enter a valid 10-digit Indian WhatsApp number.");
-  if (draft.nationality.trim().length < 2) return fail("Enter nationality.");
-  if (draft.guestAddress.trim().length < 5) return fail("Enter full home address.");
-  if (draft.comingFrom.trim().length < 2) return fail("Enter where you are coming from.");
-  if (draft.goingTo.trim().length < 2) return fail("Enter where you are going next.");
+  if (!normalizedPhone) setErr("guestPhone", "errPhone");
+
+  if (draft.nationality.trim().length < 2) setErr("nationality", "errNationality");
+  if (draft.guestAddress.trim().length < 5) setErr("guestAddress", "errAddress");
 
   const checkinIso = localDatetimeToIso(draft.checkinDatetimeLocal);
   const checkoutIso = localDatetimeToIso(draft.checkoutDatetimeLocal);
-  if (!checkinIso || !checkoutIso) return fail("Enter valid check-in and check-out date/time.");
-  if (Date.parse(checkoutIso) <= Date.parse(checkinIso)) {
-    return fail("Check-out date and time must be after check-in date and time.");
+  if (!checkinIso) setErr("checkinDatetimeLocal", "errCheckin");
+  if (!checkoutIso) {
+    setErr("checkoutDatetimeLocal", "errCheckout");
+  } else if (checkinIso && Date.parse(checkoutIso) <= Date.parse(checkinIso)) {
+    setErr("checkoutDatetimeLocal", "errCheckoutOrder");
   }
+
+  if (draft.comingFrom.trim().length < 2) setErr("comingFrom", "errComingFrom");
+  if (draft.goingTo.trim().length < 2) setErr("goingTo", "errGoingTo");
 
   if (!draft.noVehicle && draft.vehicleNumber.trim().length < 4) {
-    return fail("Enter vehicle number or check 'No Vehicle / Taxi / Bus'.");
+    setErr("vehicleNumber", "errVehicle");
   }
 
-  if (!draft.idFrontPath) return fail("Upload front photo of your selected ID.");
+  if (!draft.idFrontPath) setErr("idFrontPath", "errIdFront");
   if (isIdBackRequired(draft.idType) && !draft.idBackPath) {
-    return fail("Upload back photo of your ID (optional only for Passport).");
+    setErr("idBackPath", "errIdBack");
   }
-  if (!draft.hasSignatureStroke) return fail("Please sign in the signature box.");
+  if (!draft.hasSignatureStroke) setErr("signature", "errSignature");
+
+  const ORDERED: SelfCheckinFieldKey[] = [
+    "roomId",
+    "guestName",
+    "fatherName",
+    "guestPhone",
+    "nationality",
+    "guestAddress",
+    "checkinDatetimeLocal",
+    "checkoutDatetimeLocal",
+    "comingFrom",
+    "goingTo",
+    "vehicleNumber",
+    "idFrontPath",
+    "idBackPath",
+    "signature",
+  ];
+  const firstErrorField = ORDERED.find((k) => Boolean(fieldErrors[k])) ?? null;
 
   return {
-    ok: true,
-    error: null,
+    ok: firstErrorField === null,
+    error: firstErrorField ? (fieldErrors[firstErrorField] ?? null) : null,
+    fieldErrors,
+    fieldErrorCodes,
+    firstErrorField,
     normalizedPhoneE164: normalizedPhone,
     checkinIso,
     checkoutIso,

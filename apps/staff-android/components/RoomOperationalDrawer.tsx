@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +25,6 @@ import { Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
-  normalizeIndianPhoneE164,
   roomOperationalDetailSchema,
   type Json,
   type KycIdType,
@@ -33,10 +41,27 @@ import type { OfflineExecuteResult } from "../lib/offline-queue/useOfflineSync";
 import type { OfflineMutationType } from "../lib/offline-queue/types";
 import { buildRoomShareUrl } from "../lib/qr-pdf";
 import { formatRoomStatusDisplay } from "../lib/room-presets";
+import type { SigStroke } from "../lib/signature-png";
+import {
+  extractLocalDatePart,
+  getDefaultStaffCheckinWindow,
+  isStaffIdBackRequired,
+  validateAmendStayDraft,
+  validateStaffBookingDraft,
+  validateStaffCheckinDraft,
+  type StaffAmendFieldKey,
+  type StaffBookingFieldKey,
+  type StaffCheckinFieldKey,
+  type StaffValidationErrorCode,
+} from "../lib/staff-checkin-validation";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { RoomQrCard } from "./RoomQrCard";
+import {
+  StaffSignaturePad,
+  type StaffSignaturePadHandle,
+} from "./StaffSignaturePad";
 
 const REGISTER_ID_TYPES: Array<{ value: KycIdType; label: string }> = [
   { value: "aadhaar", label: "Aadhaar" },
@@ -87,6 +112,68 @@ const SHIFT_REASONS = [
 const PAYMENT_MODES = ["unpaid", "upi", "cash", "ota_prepaid"] as const;
 type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+const ERROR_CODE_TO_KEY: Record<StaffValidationErrorCode, string> = {
+  errName: "drawer.errName",
+  errFather: "drawer.errFather",
+  errPhone: "drawer.errPhone",
+  errNationality: "drawer.errNationality",
+  errAddress: "drawer.errAddress",
+  errCheckin: "drawer.errCheckin",
+  errCheckout: "drawer.errCheckout",
+  errCheckoutOrder: "drawer.errCheckoutOrder",
+  errComingFrom: "drawer.errComingFrom",
+  errGoingTo: "drawer.errGoingTo",
+  errVehicle: "drawer.errVehicle",
+  errIdType: "drawer.errIdType",
+  errIdFront: "drawer.errIdFront",
+  errIdBack: "drawer.errIdBack",
+  errSignature: "drawer.errSignature",
+  errTariff: "drawer.errTariff",
+  errAdvance: "drawer.errAdvance",
+  errArrivalDate: "drawer.errArrivalDate",
+  errAmendCheckoutBefore: "drawer.errAmendCheckoutBefore",
+  errAmendReason: "drawer.errAmendReason",
+};
+
+function makeSubmissionUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+}
+
+function splitLocalDatetime(val: string): { date: string; time: string } {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(val.trim());
+  if (m) return { date: m[1]!, time: m[2]! };
+  return { date: val.slice(0, 10), time: "11:00" };
+}
+
+function shiftIsoDate(dateStr: string, deltaDays: number, minDate?: string): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? new Date(`${dateStr}T00:00:00Z`)
+    : new Date();
+  base.setUTCDate(base.getUTCDate() + deltaDays);
+  const next = base.toISOString().slice(0, 10);
+  if (minDate && next < minDate) return minDate;
+  return next;
+}
+
+const WEB_DATETIME_INPUT_BASE = {
+  width: "100%",
+  maxWidth: "100%",
+  minWidth: 0,
+  boxSizing: "border-box" as const,
+  display: "block",
+  height: 38,
+  borderRadius: 0,
+  paddingLeft: 8,
+  paddingRight: 8,
+  fontFamily: "JetBrains Mono, ui-monospace, monospace",
+  fontSize: 11,
+  fontWeight: 600,
+  color: "#0D0D0D",
+};
+
 export function RoomOperationalDrawer({
   visible,
   hotelId,
@@ -98,16 +185,34 @@ export function RoomOperationalDrawer({
   onMutated,
   executeOrQueue,
 }: RoomOperationalDrawerProps) {
-  const [detail, setDetail] = useState<RoomOperationalDetail | null>(null);
   const { t } = useI18n();
+  const resolveValidationMsg = useCallback(
+    (code: StaffValidationErrorCode) => t(ERROR_CODE_TO_KEY[code] as Parameters<typeof t>[0]),
+    [t],
+  );
+
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const sigPadRef = useRef<StaffSignaturePadHandle | null>(null);
+  const sectionYRef = useRef(0);
+  const rowYRef = useRef<Record<string, number>>({});
+  const fieldYRef = useRef<Record<string, number>>({});
+  const inputRefs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
+
+  const [detail, setDetail] = useState<RoomOperationalDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Server / network errors only (shown inline near submit button — NEVER top-of-form validation banner)
+  const [serverError, setServerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [zoomUri, setZoomUri] = useState<string | null>(null);
 
-  // Vacant tabs (STATUS moved to inline tappable pill under Room label)
+  // Vacant tabs
   const [vacantTab, setVacantTab] = useState<"checkin" | "booking">("checkin");
+  const [checkinStep, setCheckinStep] = useState<"form" | "review">("form");
+  const [submissionId, setSubmissionId] = useState<string>(() => makeSubmissionUuid());
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
+
+  // Core shared fields (Check-in & Booking)
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestCount, setGuestCount] = useState(2);
@@ -120,18 +225,42 @@ export function RoomOperationalDrawer({
   const [bookingArrivalTime, setBookingArrivalTime] = useState("14:00");
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
 
-  // Optional Guest / Police Register fields for manual staff check-in (only Name + Phone mandatory)
-  const [regOpen, setRegOpen] = useState(false);
+  // Full Guest / Police Register fields (unified with Guest Self Check-In QR)
   const [regFatherName, setRegFatherName] = useState("");
   const [regNationality, setRegNationality] = useState("Indian");
   const [regAddress, setRegAddress] = useState("");
+  const [regCheckinLocal, setRegCheckinLocal] = useState(
+    () => getDefaultStaffCheckinWindow().checkinLocal,
+  );
+  const [regCheckoutLocal, setRegCheckoutLocal] = useState(
+    () => getDefaultStaffCheckinWindow().checkoutLocal,
+  );
   const [regComingFrom, setRegComingFrom] = useState("");
   const [regGoingTo, setRegGoingTo] = useState("");
   const [regVehicle, setRegVehicle] = useState("");
-  const [regIdType, setRegIdType] = useState<KycIdType | null>(null);
+  const [regNoVehicle, setRegNoVehicle] = useState(false);
+  const [regIdType, setRegIdType] = useState<KycIdType>("aadhaar");
   const [regIdFrontPath, setRegIdFrontPath] = useState<string | null>(null);
   const [regIdBackPath, setRegIdBackPath] = useState<string | null>(null);
+  const [idFrontPreviewUri, setIdFrontPreviewUri] = useState<string | null>(null);
+  const [idBackPreviewUri, setIdBackPreviewUri] = useState<string | null>(null);
   const [uploadingKyc, setUploadingKyc] = useState<"front" | "back" | null>(null);
+  const [sigStrokes, setSigStrokes] = useState<SigStroke[]>([]);
+  const [sigDirty, setSigDirty] = useState(true);
+  const [regSignaturePath, setRegSignaturePath] = useState<string | null>(null);
+  const [sigPreviewUri, setSigPreviewUri] = useState<string | null>(null);
+  const [preparingReview, setPreparingReview] = useState(false);
+
+  // Field-level inline error maps
+  const [checkinErrors, setCheckinErrors] = useState<
+    Partial<Record<StaffCheckinFieldKey, string>>
+  >({});
+  const [bookingErrors, setBookingErrors] = useState<
+    Partial<Record<StaffBookingFieldKey, string>>
+  >({});
+  const [amendErrors, setAmendErrors] = useState<
+    Partial<Record<StaffAmendFieldKey, string>>
+  >({});
 
   // Occupied tabs
   const [occTab, setOccTab] = useState<"orders" | "shift" | "amend" | "checkout">("orders");
@@ -139,6 +268,7 @@ export function RoomOperationalDrawer({
   const [shiftReason, setShiftReason] = useState<string>(SHIFT_REASONS[0]);
   const [amendTariff, setAmendTariff] = useState("");
   const [amendAdvance, setAmendAdvance] = useState("");
+  const [amendCheckoutDate, setAmendCheckoutDate] = useState("");
   const [amendReason, setAmendReason] = useState("");
   const [nextRoomStatus, setNextRoomStatus] = useState<"cleaning" | "vacant">("cleaning");
 
@@ -149,10 +279,51 @@ export function RoomOperationalDrawer({
     waUrl: string;
   } | null>(null);
 
+  const scrollToField = useCallback((fieldKey: string, parentRowKey?: string) => {
+    const localY = parentRowKey
+      ? (rowYRef.current[parentRowKey] ?? 0)
+      : (fieldYRef.current[fieldKey] ?? 0);
+    const targetY = Math.max(0, sectionYRef.current + localY - 24);
+    scrollRef.current?.scrollTo({ y: targetY, animated: true });
+    const inp = inputRefs.current[fieldKey];
+    if (inp && typeof inp.focus === "function") {
+      setTimeout(() => {
+        inp.focus();
+      }, 220);
+    }
+  }, []);
+
+  const clearCheckinError = useCallback((key: StaffCheckinFieldKey) => {
+    setCheckinErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const clearBookingError = useCallback((key: StaffBookingFieldKey) => {
+    setBookingErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const clearAmendError = useCallback((key: StaffAmendFieldKey) => {
+    setAmendErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
   const loadDetail = useCallback(async () => {
     if (!hotelId || !roomId || !visible) return;
     setLoading(true);
-    setError(null);
+    setServerError(null);
     try {
       const { data, error: rpcErr } = await supabase.rpc(
         "get_room_operational_detail",
@@ -175,13 +346,17 @@ export function RoomOperationalDrawer({
       if (parsed.active_stay) {
         setAmendTariff(String(parsed.active_stay.nightly_tariff));
         setAmendAdvance(String(parsed.active_stay.advance_paid));
+        setAmendCheckoutDate(parsed.active_stay.planned_checkout_date);
       } else if (initialBooking) {
+        const win = getDefaultStaffCheckinWindow(initialBooking.planned_checkout_date);
         setGuestName(initialBooking.guest_name);
         setGuestPhone(initialBooking.guest_phone_e164.replace(/^\+91/, ""));
         setTariff(String(initialBooking.quoted_tariff));
         setAdvancePaid(String(initialBooking.advance_paid));
         setAdvanceMode(initialBooking.advance_paid > 0 ? "upi" : "unpaid");
         setNights(computeStayNights(addDaysToIstDate(0), initialBooking.planned_checkout_date));
+        setRegCheckinLocal(win.checkinLocal);
+        setRegCheckoutLocal(win.checkoutLocal);
         setSelectedBookingId(initialBooking.id);
         setVacantTab("checkin");
       } else {
@@ -189,7 +364,7 @@ export function RoomOperationalDrawer({
         setSelectedBookingId(null);
       }
     } catch (err) {
-      setError(
+      setServerError(
         err instanceof Error
           ? err.message
           : "Offline — you can still queue check-in or status updates.",
@@ -201,23 +376,38 @@ export function RoomOperationalDrawer({
 
   useEffect(() => {
     if (!visible) return;
+    const win = getDefaultStaffCheckinWindow(initialBooking?.planned_checkout_date);
     setNotice(null);
+    setServerError(null);
     setWelcomeWaUrl(null);
     setCheckoutReceipt(null);
     setOccTab("orders");
     setTargetRoomId(null);
     setAmendReason("");
     setReturnCodeInput("");
-    setRegOpen(false);
+    setCheckinStep("form");
+    setSubmissionId(makeSubmissionUuid());
+    setCheckinErrors({});
+    setBookingErrors({});
+    setAmendErrors({});
     setRegFatherName("");
     setRegNationality("Indian");
     setRegAddress("");
+    setRegCheckinLocal(win.checkinLocal);
+    setRegCheckoutLocal(win.checkoutLocal);
     setRegComingFrom("");
     setRegGoingTo("");
     setRegVehicle("");
-    setRegIdType(null);
+    setRegNoVehicle(false);
+    setRegIdType("aadhaar");
     setRegIdFrontPath(null);
     setRegIdBackPath(null);
+    setIdFrontPreviewUri(null);
+    setIdBackPreviewUri(null);
+    setSigStrokes([]);
+    setSigDirty(true);
+    setRegSignaturePath(null);
+    setSigPreviewUri(null);
     if (initialBooking) {
       setGuestName(initialBooking.guest_name);
       setGuestPhone(initialBooking.guest_phone_e164.replace(/^\+91/, ""));
@@ -245,7 +435,8 @@ export function RoomOperationalDrawer({
       : detail.room.floor_rate_off_season
     : 0;
   const parsedTariff = Number.parseFloat(tariff) || 0;
-  const isBelowFloor = activeSeasonFloor > 0 && parsedTariff > 0 && parsedTariff < activeSeasonFloor;
+  const isBelowFloor =
+    activeSeasonFloor > 0 && parsedTariff > 0 && parsedTariff < activeSeasonFloor;
 
   const vacantTargets = allRooms.filter(
     (r) => r.id !== roomId && (r.status === "vacant" || r.status === "cleaning"),
@@ -256,10 +447,15 @@ export function RoomOperationalDrawer({
 
   const handleUploadStaffKyc = async (side: "front" | "back") => {
     if (!hotelId) return;
-    setError(null);
+    setServerError(null);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setError("Photo library permission is needed to attach ID images.");
+      const errMsg = "Photo library permission is needed to attach ID images.";
+      if (side === "front") {
+        setCheckinErrors((p) => ({ ...p, idFrontPath: errMsg }));
+      } else {
+        setCheckinErrors((p) => ({ ...p, idBackPath: errMsg }));
+      }
       return;
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
@@ -274,51 +470,182 @@ export function RoomOperationalDrawer({
       const blob = await response.blob();
       const mime = asset.mimeType || blob.type || "image/jpeg";
       const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
-      const folderUuid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-      const objectPath = `${hotelId}/${folderUuid}/id-${side}.${ext}`;
+      const objectPath = `${hotelId}/${submissionId}/id-${side}.${ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
         .upload(objectPath, blob, { contentType: mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
-      if (side === "front") setRegIdFrontPath(objectPath);
-      else setRegIdBackPath(objectPath);
+      if (side === "front") {
+        setRegIdFrontPath(objectPath);
+        setIdFrontPreviewUri(asset.uri);
+        clearCheckinError("idFrontPath");
+      } else {
+        setRegIdBackPath(objectPath);
+        setIdBackPreviewUri(asset.uri);
+        clearCheckinError("idBackPath");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload ID photo.");
+      const msg = err instanceof Error ? err.message : "Could not upload ID photo.";
+      if (side === "front") {
+        setCheckinErrors((p) => ({ ...p, idFrontPath: msg }));
+      } else {
+        setCheckinErrors((p) => ({ ...p, idBackPath: msg }));
+      }
     } finally {
       setUploadingKyc(null);
     }
   };
 
-  const handleCheckIn = async () => {
+  const handleProceedToReview = async () => {
     if (!hotelId || !roomId) return;
-    setError(null);
-    setNotice(null);
-    const cleanName = guestName.trim();
-    if (cleanName.length < 2) {
-      setError("Enter guest name.");
+    setServerError(null);
+
+    const validation = validateStaffCheckinDraft(
+      {
+        guestName,
+        fatherName: regFatherName,
+        guestPhone,
+        nationality: regNationality,
+        guestAddress: regAddress,
+        checkinDatetimeLocal: regCheckinLocal,
+        checkoutDatetimeLocal: regCheckoutLocal,
+        comingFrom: regComingFrom,
+        goingTo: regGoingTo,
+        vehicleNumber: regVehicle,
+        noVehicle: regNoVehicle,
+        idType: regIdType,
+        idFrontPath: regIdFrontPath,
+        idBackPath: regIdBackPath,
+        hasSignature: sigStrokes.length > 0,
+        tariff,
+        advancePaid,
+      },
+      resolveValidationMsg,
+    );
+
+    setCheckinErrors(validation.fieldErrors);
+
+    if (!validation.ok) {
+      if (validation.firstErrorField) {
+        const parentRowMap: Partial<Record<StaffCheckinFieldKey, string>> = {
+          checkinDatetimeLocal: "datesRow",
+          checkoutDatetimeLocal: "datesRow",
+          comingFrom: "routeRow",
+          goingTo: "routeRow",
+          idFrontPath: "idPhotosRow",
+          idBackPath: "idPhotosRow",
+          tariff: "tariffRow",
+        };
+        scrollToField(validation.firstErrorField, parentRowMap[validation.firstErrorField]);
+      }
       return;
     }
-    let phoneE164: string;
+
+    setPreparingReview(true);
     try {
-      phoneE164 = normalizeIndianPhoneE164(guestPhone);
-    } catch {
-      setError("Enter a valid 10-digit Indian mobile number.");
+      // Upload signature PNG if newly drawn / changed
+      if (sigDirty || !regSignaturePath) {
+        const exported = await sigPadRef.current?.exportSignature();
+        if (!exported) {
+          setCheckinErrors({ signature: resolveValidationMsg("errSignature") });
+          scrollToField("signature");
+          return;
+        }
+        const sigPath = `${hotelId}/${submissionId}/signature.png`;
+        const uploadPayload = exported.blob ?? exported.bytes;
+        const { error: upErr } = await supabase.storage
+          .from("guest-kyc")
+          .upload(sigPath, uploadPayload, {
+            contentType: "image/png",
+            upsert: true,
+          });
+        if (upErr) {
+          setServerError(`Signature upload failed: ${upErr.message}`);
+          return;
+        }
+        setRegSignaturePath(sigPath);
+        setSigPreviewUri(exported.dataUri);
+        setSigDirty(false);
+      }
+
+      setCheckinStep("review");
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : "Could not prepare check-in review.",
+      );
+    } finally {
+      setPreparingReview(false);
+    }
+  };
+
+  const handleConfirmCheckIn = async () => {
+    if (!hotelId || !roomId) return;
+    setServerError(null);
+    setNotice(null);
+
+    const validation = validateStaffCheckinDraft(
+      {
+        guestName,
+        fatherName: regFatherName,
+        guestPhone,
+        nationality: regNationality,
+        guestAddress: regAddress,
+        checkinDatetimeLocal: regCheckinLocal,
+        checkoutDatetimeLocal: regCheckoutLocal,
+        comingFrom: regComingFrom,
+        goingTo: regGoingTo,
+        vehicleNumber: regVehicle,
+        noVehicle: regNoVehicle,
+        idType: regIdType,
+        idFrontPath: regIdFrontPath,
+        idBackPath: regIdBackPath,
+        hasSignature: sigStrokes.length > 0,
+        tariff,
+        advancePaid,
+      },
+      resolveValidationMsg,
+    );
+
+    if (
+      !validation.ok ||
+      !validation.normalizedPhoneE164 ||
+      !validation.checkinIso ||
+      !validation.checkoutIso ||
+      !validation.plannedCheckoutDate
+    ) {
+      setCheckinStep("form");
+      setCheckinErrors(validation.fieldErrors);
+      if (validation.firstErrorField) {
+        scrollToField(validation.firstErrorField);
+      }
       return;
     }
-    const advNum = Math.max(0, Number.parseFloat(advancePaid) || 0);
-    const mode: PaymentMode = advNum > 0 && advanceMode === "unpaid" ? "cash" : advanceMode;
-    const checkoutDate = addDaysToIstDate(nights);
-    const registerData: Record<string, unknown> = {};
-    if (regFatherName.trim()) registerData.father_name = regFatherName.trim();
-    if (regNationality.trim() && regNationality.trim() !== "Indian") registerData.nationality = regNationality.trim();
-    if (regAddress.trim()) registerData.guest_address = regAddress.trim();
-    if (regComingFrom.trim()) registerData.coming_from = regComingFrom.trim();
-    if (regGoingTo.trim()) registerData.going_to = regGoingTo.trim();
-    if (regVehicle.trim()) registerData.vehicle_number = regVehicle.trim().toUpperCase();
-    if (regIdType) registerData.id_type = regIdType;
-    if (regIdFrontPath) registerData.id_front_path = regIdFrontPath;
-    if (regIdBackPath) registerData.id_back_path = regIdBackPath;
-    const hasRegisterData = Object.keys(registerData).length > 0;
+
+    const phoneE164 = validation.normalizedPhoneE164;
+    const cleanName = guestName.trim();
+    const advNum = Math.max(0, validation.parsedAdvance);
+    const tariffNum = Math.max(0, validation.parsedTariff);
+    const mode: PaymentMode =
+      advNum > 0 && advanceMode === "unpaid" ? "cash" : advanceMode;
+    const checkoutDate = validation.plannedCheckoutDate;
+
+    const registerData: Record<string, unknown> = {
+      father_name: regFatherName.trim(),
+      nationality: regNationality.trim(),
+      guest_address: regAddress.trim(),
+      checkin_datetime: validation.checkinIso,
+      checkout_datetime: validation.checkoutIso,
+      coming_from: regComingFrom.trim(),
+      going_to: regGoingTo.trim(),
+      id_type: regIdType,
+      id_front_path: regIdFrontPath,
+      ...(regIdBackPath ? { id_back_path: regIdBackPath } : {}),
+      ...(regNoVehicle
+        ? {}
+        : { vehicle_number: regVehicle.trim().toUpperCase() }),
+      ...(regSignaturePath ? { signature_path: regSignaturePath } : {}),
+    };
 
     setSubmitting(true);
     try {
@@ -329,14 +656,17 @@ export function RoomOperationalDrawer({
           room_id: roomId,
           guest_name: cleanName,
           guest_phone_e164: phoneE164,
-          nightly_tariff: Math.max(0, parsedTariff),
+          nightly_tariff: tariffNum,
           planned_checkout_date: checkoutDate,
           source: selectedBookingId ? "booking" : "walk_in",
           guest_count: guestCount,
           advance_paid: advNum,
           advance_payment_mode: mode,
           ...(selectedBookingId ? { booking_id: selectedBookingId } : {}),
-          ...(returnCodeInput.trim() ? { return_code: returnCodeInput.trim().toUpperCase() } : {}),
+          ...(returnCodeInput.trim()
+            ? { return_code: returnCodeInput.trim().toUpperCase() }
+            : {}),
+          register_data: registerData,
         },
         onlineRun: async (mutationUuid, clientRecordedAt) => {
           const { data, error: rpcErr } = await supabase.rpc("create_checkin", {
@@ -344,7 +674,7 @@ export function RoomOperationalDrawer({
             p_room_id: roomId,
             p_guest_name: cleanName,
             p_guest_phone_e164: phoneE164,
-            p_nightly_tariff: Math.max(0, parsedTariff),
+            p_nightly_tariff: tariffNum,
             p_planned_checkout_date: checkoutDate,
             p_source: selectedBookingId ? "booking" : "walk_in",
             p_guest_count: guestCount,
@@ -356,7 +686,7 @@ export function RoomOperationalDrawer({
               : undefined,
             p_client_recorded_at: clientRecordedAt,
             p_mutation_uuid: mutationUuid,
-            p_register_data: hasRegisterData ? (registerData as Json) : undefined,
+            p_register_data: registerData as Json,
           });
           if (rpcErr) throw new Error(rpcErr.message);
           return data;
@@ -372,10 +702,11 @@ export function RoomOperationalDrawer({
         roomUrl: detail?.room.short_code
           ? buildRoomShareUrl(detail.room.short_code)
           : null,
-        tariff: Math.max(0, parsedTariff),
+        tariff: tariffNum,
         advancePaid: advNum,
       });
       setWelcomeWaUrl(waUrl);
+      setCheckinStep("form");
       setNotice(
         outcome.mode === "queued"
           ? `Offline — Check-in queued for Room ${roomLabel}. Will sync automatically.`
@@ -385,8 +716,19 @@ export function RoomOperationalDrawer({
       if (outcome.mode === "synced") {
         await loadDetail();
       }
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Check-in failed.");
+      const msg = err instanceof Error ? err.message : "Check-in failed.";
+      if (msg.includes("RETURN_CODE")) {
+        setCheckinStep("form");
+        setCheckinErrors((p) => ({
+          ...p,
+          returnCode: t("drawer.errReturnCode"),
+        }));
+        setTimeout(() => scrollToField("returnCode"), 120);
+      } else {
+        setServerError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -394,23 +736,42 @@ export function RoomOperationalDrawer({
 
   const handleCreateRoomBooking = async () => {
     if (!hotelId || !roomId) return;
-    setError(null);
+    setServerError(null);
     setNotice(null);
+
+    const validation = validateStaffBookingDraft(
+      {
+        guestName,
+        guestPhone,
+        bookingArrivalDate,
+        tariff,
+        advancePaid,
+      },
+      resolveValidationMsg,
+    );
+    setBookingErrors(validation.fieldErrors);
+
+    if (!validation.ok || !validation.normalizedPhoneE164) {
+      if (validation.firstErrorField) {
+        const parentRowMap: Partial<Record<StaffBookingFieldKey, string>> = {
+          bookingArrivalDate: "bookingArrivalRow",
+          tariff: "bookingTariffRow",
+        };
+        scrollToField(validation.firstErrorField, parentRowMap[validation.firstErrorField]);
+      }
+      return;
+    }
+
     const cleanName = guestName.trim();
-    if (cleanName.length < 2) {
-      setError("Enter guest name.");
-      return;
-    }
-    let phoneE164: string;
-    try {
-      phoneE164 = normalizeIndianPhoneE164(guestPhone);
-    } catch {
-      setError("Enter a valid 10-digit Indian mobile number.");
-      return;
-    }
-    const advNum = Math.max(0, Number.parseFloat(advancePaid) || 0);
-    const mode: PaymentMode = advNum > 0 && advanceMode === "unpaid" ? "upi" : advanceMode;
-    const checkoutDate = addDaysToIstDate(nights, new Date(`${bookingArrivalDate}T00:00:00Z`));
+    const phoneE164 = validation.normalizedPhoneE164;
+    const advNum = Math.max(0, validation.parsedAdvance);
+    const tariffNum = Math.max(0, validation.parsedTariff);
+    const mode: PaymentMode =
+      advNum > 0 && advanceMode === "unpaid" ? "upi" : advanceMode;
+    const checkoutDate = addDaysToIstDate(
+      nights,
+      new Date(`${bookingArrivalDate}T00:00:00Z`),
+    );
 
     setSubmitting(true);
     try {
@@ -424,7 +785,7 @@ export function RoomOperationalDrawer({
           check_in_date: bookingArrivalDate,
           expected_arrival_time: bookingArrivalTime || "14:00",
           planned_checkout_date: checkoutDate,
-          quoted_tariff: Math.max(0, parsedTariff),
+          quoted_tariff: tariffNum,
           advance_paid: advNum,
           advance_payment_mode: mode,
           source: "booking",
@@ -438,7 +799,7 @@ export function RoomOperationalDrawer({
             p_check_in_date: bookingArrivalDate,
             p_expected_arrival_time: bookingArrivalTime || "14:00",
             p_planned_checkout_date: checkoutDate,
-            p_quoted_tariff: Math.max(0, parsedTariff),
+            p_quoted_tariff: tariffNum,
             p_advance_paid: advNum,
             p_advance_payment_mode: mode,
             p_source: "booking",
@@ -457,7 +818,7 @@ export function RoomOperationalDrawer({
       await onMutated();
       if (outcome.mode === "synced") await loadDetail();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save booking.");
+      setServerError(err instanceof Error ? err.message : "Could not save booking.");
     } finally {
       setSubmitting(false);
     }
@@ -465,7 +826,7 @@ export function RoomOperationalDrawer({
 
   const handleSetRoomStatus = async (status: "vacant" | "cleaning" | "maintenance") => {
     if (!hotelId || !roomId) return;
-    setError(null);
+    setServerError(null);
     setSubmitting(true);
     try {
       const { error: rpcErr } = await supabase.rpc("set_room_status", {
@@ -478,7 +839,7 @@ export function RoomOperationalDrawer({
       await onMutated();
       await loadDetail();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Status update failed.");
+      setServerError(err instanceof Error ? err.message : "Status update failed.");
     } finally {
       setSubmitting(false);
     }
@@ -486,14 +847,14 @@ export function RoomOperationalDrawer({
 
   const handleMarkOrderDelivered = async (orderId: string) => {
     if (!hotelId) return;
-    setError(null);
+    setServerError(null);
     const { error: rpcErr } = await supabase.rpc("update_order_status", {
       p_hotel_id: hotelId,
       p_order_id: orderId,
       p_new_status: "delivered",
     });
     if (rpcErr) {
-      setError(rpcErr.message);
+      setServerError(rpcErr.message);
       return;
     }
     setNotice("Order marked DELIVERED.");
@@ -503,11 +864,11 @@ export function RoomOperationalDrawer({
 
   const handleShiftRoom = async () => {
     if (!hotelId || !detail?.active_stay || !targetRoomId) {
-      setError("Pick a vacant room to shift into.");
+      setServerError("Pick a vacant room to shift into.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setServerError(null);
     try {
       const outcome = await executeOrQueue({
         type: "shift_room",
@@ -542,7 +903,7 @@ export function RoomOperationalDrawer({
         onClose();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Room shift failed.");
+      setServerError(err instanceof Error ? err.message : "Room shift failed.");
     } finally {
       setSubmitting(false);
     }
@@ -550,15 +911,35 @@ export function RoomOperationalDrawer({
 
   const handleAmendFinancials = async () => {
     if (!hotelId || !detail?.active_stay) return;
-    if (amendReason.trim().length < 3) {
-      setError("Enter a brief reason (min 3 characters).");
+    setServerError(null);
+    const checkinDatePart =
+      extractLocalDatePart(detail.active_stay.checked_in_at) ??
+      addDaysToIstDate(0);
+
+    const validation = validateAmendStayDraft(
+      {
+        checkinDate: checkinDatePart,
+        amendCheckoutDate,
+        amendTariff,
+        amendAdvance,
+        amendReason,
+      },
+      resolveValidationMsg,
+    );
+    setAmendErrors(validation.fieldErrors);
+
+    if (!validation.ok) {
+      if (validation.firstErrorField) {
+        scrollToField(validation.firstErrorField);
+      }
       return;
     }
+
     setSubmitting(true);
-    setError(null);
     try {
-      const nextTariff = Math.max(0, Number.parseFloat(amendTariff) || 0);
-      const nextAdv = Math.max(0, Number.parseFloat(amendAdvance) || 0);
+      const nextTariff = Math.max(0, validation.parsedTariff);
+      const nextAdv = Math.max(0, validation.parsedAdvance);
+      const nextCheckout = amendCheckoutDate.trim();
       const outcome = await executeOrQueue({
         type: "amend_stay_financials",
         payload: {
@@ -566,6 +947,7 @@ export function RoomOperationalDrawer({
           stay_id: detail.active_stay.id,
           new_nightly_tariff: nextTariff,
           new_advance_paid: nextAdv,
+          new_planned_checkout_date: nextCheckout,
           reason: amendReason.trim(),
         },
         onlineRun: async () => {
@@ -577,6 +959,7 @@ export function RoomOperationalDrawer({
               p_new_nightly_tariff: nextTariff,
               p_new_advance_paid: nextAdv,
               p_reason: amendReason.trim(),
+              p_new_planned_checkout_date: nextCheckout,
             },
           );
           if (rpcErr) throw new Error(rpcErr.message);
@@ -586,13 +969,23 @@ export function RoomOperationalDrawer({
       setNotice(
         outcome.mode === "queued"
           ? "Offline — Stay amendment queued."
-          : "Stay tariff / advance updated (logged).",
+          : "Stay rate / advance / checkout updated (logged).",
       );
       setAmendReason("");
+      setAmendErrors({});
       await onMutated();
       if (outcome.mode === "synced") await loadDetail();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Amendment failed.");
+      const msg = err instanceof Error ? err.message : "Amendment failed.";
+      if (msg.includes("INVALID_CHECKOUT_DATE")) {
+        setAmendErrors((p) => ({
+          ...p,
+          amendCheckoutDate: resolveValidationMsg("errAmendCheckoutBefore"),
+        }));
+        scrollToField("amendCheckoutDate");
+      } else {
+        setServerError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -605,10 +998,13 @@ export function RoomOperationalDrawer({
     const ordersTotal = detail.room_orders
       .filter((o) => o.status !== "cancelled")
       .reduce((sum, o) => sum + o.total_amount, 0);
-    const balanceDue = Math.max(0, stay.nightly_tariff * stayNights + ordersTotal - stay.advance_paid);
+    const balanceDue = Math.max(
+      0,
+      stay.nightly_tariff * stayNights + ordersTotal - stay.advance_paid,
+    );
 
     setSubmitting(true);
-    setError(null);
+    setServerError(null);
     try {
       const outcome = await executeOrQueue<{ return_code?: string }>({
         type: "checkout_stay",
@@ -646,20 +1042,104 @@ export function RoomOperationalDrawer({
       }
       await onMutated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Checkout failed.");
+      setServerError(err instanceof Error ? err.message : "Checkout failed.");
     } finally {
       setSubmitting(false);
     }
   };
 
   const stay = detail?.active_stay ?? null;
-  const stayNights = stay ? computeStayNights(stay.checked_in_at, stay.planned_checkout_date) : 1;
+  const stayCheckinDatePart = stay
+    ? (extractLocalDatePart(stay.checked_in_at) ?? addDaysToIstDate(0))
+    : addDaysToIstDate(0);
+  const stayNights = stay
+    ? computeStayNights(stay.checked_in_at, stay.planned_checkout_date)
+    : 1;
   const ordersTotal = (detail?.room_orders ?? [])
     .filter((o) => o.status !== "cancelled")
     .reduce((sum, o) => sum + o.total_amount, 0);
   const balanceDue = stay
     ? Math.max(0, stay.nightly_tariff * stayNights + ordersTotal - stay.advance_paid)
     : 0;
+
+  const amendNightsPreview =
+    stay && /^\d{4}-\d{2}-\d{2}$/.test(amendCheckoutDate)
+      ? computeStayNights(stay.checked_in_at, amendCheckoutDate)
+      : stayNights;
+  const amendBalancePreview = Math.max(
+    0,
+    (Number.parseFloat(amendTariff) || 0) * amendNightsPreview +
+      ordersTotal -
+      (Number.parseFloat(amendAdvance) || 0),
+  );
+
+  const reviewNights = computeStayNights(regCheckinLocal, regCheckoutLocal.slice(0, 10));
+  const reviewTariff = Math.max(0, Number.parseFloat(tariff) || 0);
+  const reviewAdvance = Math.max(0, Number.parseFloat(advancePaid) || 0);
+  const reviewBalance = Math.max(0, reviewTariff * reviewNights - reviewAdvance);
+
+  const renderCheckinDtInput = (
+    field: "checkinDatetimeLocal" | "checkoutDatetimeLocal",
+    label: string,
+    value: string,
+    onChange: (next: string) => void,
+  ) => {
+    const errText = checkinErrors[field];
+    const parts = splitLocalDatetime(value);
+    return (
+      <View style={styles.colField}>
+        <Text style={[styles.label, errText && styles.labelError]}>{label}</Text>
+        {Platform.OS === "web" ? (
+          createElement("input", {
+            type: "datetime-local",
+            value,
+            onChange: (e: { target: { value: string } }) => {
+              onChange(e.target.value);
+              clearCheckinError(field);
+            },
+            style: {
+              ...WEB_DATETIME_INPUT_BASE,
+              border: errText ? "1.5px solid #DC2626" : "1px solid #EBEBEB",
+              backgroundColor: errText ? "#FEF2F2" : "#FFFFFF",
+              marginBottom: errText ? 4 : 8,
+            },
+          })
+        ) : (
+          <View style={styles.nativeDtRow}>
+            <TextInput
+              style={[
+                styles.input,
+                { flex: 1, minWidth: 0, marginBottom: errText ? 4 : 8 },
+                errText && styles.inputError,
+              ]}
+              value={parts.date}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor="#A1A1AA"
+              onChangeText={(d) => {
+                onChange(`${d}T${parts.time}`);
+                clearCheckinError(field);
+              }}
+            />
+            <TextInput
+              style={[
+                styles.input,
+                { width: 64, minWidth: 0, marginBottom: errText ? 4 : 8 },
+                errText && styles.inputError,
+              ]}
+              value={parts.time}
+              placeholder="11:00"
+              placeholderTextColor="#A1A1AA"
+              onChangeText={(tm) => {
+                onChange(`${parts.date}T${tm}`);
+                clearCheckinError(field);
+              }}
+            />
+          </View>
+        )}
+        {errText ? <Text style={styles.fieldErrText}>{errText}</Text> : null}
+      </View>
+    );
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -709,7 +1189,12 @@ export function RoomOperationalDrawer({
           </Pressable>
         </View>
 
-        <ScrollView style={styles.body} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.body}
+          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+        >
           {loading ? (
             <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} />
           ) : null}
@@ -717,12 +1202,6 @@ export function RoomOperationalDrawer({
           {notice ? (
             <View style={styles.noticeBox}>
               <Text style={styles.noticeText}>{notice}</Text>
-            </View>
-          ) : null}
-
-          {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
 
@@ -797,19 +1276,22 @@ export function RoomOperationalDrawer({
               </View>
 
               <View style={styles.tabRow}>
-                {(["orders", "shift", "amend", "checkout"] as const).map((t) => (
+                {(["orders", "shift", "amend", "checkout"] as const).map((tabId) => (
                   <Pressable
-                    key={t}
-                    onPress={() => setOccTab(t)}
-                    style={[styles.tabPill, occTab === t && styles.tabPillActive]}
+                    key={tabId}
+                    onPress={() => {
+                      setOccTab(tabId);
+                      setServerError(null);
+                    }}
+                    style={[styles.tabPill, occTab === tabId && styles.tabPillActive]}
                   >
                     <Text
                       style={[
                         styles.tabPillText,
-                        occTab === t && styles.tabPillTextActive,
+                        occTab === tabId && styles.tabPillTextActive,
                       ]}
                     >
-                      {t.toUpperCase()}
+                      {tabId.toUpperCase()}
                     </Text>
                   </Pressable>
                 ))}
@@ -912,6 +1394,12 @@ export function RoomOperationalDrawer({
                     ))}
                   </View>
 
+                  {serverError ? (
+                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
+                  ) : null}
+
                   <Pressable
                     disabled={submitting || !targetRoomId}
                     onPress={() => void handleShiftRoom()}
@@ -926,35 +1414,212 @@ export function RoomOperationalDrawer({
               ) : null}
 
               {occTab === "amend" ? (
-                <View style={styles.sectionBox}>
-                  <Text style={styles.label}>NIGHTLY TARIFF (₹)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={amendTariff}
-                    keyboardType="number-pad"
-                    onChangeText={(v) => setAmendTariff(v.replace(/[^0-9.]/g, ""))}
-                  />
-                  <Text style={styles.label}>{t("drawer.advance")}</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={amendAdvance}
-                    keyboardType="number-pad"
-                    onChangeText={(v) => setAmendAdvance(v.replace(/[^0-9.]/g, ""))}
-                  />
-                  <Text style={styles.label}>REASON (REQUIRED · LOGGED)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={amendReason}
-                    onChangeText={setAmendReason}
-                    placeholder="e.g. Owner-approved repeat guest rate"
-                    placeholderTextColor="#A1A1AA"
-                  />
+                <View
+                  style={styles.sectionBox}
+                  onLayout={(e) => {
+                    sectionYRef.current = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.amendCheckoutDate = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        amendErrors.amendCheckoutDate && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.amendCheckoutLabel")}
+                    </Text>
+                    <View style={styles.checkoutEditRow}>
+                      <Pressable
+                        onPress={() => {
+                          setAmendCheckoutDate((d) =>
+                            shiftIsoDate(d, -1, stayCheckinDatePart),
+                          );
+                          clearAmendError("amendCheckoutDate");
+                        }}
+                        style={styles.nightAdjustBtn}
+                      >
+                        <Text style={styles.nightAdjustText}>{t("drawer.minusNight")}</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          setAmendCheckoutDate((d) => shiftIsoDate(d, 1, stayCheckinDatePart));
+                          clearAmendError("amendCheckoutDate");
+                        }}
+                        style={styles.nightAdjustBtn}
+                      >
+                        <Text style={styles.nightAdjustText}>{t("drawer.plusNight")}</Text>
+                      </Pressable>
+                    </View>
+
+                    {Platform.OS === "web" ? (
+                      createElement("input", {
+                        type: "date",
+                        value: amendCheckoutDate,
+                        min: stayCheckinDatePart,
+                        onChange: (e: { target: { value: string } }) => {
+                          setAmendCheckoutDate(e.target.value);
+                          clearAmendError("amendCheckoutDate");
+                        },
+                        style: {
+                          ...WEB_DATETIME_INPUT_BASE,
+                          border: amendErrors.amendCheckoutDate
+                            ? "1.5px solid #DC2626"
+                            : "1px solid #EBEBEB",
+                          backgroundColor: amendErrors.amendCheckoutDate
+                            ? "#FEF2F2"
+                            : "#FFFFFF",
+                          marginBottom: amendErrors.amendCheckoutDate ? 4 : 6,
+                        },
+                      })
+                    ) : (
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.amendCheckoutDate = el;
+                        }}
+                        style={[
+                          styles.input,
+                          amendErrors.amendCheckoutDate && styles.inputError,
+                        ]}
+                        value={amendCheckoutDate}
+                        placeholder="YYYY-MM-DD"
+                        placeholderTextColor="#A1A1AA"
+                        onChangeText={(v) => {
+                          setAmendCheckoutDate(v);
+                          clearAmendError("amendCheckoutDate");
+                        }}
+                      />
+                    )}
+                    {amendErrors.amendCheckoutDate ? (
+                      <Text style={styles.fieldErrText}>
+                        {amendErrors.amendCheckoutDate}
+                      </Text>
+                    ) : (
+                      <Text style={styles.helperMono}>
+                        {t("drawer.amendUpdatedNights", {
+                          nights: amendNightsPreview,
+                          balance: amendBalancePreview,
+                        })}
+                      </Text>
+                    )}
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.amendTariff = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        amendErrors.amendTariff && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.tariff")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.amendTariff = el;
+                      }}
+                      style={[
+                        styles.input,
+                        amendErrors.amendTariff && styles.inputError,
+                      ]}
+                      value={amendTariff}
+                      keyboardType="number-pad"
+                      onChangeText={(v) => {
+                        setAmendTariff(v.replace(/[^0-9.]/g, ""));
+                        clearAmendError("amendTariff");
+                      }}
+                    />
+                    {amendErrors.amendTariff ? (
+                      <Text style={styles.fieldErrText}>{amendErrors.amendTariff}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.amendAdvance = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        amendErrors.amendAdvance && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.advance")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.amendAdvance = el;
+                      }}
+                      style={[
+                        styles.input,
+                        amendErrors.amendAdvance && styles.inputError,
+                      ]}
+                      value={amendAdvance}
+                      keyboardType="number-pad"
+                      onChangeText={(v) => {
+                        setAmendAdvance(v.replace(/[^0-9.]/g, ""));
+                        clearAmendError("amendAdvance");
+                      }}
+                    />
+                    {amendErrors.amendAdvance ? (
+                      <Text style={styles.fieldErrText}>{amendErrors.amendAdvance}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.amendReason = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        amendErrors.amendReason && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.amendReasonLabel")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.amendReason = el;
+                      }}
+                      style={[
+                        styles.input,
+                        amendErrors.amendReason && styles.inputError,
+                      ]}
+                      value={amendReason}
+                      onChangeText={(v) => {
+                        setAmendReason(v);
+                        clearAmendError("amendReason");
+                      }}
+                      placeholder={t("drawer.amendReasonPlaceholder")}
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {amendErrors.amendReason ? (
+                      <Text style={styles.fieldErrText}>{amendErrors.amendReason}</Text>
+                    ) : null}
+                  </View>
+
+                  {serverError ? (
+                    <View style={styles.errorBox}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
+                  ) : null}
+
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleAmendFinancials()}
                     style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
                   >
-                    <Text style={styles.primaryBtnText}>SAVE AMENDMENT →</Text>
+                    <Text style={styles.primaryBtnText}>{t("drawer.amendSaveBtn")}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -989,12 +1654,20 @@ export function RoomOperationalDrawer({
                     {stay.guest_name} (estimated balance ₹{balanceDue}).
                   </Text>
 
+                  {serverError ? (
+                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
+                  ) : null}
+
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleCheckout()}
                     style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
                   >
-                    <Text style={styles.primaryBtnText}>COMPLETE CHECKOUT →</Text>
+                    <Text style={styles.primaryBtnText}>
+                      {t("drawer.completeCheckout")}
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -1018,12 +1691,8 @@ export function RoomOperationalDrawer({
 
               {detail?.room.status === "maintenance" ? (
                 <View style={styles.dnbBanner}>
-                  <Text style={styles.dnbBannerTitle}>
-                    {t("drawer.dnbTitle")}
-                  </Text>
-                  <Text style={styles.dnbBannerBody}>
-                    {t("drawer.dnbBody")}
-                  </Text>
+                  <Text style={styles.dnbBannerTitle}>{t("drawer.dnbTitle")}</Text>
+                  <Text style={styles.dnbBannerBody}>{t("drawer.dnbBody")}</Text>
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleSetRoomStatus("vacant")}
@@ -1043,7 +1712,11 @@ export function RoomOperationalDrawer({
                 ).map((tab) => (
                   <Pressable
                     key={tab.id}
-                    onPress={() => setVacantTab(tab.id)}
+                    onPress={() => {
+                      setVacantTab(tab.id);
+                      setCheckinStep("form");
+                      setServerError(null);
+                    }}
                     style={[styles.tabPill, vacantTab === tab.id && styles.tabPillActive]}
                   >
                     <Text
@@ -1058,8 +1731,177 @@ export function RoomOperationalDrawer({
                 ))}
               </View>
 
-              <View style={styles.sectionBox}>
-                  {selectedBookingId && vacantTab === "checkin" ? (
+              {/* ================= CHECK-IN REVIEW PAGE (NO APPROVAL NEEDED) ================= */}
+              {vacantTab === "checkin" && checkinStep === "review" ? (
+                <View style={styles.reviewBox}>
+                  <View style={styles.reviewBand}>
+                    <Text style={styles.reviewEyebrow}>{t("drawer.reviewEyebrow")}</Text>
+                    <Text style={styles.reviewTitle}>
+                      {t("drawer.reviewTitle", { room: roomLabel })}
+                    </Text>
+                    <Text style={styles.reviewSub}>{t("drawer.reviewSub")}</Text>
+                  </View>
+
+                  <View style={styles.reviewBody}>
+                    <View style={styles.reviewFinGrid}>
+                      <View style={styles.reviewFinCell}>
+                        <Text style={styles.reviewK}>{t("drawer.tariff")}</Text>
+                        <Text style={styles.reviewVMono}>₹{reviewTariff}/nt</Text>
+                      </View>
+                      <View style={styles.reviewFinCell}>
+                        <Text style={styles.reviewK}>{t("drawer.advance")}</Text>
+                        <Text style={styles.reviewVMono}>
+                          ₹{reviewAdvance} ({advanceMode.replace("_", " ").toUpperCase()})
+                        </Text>
+                      </View>
+                      <View style={styles.reviewFinCell}>
+                        <Text style={styles.reviewK}>{t("drawer.reviewBalance")}</Text>
+                        <Text style={styles.reviewVMono}>
+                          ₹{reviewBalance} ({reviewNights} nt)
+                        </Text>
+                      </View>
+                    </View>
+
+                    {isBelowFloor ? (
+                      <Text style={styles.floorWarn}>
+                        {t("drawer.floorWarn", { floor: activeSeasonFloor })}
+                      </Text>
+                    ) : null}
+
+                    <View style={styles.reviewMetaGrid}>
+                      <ReviewItem label={t("drawer.guestName")} value={guestName.trim()} />
+                      <ReviewItem label={t("records.father")} value={regFatherName.trim()} />
+                      <ReviewItem label={t("drawer.phone")} value={`+91 ${guestPhone}`} mono />
+                      <ReviewItem label={t("records.nationality")} value={regNationality.trim()} />
+                      <ReviewItem
+                        label={t("records.checkin")}
+                        value={regCheckinLocal.replace("T", " ")}
+                        mono
+                      />
+                      <ReviewItem
+                        label={t("records.checkout")}
+                        value={regCheckoutLocal.replace("T", " ")}
+                        mono
+                      />
+                      <ReviewItem label={t("records.comingFrom")} value={regComingFrom.trim()} />
+                      <ReviewItem label={t("records.goingTo")} value={regGoingTo.trim()} />
+                      <ReviewItem
+                        label={t("records.vehicle")}
+                        value={regNoVehicle ? t("records.noVehicle") : regVehicle.trim().toUpperCase()}
+                        mono
+                      />
+                      <ReviewItem
+                        label={t("records.idType")}
+                        value={
+                          REGISTER_ID_TYPES.find((o) => o.value === regIdType)?.label ??
+                          regIdType.toUpperCase()
+                        }
+                      />
+                      <ReviewItem label={t("drawer.guests")} value={String(guestCount)} mono />
+                      {returnCodeInput.trim() ? (
+                        <ReviewItem
+                          label={t("drawer.returnCode")}
+                          value={returnCodeInput.trim().toUpperCase()}
+                          mono
+                        />
+                      ) : null}
+                    </View>
+
+                    <View style={{ marginBottom: 12 }}>
+                      <Text style={styles.reviewK}>{t("records.homeAddress")}</Text>
+                      <Text style={styles.reviewV}>{regAddress.trim()}</Text>
+                    </View>
+
+                    <Text style={[styles.reviewK, { marginBottom: 6 }]}>
+                      {t("drawer.reviewMedia")}
+                    </Text>
+                    <View style={styles.reviewThumbsRow}>
+                      {idFrontPreviewUri ? (
+                        <Pressable
+                          onPress={() => setZoomUri(idFrontPreviewUri)}
+                          style={styles.reviewThumb}
+                        >
+                          <Image
+                            source={{ uri: idFrontPreviewUri }}
+                            style={styles.reviewThumbImg}
+                            resizeMode="cover"
+                          />
+                          <Text style={styles.reviewThumbLbl}>{t("records.idFront")}</Text>
+                        </Pressable>
+                      ) : null}
+                      {idBackPreviewUri ? (
+                        <Pressable
+                          onPress={() => setZoomUri(idBackPreviewUri)}
+                          style={styles.reviewThumb}
+                        >
+                          <Image
+                            source={{ uri: idBackPreviewUri }}
+                            style={styles.reviewThumbImg}
+                            resizeMode="cover"
+                          />
+                          <Text style={styles.reviewThumbLbl}>{t("records.idBack")}</Text>
+                        </Pressable>
+                      ) : null}
+                      {sigPreviewUri ? (
+                        <Pressable
+                          onPress={() => setZoomUri(sigPreviewUri)}
+                          style={styles.reviewThumb}
+                        >
+                          <Image
+                            source={{ uri: sigPreviewUri }}
+                            style={styles.reviewThumbImg}
+                            resizeMode="contain"
+                          />
+                          <Text style={styles.reviewThumbLbl}>{t("records.signature")}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+
+                    {serverError ? (
+                      <View style={[styles.errorBox, { marginTop: 10 }]}>
+                        <Text style={styles.errorText}>{serverError}</Text>
+                      </View>
+                    ) : null}
+
+                    <View style={styles.reviewActions}>
+                      <Pressable
+                        disabled={submitting}
+                        onPress={() => {
+                          setCheckinStep("form");
+                          setServerError(null);
+                          scrollRef.current?.scrollTo({ y: 0, animated: true });
+                        }}
+                        style={styles.editDetailsBtn}
+                      >
+                        <Text style={styles.editDetailsText}>
+                          {t("drawer.editDetailsBtn")}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={submitting}
+                        onPress={() => void handleConfirmCheckIn()}
+                        style={[styles.confirmCheckinBtn, submitting && { opacity: 0.6 }]}
+                      >
+                        {submitting ? (
+                          <ActivityIndicator color="#FFFFFF" />
+                        ) : (
+                          <Text style={styles.confirmCheckinText}>
+                            {t("drawer.confirmCheckinBtn")}
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              ) : vacantTab === "checkin" ? (
+                /* ================= FULL STAFF CHECK-IN FORM ================= */
+                <View
+                  style={styles.sectionBox}
+                  onLayout={(e) => {
+                    sectionYRef.current = e.nativeEvent.layout.y;
+                  }}
+                >
+                  {selectedBookingId ? (
                     <View style={styles.bookingBadge}>
                       <Text style={styles.bookingBadgeText}>
                         CONVERTING CONFIRMED BOOKING TO CHECK-IN
@@ -1067,88 +1909,512 @@ export function RoomOperationalDrawer({
                     </View>
                   ) : null}
 
-                  <Text style={styles.label}>{t("drawer.guestName")}</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={guestName}
-                    onChangeText={setGuestName}
-                    placeholder="Full name"
-                    placeholderTextColor="#A1A1AA"
-                  />
+                  <Text style={styles.sectionDivider}>
+                    {t("drawer.registerSection")}
+                  </Text>
 
-                  <Text style={styles.label}>{t("drawer.phone")}</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={guestPhone}
-                    onChangeText={(v) => setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10))}
-                    placeholder="9876543210"
-                    placeholderTextColor="#A1A1AA"
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                  />
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.guestName = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.guestName && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.guestName")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.guestName = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.guestName && styles.inputError,
+                      ]}
+                      value={guestName}
+                      onChangeText={(v) => {
+                        setGuestName(v);
+                        clearCheckinError("guestName");
+                      }}
+                      placeholder="Full name as per ID"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.guestName ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.guestName}</Text>
+                    ) : null}
+                  </View>
 
-                  {vacantTab === "booking" ? (
-                    <View style={styles.twoCol}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.label}>ARRIVAL DATE</Text>
-                        <TextInput
-                          style={styles.input}
-                          value={bookingArrivalDate}
-                          onChangeText={setBookingArrivalDate}
-                          placeholder="YYYY-MM-DD"
-                        />
-                      </View>
-                      <View style={{ width: 96 }}>
-                        <Text style={styles.label}>TIME</Text>
-                        <TextInput
-                          style={styles.input}
-                          value={bookingArrivalTime}
-                          onChangeText={setBookingArrivalTime}
-                          placeholder="14:00"
-                        />
-                      </View>
-                    </View>
-                  ) : null}
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.fatherName = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.fatherName && styles.labelError,
+                      ]}
+                    >
+                      {t("records.father")} *
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.fatherName = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.fatherName && styles.inputError,
+                      ]}
+                      value={regFatherName}
+                      onChangeText={(v) => {
+                        setRegFatherName(v);
+                        clearCheckinError("fatherName");
+                      }}
+                      placeholder="Father / Guardian full name"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.fatherName ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.fatherName}</Text>
+                    ) : null}
+                  </View>
 
-                  <View style={styles.twoCol}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>{t("drawer.nights")}</Text>
-                      <View style={styles.stepper}>
-                        <Pressable
-                          onPress={() => setNights((n) => Math.max(1, n - 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.stepVal}>{nights}</Text>
-                        <Pressable
-                          onPress={() => setNights((n) => Math.min(30, n + 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>+</Text>
-                        </Pressable>
-                      </View>
-                    </View>
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.guestPhone && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.phone")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.guestPhone = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.guestPhone && styles.inputError,
+                      ]}
+                      value={guestPhone}
+                      onChangeText={(v) => {
+                        setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                        clearCheckinError("guestPhone");
+                      }}
+                      placeholder="9876543210"
+                      placeholderTextColor="#A1A1AA"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                    {checkinErrors.guestPhone ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.guestPhone}</Text>
+                    ) : null}
+                  </View>
 
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>{t("drawer.tariff")}</Text>
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.nationality = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.nationality && styles.labelError,
+                      ]}
+                    >
+                      {t("records.nationality")} *
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.nationality = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.nationality && styles.inputError,
+                      ]}
+                      value={regNationality}
+                      onChangeText={(v) => {
+                        setRegNationality(v);
+                        clearCheckinError("nationality");
+                      }}
+                      placeholder="Indian"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.nationality ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.nationality}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.guestAddress = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.guestAddress && styles.labelError,
+                      ]}
+                    >
+                      {t("records.homeAddress")} *
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.guestAddress = el;
+                      }}
+                      style={[
+                        styles.input,
+                        { minHeight: 60, textAlignVertical: "top" },
+                        checkinErrors.guestAddress && styles.inputError,
+                      ]}
+                      multiline
+                      value={regAddress}
+                      onChangeText={(v) => {
+                        setRegAddress(v);
+                        clearCheckinError("guestAddress");
+                      }}
+                      placeholder="House/Street, City, State, PIN"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.guestAddress ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.guestAddress}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    style={styles.twoCol}
+                    onLayout={(e) => {
+                      rowYRef.current.datesRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    {renderCheckinDtInput(
+                      "checkinDatetimeLocal",
+                      `${t("records.checkin")} *`,
+                      regCheckinLocal,
+                      setRegCheckinLocal,
+                    )}
+                    {renderCheckinDtInput(
+                      "checkoutDatetimeLocal",
+                      `${t("records.checkout")} *`,
+                      regCheckoutLocal,
+                      setRegCheckoutLocal,
+                    )}
+                  </View>
+
+                  <View
+                    style={styles.twoCol}
+                    onLayout={(e) => {
+                      rowYRef.current.routeRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          checkinErrors.comingFrom && styles.labelError,
+                        ]}
+                      >
+                        {t("records.comingFrom")} *
+                      </Text>
                       <TextInput
-                        style={styles.input}
-                        value={tariff}
-                        keyboardType="number-pad"
-                        onChangeText={(v) => setTariff(v.replace(/[^0-9.]/g, ""))}
+                        ref={(el) => {
+                          inputRefs.current.comingFrom = el;
+                        }}
+                        style={[
+                          styles.input,
+                          checkinErrors.comingFrom && styles.inputError,
+                        ]}
+                        value={regComingFrom}
+                        onChangeText={(v) => {
+                          setRegComingFrom(v);
+                          clearCheckinError("comingFrom");
+                        }}
+                        placeholder="City"
+                        placeholderTextColor="#A1A1AA"
                       />
+                      {checkinErrors.comingFrom ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.comingFrom}</Text>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          checkinErrors.goingTo && styles.labelError,
+                        ]}
+                      >
+                        {t("records.goingTo")} *
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.goingTo = el;
+                        }}
+                        style={[
+                          styles.input,
+                          checkinErrors.goingTo && styles.inputError,
+                        ]}
+                        value={regGoingTo}
+                        onChangeText={(v) => {
+                          setRegGoingTo(v);
+                          clearCheckinError("goingTo");
+                        }}
+                        placeholder="Next stop"
+                        placeholderTextColor="#A1A1AA"
+                      />
+                      {checkinErrors.goingTo ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.goingTo}</Text>
+                      ) : null}
                     </View>
                   </View>
 
-                  {isBelowFloor ? (
-                    <Text style={styles.floorWarn}>
-                      Below seasonal floor ₹{activeSeasonFloor} (allowed — logged for Owner).
-                    </Text>
-                  ) : null}
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.vehicleNumber = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.vehHeader}>
+                      <Text
+                        style={[
+                          styles.label,
+                          { marginTop: 0, marginBottom: 0 },
+                          checkinErrors.vehicleNumber && styles.labelError,
+                        ]}
+                      >
+                        {regNoVehicle ? t("records.vehicle") : `${t("records.vehicle")} *`}
+                      </Text>
+                      <Pressable
+                        onPress={() => {
+                          const next = !regNoVehicle;
+                          setRegNoVehicle(next);
+                          if (next) setRegVehicle("");
+                          clearCheckinError("vehicleNumber");
+                        }}
+                        style={styles.noVehCheckRow}
+                      >
+                        <View
+                          style={[
+                            styles.checkbox,
+                            regNoVehicle && styles.checkboxChecked,
+                          ]}
+                        >
+                          {regNoVehicle ? <Check size={10} color="#FFFFFF" /> : null}
+                        </View>
+                        <Text style={styles.noVehText}>{t("drawer.noVehicle")}</Text>
+                      </Pressable>
+                    </View>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.vehicleNumber = el;
+                      }}
+                      editable={!regNoVehicle}
+                      style={[
+                        styles.input,
+                        regNoVehicle && { backgroundColor: "#F4F4F5", color: "#71717A" },
+                        checkinErrors.vehicleNumber && styles.inputError,
+                      ]}
+                      value={regVehicle}
+                      autoCapitalize="characters"
+                      onChangeText={(v) => {
+                        setRegVehicle(v.toUpperCase());
+                        clearCheckinError("vehicleNumber");
+                      }}
+                      placeholder={regNoVehicle ? t("records.noVehicle") : "UK07AB1234"}
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.vehicleNumber ? (
+                      <Text style={styles.fieldErrText}>
+                        {checkinErrors.vehicleNumber}
+                      </Text>
+                    ) : null}
+                  </View>
 
-                  {vacantTab === "checkin" ? (
-                    <View style={{ marginBottom: 10 }}>
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.idType = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.idType && styles.labelError,
+                      ]}
+                    >
+                      {t("records.idType")} *
+                    </Text>
+                    <View style={styles.chipsWrap}>
+                      {REGISTER_ID_TYPES.map((opt) => (
+                        <Pressable
+                          key={opt.value}
+                          onPress={() => {
+                            setRegIdType(opt.value);
+                            clearCheckinError("idType");
+                            if (!isStaffIdBackRequired(opt.value)) {
+                              clearCheckinError("idBackPath");
+                            }
+                          }}
+                          style={[
+                            styles.chip,
+                            regIdType === opt.value && styles.chipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              regIdType === opt.value && styles.chipTextActive,
+                            ]}
+                          >
+                            {opt.label.toUpperCase()}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {checkinErrors.idType ? (
+                      <Text style={styles.fieldErrText}>{checkinErrors.idType}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    style={[styles.twoCol, { marginTop: 10, marginBottom: 10 }]}
+                    onLayout={(e) => {
+                      rowYRef.current.idPhotosRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.colField}>
+                      <Pressable
+                        disabled={uploadingKyc !== null}
+                        onPress={() => void handleUploadStaffKyc("front")}
+                        style={[
+                          styles.uploadCard,
+                          Boolean(checkinErrors.idFrontPath) && styles.uploadCardError,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.uploadLbl,
+                            Boolean(checkinErrors.idFrontPath) && styles.labelError,
+                          ]}
+                        >
+                          {t("drawer.idFront")}
+                        </Text>
+                        {idFrontPreviewUri ? (
+                          <Image
+                            source={{ uri: idFrontPreviewUri }}
+                            style={styles.uploadPreview}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View style={styles.uploadPlaceholder}>
+                            <Text style={styles.uploadPlaceholderTxt}>
+                              {uploadingKyc === "front"
+                                ? t("drawer.uploading")
+                                : t("drawer.tapUpload")}
+                            </Text>
+                          </View>
+                        )}
+                        <Text style={styles.uploadStatus}>
+                          {uploadingKyc === "front"
+                            ? t("drawer.uploading")
+                            : regIdFrontPath
+                              ? t("drawer.uploaded")
+                              : t("drawer.choosePhoto")}
+                        </Text>
+                      </Pressable>
+                      {checkinErrors.idFrontPath ? (
+                        <Text style={styles.fieldErrText}>
+                          {checkinErrors.idFrontPath}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.colField}>
+                      <Pressable
+                        disabled={uploadingKyc !== null}
+                        onPress={() => void handleUploadStaffKyc("back")}
+                        style={[
+                          styles.uploadCard,
+                          Boolean(checkinErrors.idBackPath) && styles.uploadCardError,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.uploadLbl,
+                            Boolean(checkinErrors.idBackPath) && styles.labelError,
+                          ]}
+                        >
+                          {isStaffIdBackRequired(regIdType)
+                            ? t("drawer.idBackReq")
+                            : t("drawer.idBackOpt")}
+                        </Text>
+                        {idBackPreviewUri ? (
+                          <Image
+                            source={{ uri: idBackPreviewUri }}
+                            style={styles.uploadPreview}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View style={styles.uploadPlaceholder}>
+                            <Text style={styles.uploadPlaceholderTxt}>
+                              {uploadingKyc === "back"
+                                ? t("drawer.uploading")
+                                : t("drawer.tapUpload")}
+                            </Text>
+                          </View>
+                        )}
+                        <Text style={styles.uploadStatus}>
+                          {uploadingKyc === "back"
+                            ? t("drawer.uploading")
+                            : regIdBackPath
+                              ? t("drawer.uploaded")
+                              : t("drawer.choosePhoto")}
+                        </Text>
+                      </Pressable>
+                      {checkinErrors.idBackPath ? (
+                        <Text style={styles.fieldErrText}>
+                          {checkinErrors.idBackPath}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.signature = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <StaffSignaturePad
+                      ref={sigPadRef}
+                      strokes={sigStrokes}
+                      onChangeStrokes={(next) => {
+                        setSigStrokes(next);
+                        setSigDirty(true);
+                        if (next.length > 0) clearCheckinError("signature");
+                      }}
+                      label={t("drawer.signatureLabel")}
+                      clearLabel={t("drawer.signatureClear")}
+                      hint={t("drawer.signatureHint")}
+                      hasError={Boolean(checkinErrors.signature)}
+                      errorText={checkinErrors.signature}
+                    />
+                  </View>
+
+                  <Text style={styles.sectionDivider}>
+                    {t("drawer.financialsSection")}
+                  </Text>
+
+                  <View
+                    style={styles.twoCol}
+                    onLayout={(e) => {
+                      rowYRef.current.tariffRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.colField}>
                       <Text style={styles.label}>{t("drawer.guests")}</Text>
                       <View style={styles.stepper}>
                         <Pressable
@@ -1166,15 +2432,78 @@ export function RoomOperationalDrawer({
                         </Pressable>
                       </View>
                     </View>
+
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          checkinErrors.tariff && styles.labelError,
+                        ]}
+                      >
+                        {t("drawer.tariff")}
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.tariff = el;
+                        }}
+                        style={[
+                          styles.input,
+                          checkinErrors.tariff && styles.inputError,
+                        ]}
+                        value={tariff}
+                        keyboardType="number-pad"
+                        onChangeText={(v) => {
+                          setTariff(v.replace(/[^0-9.]/g, ""));
+                          clearCheckinError("tariff");
+                        }}
+                      />
+                      {checkinErrors.tariff ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.tariff}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {isBelowFloor ? (
+                    <Text style={styles.floorWarn}>
+                      {t("drawer.floorWarn", { floor: activeSeasonFloor })}
+                    </Text>
                   ) : null}
 
-                  <Text style={styles.label}>{t("drawer.advance")}</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={advancePaid}
-                    keyboardType="number-pad"
-                    onChangeText={(v) => setAdvancePaid(v.replace(/[^0-9.]/g, ""))}
-                  />
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        checkinErrors.advancePaid && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.advance")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.advancePaid = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.advancePaid && styles.inputError,
+                      ]}
+                      value={advancePaid}
+                      keyboardType="number-pad"
+                      onChangeText={(v) => {
+                        setAdvancePaid(v.replace(/[^0-9.]/g, ""));
+                        clearCheckinError("advancePaid");
+                      }}
+                    />
+                    {checkinErrors.advancePaid ? (
+                      <Text style={styles.fieldErrText}>
+                        {checkinErrors.advancePaid}
+                      </Text>
+                    ) : null}
+                  </View>
+
                   <View style={styles.chipsWrap}>
                     {PAYMENT_MODES.map((m) => (
                       <Pressable
@@ -1197,117 +2526,325 @@ export function RoomOperationalDrawer({
                     ))}
                   </View>
 
-                  {vacantTab === "checkin" ? (
-                    <>
-                      <Text style={[styles.label, { marginTop: 10 }]}>
-                        {t("drawer.returnCode")}
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.returnCode = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        { marginTop: 10 },
+                        checkinErrors.returnCode && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.returnCode")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.returnCode = el;
+                      }}
+                      style={[
+                        styles.input,
+                        checkinErrors.returnCode && styles.inputError,
+                      ]}
+                      value={returnCodeInput}
+                      autoCapitalize="characters"
+                      onChangeText={(v) => {
+                        setReturnCodeInput(v);
+                        clearCheckinError("returnCode");
+                      }}
+                      placeholder="SARAI-XXXXXX"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {checkinErrors.returnCode ? (
+                      <Text style={styles.fieldErrText}>
+                        {checkinErrors.returnCode}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {serverError ? (
+                    <View style={styles.errorBox}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    disabled={
+                      preparingReview ||
+                      uploadingKyc !== null ||
+                      detail?.room.status === "maintenance"
+                    }
+                    onPress={() => void handleProceedToReview()}
+                    style={[
+                      styles.primaryBtn,
+                      (preparingReview ||
+                        uploadingKyc !== null ||
+                        detail?.room.status === "maintenance") && { opacity: 0.45 },
+                    ]}
+                  >
+                    {preparingReview ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>
+                        {t("drawer.reviewCheckinBtn")}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              ) : (
+                /* ================= + BOOKING TAB ================= */
+                <View
+                  style={styles.sectionBox}
+                  onLayout={(e) => {
+                    sectionYRef.current = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.guestName = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        bookingErrors.guestName && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.guestName")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.guestName = el;
+                      }}
+                      style={[
+                        styles.input,
+                        bookingErrors.guestName && styles.inputError,
+                      ]}
+                      value={guestName}
+                      onChangeText={(v) => {
+                        setGuestName(v);
+                        clearBookingError("guestName");
+                      }}
+                      placeholder="Full name"
+                      placeholderTextColor="#A1A1AA"
+                    />
+                    {bookingErrors.guestName ? (
+                      <Text style={styles.fieldErrText}>{bookingErrors.guestName}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        bookingErrors.guestPhone && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.phone")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.guestPhone = el;
+                      }}
+                      style={[
+                        styles.input,
+                        bookingErrors.guestPhone && styles.inputError,
+                      ]}
+                      value={guestPhone}
+                      onChangeText={(v) => {
+                        setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                        clearBookingError("guestPhone");
+                      }}
+                      placeholder="9876543210"
+                      placeholderTextColor="#A1A1AA"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                    {bookingErrors.guestPhone ? (
+                      <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    style={styles.twoCol}
+                    onLayout={(e) => {
+                      rowYRef.current.bookingArrivalRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          bookingErrors.bookingArrivalDate && styles.labelError,
+                        ]}
+                      >
+                        ARRIVAL DATE
                       </Text>
                       <TextInput
-                        style={styles.input}
-                        value={returnCodeInput}
-                        autoCapitalize="characters"
-                        onChangeText={setReturnCodeInput}
-                        placeholder="SARAI-XXXXXX"
-                        placeholderTextColor="#A1A1AA"
-                      />
-
-                      <Pressable
-                        onPress={() => setRegOpen((v) => !v)}
-                        style={{
-                          marginTop: 12,
-                          marginBottom: 8,
-                          borderWidth: 1,
-                          borderColor: "#D4D4D8",
-                          paddingVertical: 10,
-                          paddingHorizontal: 12,
-                          backgroundColor: "#FAFAFA",
+                        ref={(el) => {
+                          inputRefs.current.bookingArrivalDate = el;
                         }}
+                        style={[
+                          styles.input,
+                          bookingErrors.bookingArrivalDate && styles.inputError,
+                        ]}
+                        value={bookingArrivalDate}
+                        onChangeText={(v) => {
+                          setBookingArrivalDate(v);
+                          clearBookingError("bookingArrivalDate");
+                        }}
+                        placeholder="YYYY-MM-DD"
+                      />
+                      {bookingErrors.bookingArrivalDate ? (
+                        <Text style={styles.fieldErrText}>
+                          {bookingErrors.bookingArrivalDate}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={{ width: 96 }}>
+                      <Text style={styles.label}>TIME</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={bookingArrivalTime}
+                        onChangeText={setBookingArrivalTime}
+                        placeholder="14:00"
+                      />
+                    </View>
+                  </View>
+
+                  <View
+                    style={styles.twoCol}
+                    onLayout={(e) => {
+                      rowYRef.current.bookingTariffRow = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.colField}>
+                      <Text style={styles.label}>{t("drawer.nights")}</Text>
+                      <View style={styles.stepper}>
+                        <Pressable
+                          onPress={() => setNights((n) => Math.max(1, n - 1))}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepText}>−</Text>
+                        </Pressable>
+                        <Text style={styles.stepVal}>{nights}</Text>
+                        <Pressable
+                          onPress={() => setNights((n) => Math.min(30, n + 1))}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepText}>+</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          bookingErrors.tariff && styles.labelError,
+                        ]}
+                      >
+                        {t("drawer.tariff")}
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.tariff = el;
+                        }}
+                        style={[
+                          styles.input,
+                          bookingErrors.tariff && styles.inputError,
+                        ]}
+                        value={tariff}
+                        keyboardType="number-pad"
+                        onChangeText={(v) => {
+                          setTariff(v.replace(/[^0-9.]/g, ""));
+                          clearBookingError("tariff");
+                        }}
+                      />
+                      {bookingErrors.tariff ? (
+                        <Text style={styles.fieldErrText}>{bookingErrors.tariff}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {isBelowFloor ? (
+                    <Text style={styles.floorWarn}>
+                      {t("drawer.floorWarn", { floor: activeSeasonFloor })}
+                    </Text>
+                  ) : null}
+
+                  <View
+                    onLayout={(e) => {
+                      fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.label,
+                        bookingErrors.advancePaid && styles.labelError,
+                      ]}
+                    >
+                      {t("drawer.advance")}
+                    </Text>
+                    <TextInput
+                      ref={(el) => {
+                        inputRefs.current.advancePaid = el;
+                      }}
+                      style={[
+                        styles.input,
+                        bookingErrors.advancePaid && styles.inputError,
+                      ]}
+                      value={advancePaid}
+                      keyboardType="number-pad"
+                      onChangeText={(v) => {
+                        setAdvancePaid(v.replace(/[^0-9.]/g, ""));
+                        clearBookingError("advancePaid");
+                      }}
+                    />
+                    {bookingErrors.advancePaid ? (
+                      <Text style={styles.fieldErrText}>
+                        {bookingErrors.advancePaid}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.chipsWrap}>
+                    {PAYMENT_MODES.map((m) => (
+                      <Pressable
+                        key={m}
+                        onPress={() => setAdvanceMode(m)}
+                        style={[
+                          styles.chip,
+                          advanceMode === m && styles.chipActive,
+                        ]}
                       >
                         <Text
-                          style={{
-                            fontFamily: "JetBrainsMono_700Bold",
-                            fontSize: 10,
-                            color: SARAI_COLORS.inkPrimary,
-                          }}
+                          style={[
+                            styles.chipText,
+                            advanceMode === m && styles.chipTextActive,
+                          ]}
                         >
-                          {regOpen ? t("drawer.optionalRegisterHide") : t("drawer.optionalRegisterShow")}
+                          {m.replace("_", " ").toUpperCase()}
                         </Text>
                       </Pressable>
+                    ))}
+                  </View>
 
-                      {regOpen ? (
-                        <View
-                          style={{
-                            borderWidth: 1,
-                            borderColor: "#EBEBEB",
-                            padding: 10,
-                            marginBottom: 10,
-                            backgroundColor: "#FAFAFA",
-                          }}
-                        >
-                          <Text style={styles.label}>{t("records.father")}</Text>
-                          <TextInput style={styles.input} value={regFatherName} onChangeText={setRegFatherName} placeholder="Optional" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>{t("records.nationality")}</Text>
-                          <TextInput style={styles.input} value={regNationality} onChangeText={setRegNationality} placeholder="Indian" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>{t("records.homeAddress")}</Text>
-                          <TextInput style={styles.input} value={regAddress} onChangeText={setRegAddress} placeholder="City, State" placeholderTextColor="#A1A1AA" />
-                          <View style={styles.twoCol}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.label}>{t("records.comingFrom")}</Text>
-                              <TextInput style={styles.input} value={regComingFrom} onChangeText={setRegComingFrom} placeholder="City" placeholderTextColor="#A1A1AA" />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.label}>{t("records.goingTo")}</Text>
-                              <TextInput style={styles.input} value={regGoingTo} onChangeText={setRegGoingTo} placeholder="Next stop" placeholderTextColor="#A1A1AA" />
-                            </View>
-                          </View>
-                          <Text style={styles.label}>{t("records.vehicle")}</Text>
-                          <TextInput style={styles.input} value={regVehicle} autoCapitalize="characters" onChangeText={setRegVehicle} placeholder="UK07AB1234" placeholderTextColor="#A1A1AA" />
-                          <Text style={styles.label}>{t("records.idType")}</Text>
-                          <View style={styles.chipsWrap}>
-                            {REGISTER_ID_TYPES.map((opt) => (
-                              <Pressable
-                                key={opt.value}
-                                onPress={() => setRegIdType(regIdType === opt.value ? null : opt.value)}
-                                style={[styles.chip, regIdType === opt.value && styles.chipActive]}
-                              >
-                                <Text style={[styles.chipText, regIdType === opt.value && styles.chipTextActive]}>
-                                  {opt.label.toUpperCase()}
-                                </Text>
-                              </Pressable>
-                            ))}
-                          </View>
-                          <View style={[styles.twoCol, { marginTop: 10 }]}>
-                            <Pressable
-                              disabled={uploadingKyc !== null}
-                              onPress={() => void handleUploadStaffKyc("front")}
-                              style={[styles.chip, { flex: 1, alignItems: "center", paddingVertical: 10 }]}
-                            >
-                              <Text style={styles.chipText}>
-                                {uploadingKyc === "front" ? "UPLOADING..." : regIdFrontPath ? "✓ ID FRONT" : "+ ID FRONT"}
-                              </Text>
-                            </Pressable>
-                            <Pressable
-                              disabled={uploadingKyc !== null}
-                              onPress={() => void handleUploadStaffKyc("back")}
-                              style={[styles.chip, { flex: 1, alignItems: "center", paddingVertical: 10 }]}
-                            >
-                              <Text style={styles.chipText}>
-                                {uploadingKyc === "back" ? "UPLOADING..." : regIdBackPath ? "✓ ID BACK" : "+ ID BACK"}
-                              </Text>
-                            </Pressable>
-                          </View>
-                        </View>
-                      ) : null}
-                    </>
+                  {serverError ? (
+                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
                   ) : null}
 
                   <Pressable
                     disabled={submitting || detail?.room.status === "maintenance"}
-                    onPress={() =>
-                      void (vacantTab === "checkin"
-                        ? handleCheckIn()
-                        : handleCreateRoomBooking())
-                    }
+                    onPress={() => void handleCreateRoomBooking()}
                     style={[
                       styles.primaryBtn,
                       (submitting || detail?.room.status === "maintenance") && {
@@ -1319,13 +2856,12 @@ export function RoomOperationalDrawer({
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
                       <Text style={styles.primaryBtnText}>
-                        {vacantTab === "checkin"
-                          ? t("drawer.checkinRoomBtn", { room: roomLabel })
-                          : t("drawer.saveBookingBtn", { room: roomLabel })}
+                        {t("drawer.saveBookingBtn", { room: roomLabel })}
                       </Text>
                     )}
                   </Pressable>
                 </View>
+              )}
             </>
           ) : null}
         </ScrollView>
@@ -1404,8 +2940,46 @@ export function RoomOperationalDrawer({
             </View>
           </View>
         </Modal>
+
+        {/* Fullscreen Zoom Modal for ID / Signature Preview */}
+        <Modal
+          visible={Boolean(zoomUri)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setZoomUri(null)}
+        >
+          <View style={styles.zoomBackdrop}>
+            <Pressable onPress={() => setZoomUri(null)} style={styles.zoomClose}>
+              <X size={20} color="#FFFFFF" />
+            </Pressable>
+            {zoomUri ? (
+              <Image
+                source={{ uri: zoomUri }}
+                style={styles.zoomImg}
+                resizeMode="contain"
+              />
+            ) : null}
+          </View>
+        </Modal>
       </SafeAreaView>
     </Modal>
+  );
+}
+
+function ReviewItem({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <View style={styles.reviewMetaItem}>
+      <Text style={styles.reviewK}>{label}</Text>
+      <Text style={[styles.reviewV, mono && styles.reviewVMono]}>{value}</Text>
+    </View>
   );
 }
 
@@ -1577,6 +3151,17 @@ const styles = StyleSheet.create({
   },
   tabPillTextActive: { color: "#FFFFFF" },
   sectionBox: { gap: 4 },
+  sectionDivider: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: SARAI_COLORS.inkPrimary,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_COLORS.inkPrimary,
+    paddingBottom: 5,
+    marginTop: 8,
+    marginBottom: 8,
+  },
   bookingBadge: {
     backgroundColor: "#FEF3C7",
     borderWidth: 1,
@@ -1592,10 +3177,13 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 9,
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
     color: SARAI_COLORS.inkSecondary,
     marginBottom: 5,
     marginTop: 4,
+  },
+  labelError: {
+    color: "#DC2626",
   },
   input: {
     borderWidth: 1,
@@ -1608,8 +3196,101 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkPrimary,
     marginBottom: 8,
     borderRadius: SARAI_RADIUS.none,
+    minWidth: 0,
   },
-  twoCol: { flexDirection: "row", gap: 8 },
+  inputError: {
+    borderColor: "#DC2626",
+    borderWidth: 1.5,
+    backgroundColor: "#FEF2F2",
+    marginBottom: 3,
+  },
+  fieldErrText: {
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 11,
+    color: "#DC2626",
+    marginBottom: 8,
+  },
+  helperMono: {
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 10,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 8,
+  },
+  twoCol: { flexDirection: "row", gap: 8, width: "100%" },
+  colField: { flex: 1, minWidth: 0, overflow: "hidden" },
+  nativeDtRow: { flexDirection: "row", gap: 4, width: "100%" },
+  vehHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+    marginBottom: 5,
+    gap: 8,
+  },
+  noVehCheckRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  checkbox: {
+    width: 15,
+    height: 15,
+    borderWidth: 1.5,
+    borderColor: SARAI_COLORS.inkPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  checkboxChecked: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+  },
+  noVehText: {
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 11,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  uploadCard: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FAFAFA",
+    padding: 8,
+  },
+  uploadCardError: {
+    borderColor: "#DC2626",
+    borderWidth: 1.5,
+    backgroundColor: "#FEF2F2",
+  },
+  uploadLbl: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+    marginBottom: 6,
+  },
+  uploadPreview: {
+    width: "100%",
+    height: 76,
+    borderWidth: 1,
+    borderColor: "#D4D4D8",
+    marginBottom: 5,
+    backgroundColor: "#FFFFFF",
+  },
+  uploadPlaceholder: {
+    width: "100%",
+    height: 76,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "#A1A1AA",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    marginBottom: 5,
+  },
+  uploadPlaceholderTxt: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    color: "#71717A",
+  },
+  uploadStatus: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#059669",
+  },
   stepper: {
     flexDirection: "row",
     alignItems: "center",
@@ -1660,6 +3341,20 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkPrimary,
   },
   chipTextActive: { color: "#FFFFFF" },
+  checkoutEditRow: { flexDirection: "row", gap: 8, marginBottom: 6 },
+  nightAdjustBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FAFAFA",
+    paddingVertical: 8,
+    alignItems: "center",
+  },
+  nightAdjustText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkPrimary,
+  },
   primaryBtn: {
     backgroundColor: SARAI_COLORS.canvasDark,
     paddingVertical: 14,
@@ -1671,6 +3366,113 @@ const styles = StyleSheet.create({
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 11,
     letterSpacing: 0.8,
+    color: "#FFFFFF",
+  },
+  reviewBox: {
+    borderWidth: 1.5,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FFFFFF",
+  },
+  reviewBand: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    padding: 14,
+  },
+  reviewEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 1.2,
+    color: "#4ADE80",
+    marginBottom: 4,
+  },
+  reviewTitle: {
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 19,
+    color: "#FFFFFF",
+  },
+  reviewSub: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 12,
+    color: "#D4D4D8",
+    marginTop: 2,
+  },
+  reviewBody: { padding: 14 },
+  reviewFinGrid: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FAFAFA",
+    marginBottom: 12,
+  },
+  reviewFinCell: {
+    flex: 1,
+    padding: 8,
+    borderRightWidth: 1,
+    borderRightColor: "#E4E4E7",
+  },
+  reviewMetaGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  reviewMetaItem: { width: "47%" },
+  reviewK: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    letterSpacing: 0.9,
+    color: SARAI_COLORS.inkSecondary,
+    marginBottom: 2,
+  },
+  reviewV: {
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 12,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  reviewVMono: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  reviewThumbsRow: { flexDirection: "row", gap: 8 },
+  reviewThumb: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FAFAFA",
+  },
+  reviewThumbImg: { width: "100%", height: 74, backgroundColor: "#FFFFFF" },
+  reviewThumbLbl: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8,
+    textAlign: "center",
+    paddingVertical: 4,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  reviewActions: { flexDirection: "row", gap: 8, marginTop: 14 },
+  editDetailsBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editDetailsText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  confirmCheckinBtn: {
+    flex: 1.4,
+    backgroundColor: "#15803D",
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmCheckinText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.6,
     color: "#FFFFFF",
   },
   orderCard: {
@@ -1840,4 +3642,20 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkSecondary,
     marginTop: 2,
   },
+  zoomBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.92)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  zoomClose: {
+    position: "absolute",
+    top: 44,
+    right: 20,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#52525B",
+  },
+  zoomImg: { width: "100%", height: "75%" },
 });

@@ -10,6 +10,8 @@ import {
   type CheckinRoomOptionDto,
   type HotelCheckinQrDto,
   type KycIdType,
+  type SelfCheckinErrorCode,
+  type SelfCheckinFieldKey,
   type SelfCheckinStatusDto,
 } from "@/lib/checkin-helpers";
 import {
@@ -64,7 +66,33 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   const sigRef = useRef<SignaturePadHandle | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<SelfCheckinFieldKey, string>>
+  >({});
+  const fieldRefs = useRef<Partial<Record<SelfCheckinFieldKey, HTMLElement | null>>>({});
+
+  const clearFieldError = (key: SelfCheckinFieldKey) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const scrollToField = (key: SelfCheckinFieldKey) => {
+    const el = fieldRefs.current[key];
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const focusable = el.querySelector<HTMLElement>("input, textarea, select, button");
+    if (focusable && typeof focusable.focus === "function") {
+      setTimeout(() => focusable.focus({ preventScroll: true }), 220);
+    }
+  };
+
+  const resolveErrorText = (code: SelfCheckinErrorCode) =>
+    tGuest(lang, `sc.${code}` as Parameters<typeof tGuest>[1]);
 
   const [requestId, setRequestId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -84,7 +112,8 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
   const handleSelectRoom = (room: CheckinRoomOptionDto) => {
     setSelectedRoom(room);
-    setError(null);
+    setServerError(null);
+    setFieldErrors({});
     if (room.has_confirmed_booking && room.booking_preview) {
       setStep("fork_booking");
     } else {
@@ -100,7 +129,8 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     setBookingId(selectedRoom.booking_preview.booking_id);
     setGuestName(selectedRoom.booking_preview.guest_name);
     setGuestPhone("");
-    setError(null);
+    setServerError(null);
+    setFieldErrors({});
     setStep("form");
   };
 
@@ -109,7 +139,8 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     setBookingId(null);
     setGuestName("");
     setGuestPhone("");
-    setError(null);
+    setServerError(null);
+    setFieldErrors({});
     setStep("form");
   };
 
@@ -143,7 +174,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     file: File | null,
   ) => {
     if (!file) return;
-    setError(null);
+    setServerError(null);
     if (kind === "id-front") setUploadingFront(true);
     else setUploadingBack(true);
 
@@ -154,12 +185,18 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       if (kind === "id-front") {
         setIdFrontPath(path);
         setIdFrontPreview(previewUrl);
+        clearFieldError("idFrontPath");
       } else {
         setIdBackPath(path);
         setIdBackPreview(previewUrl);
+        clearFieldError("idBackPath");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload ID photo.");
+      const msg = err instanceof Error ? err.message : "Could not upload ID photo.";
+      setFieldErrors((prev) => ({
+        ...prev,
+        [kind === "id-front" ? "idFrontPath" : "idBackPath"]: msg,
+      }));
     } finally {
       if (kind === "id-front") setUploadingFront(false);
       else setUploadingBack(false);
@@ -169,30 +206,42 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRoom) return;
-    setError(null);
+    setServerError(null);
 
-    const validation = validateSelfCheckinDraft({
-      roomId: selectedRoom.id,
-      checkinMode,
-      guestName,
-      fatherName,
-      nationality,
-      guestAddress,
-      guestPhone,
-      checkinDatetimeLocal: checkinLocal,
-      checkoutDatetimeLocal: checkoutLocal,
-      comingFrom,
-      goingTo,
-      idType,
-      idFrontPath,
-      idBackPath,
-      vehicleNumber,
-      noVehicle,
-      hasSignatureStroke,
-    });
+    const validation = validateSelfCheckinDraft(
+      {
+        roomId: selectedRoom.id,
+        checkinMode,
+        guestName,
+        fatherName,
+        nationality,
+        guestAddress,
+        guestPhone,
+        checkinDatetimeLocal: checkinLocal,
+        checkoutDatetimeLocal: checkoutLocal,
+        comingFrom,
+        goingTo,
+        idType,
+        idFrontPath,
+        idBackPath,
+        vehicleNumber,
+        noVehicle,
+        hasSignatureStroke,
+      },
+      resolveErrorText,
+    );
 
-    if (!validation.ok || !validation.normalizedPhoneE164 || !validation.checkinIso || !validation.checkoutIso) {
-      setError(validation.error ?? "Please complete all required fields.");
+    setFieldErrors(validation.fieldErrors);
+
+    if (
+      !validation.ok ||
+      !validation.normalizedPhoneE164 ||
+      !validation.checkinIso ||
+      !validation.checkoutIso
+    ) {
+      if (validation.firstErrorField) {
+        scrollToField(validation.firstErrorField);
+      }
       return;
     }
 
@@ -200,7 +249,9 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     try {
       const sigBlob = await sigRef.current?.exportPngBlob();
       if (!sigBlob) {
-        throw new Error("Please sign inside the signature box.");
+        setFieldErrors({ signature: resolveErrorText("errSignature") });
+        scrollToField("signature");
+        return;
       }
       const signaturePath = await uploadKycBlob("signature", sigBlob, "signature.png");
 
@@ -243,7 +294,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       setStatusMsg(`Sent to Reception for Room ${data.room_label ?? selectedRoom.label}.`);
       setStep("waiting");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit check-in.");
+      setServerError(err instanceof Error ? err.message : "Could not submit check-in.");
     } finally {
       setSubmitting(false);
     }
@@ -341,7 +392,8 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
             type="button"
             onClick={() => {
               setRequestId(null);
-              setError(null);
+              setServerError(null);
+              setFieldErrors({});
               setStep("form");
             }}
             className="w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] mb-3"
@@ -409,12 +461,6 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
         {/* Body */}
         <div className="flex-1 px-5 py-5">
-          {error ? (
-            <div className="border border-[#DC2626] bg-[#FEF2F2] px-3.5 py-2.5 mb-4">
-              <p className="text-[12px] font-semibold text-[#991B1B]">{error}</p>
-            </div>
-          ) : null}
-
           {step === "select_room" ? (
             <div>
               <p className="text-[13px] text-[#52525B] mb-4">
@@ -518,7 +564,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
           ) : null}
 
           {step === "form" && selectedRoom ? (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#EBEBEB] pb-2.5">
                 <button
                   type="button"
@@ -532,103 +578,143 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 </span>
               </div>
 
-              <FieldLabel label={tGuest(lang, "sc.fullName")}>
-                <input
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="As per Government ID"
-                  className={inputClass}
-                  required
-                />
-              </FieldLabel>
+              <div ref={(el) => { fieldRefs.current.guestName = el; }}>
+                <FieldLabel label={tGuest(lang, "sc.fullName")} error={fieldErrors.guestName}>
+                  <input
+                    value={guestName}
+                    onChange={(e) => {
+                      setGuestName(e.target.value);
+                      clearFieldError("guestName");
+                    }}
+                    placeholder="As per Government ID"
+                    className={inputClassName(Boolean(fieldErrors.guestName))}
+                  />
+                </FieldLabel>
+              </div>
 
-              <FieldLabel label={tGuest(lang, "sc.fatherName")}>
-                <input
-                  value={fatherName}
-                  onChange={(e) => setFatherName(e.target.value)}
-                  placeholder="Full name"
-                  className={inputClass}
-                  required
-                />
-              </FieldLabel>
+              <div ref={(el) => { fieldRefs.current.fatherName = el; }}>
+                <FieldLabel label={tGuest(lang, "sc.fatherName")} error={fieldErrors.fatherName}>
+                  <input
+                    value={fatherName}
+                    onChange={(e) => {
+                      setFatherName(e.target.value);
+                      clearFieldError("fatherName");
+                    }}
+                    placeholder="Full name"
+                    className={inputClassName(Boolean(fieldErrors.fatherName))}
+                  />
+                </FieldLabel>
+              </div>
 
-              <FieldLabel label={tGuest(lang, "sc.phone")}>
-                <input
-                  value={guestPhone}
-                  onChange={(e) => setGuestPhone(e.target.value.replace(/[^\d+]/g, ""))}
-                  placeholder="98XXXXXXXX"
-                  inputMode="tel"
-                  className={`${inputClass} font-mono-tabular`}
-                  required
-                />
-              </FieldLabel>
+              <div ref={(el) => { fieldRefs.current.guestPhone = el; }}>
+                <FieldLabel label={tGuest(lang, "sc.phone")} error={fieldErrors.guestPhone}>
+                  <input
+                    value={guestPhone}
+                    onChange={(e) => {
+                      setGuestPhone(e.target.value.replace(/[^\d+]/g, ""));
+                      clearFieldError("guestPhone");
+                    }}
+                    placeholder="98XXXXXXXX"
+                    inputMode="tel"
+                    className={`${inputClassName(Boolean(fieldErrors.guestPhone))} font-mono-tabular`}
+                  />
+                </FieldLabel>
+              </div>
 
-              <FieldLabel label={tGuest(lang, "sc.nationality")}>
-                <input
-                  value={nationality}
-                  onChange={(e) => setNationality(e.target.value)}
-                  placeholder="Indian"
-                  className={inputClass}
-                  required
-                />
-              </FieldLabel>
+              <div ref={(el) => { fieldRefs.current.nationality = el; }}>
+                <FieldLabel label={tGuest(lang, "sc.nationality")} error={fieldErrors.nationality}>
+                  <input
+                    value={nationality}
+                    onChange={(e) => {
+                      setNationality(e.target.value);
+                      clearFieldError("nationality");
+                    }}
+                    placeholder="Indian"
+                    className={inputClassName(Boolean(fieldErrors.nationality))}
+                  />
+                </FieldLabel>
+              </div>
 
-              <FieldLabel label={tGuest(lang, "sc.address")}>
-                <textarea
-                  value={guestAddress}
-                  onChange={(e) => setGuestAddress(e.target.value)}
-                  placeholder="House/Street, City, State, PIN"
-                  rows={2}
-                  className={`${inputClass} h-auto py-2.5`}
-                  required
-                />
-              </FieldLabel>
+              <div ref={(el) => { fieldRefs.current.guestAddress = el; }}>
+                <FieldLabel label={tGuest(lang, "sc.address")} error={fieldErrors.guestAddress}>
+                  <textarea
+                    value={guestAddress}
+                    onChange={(e) => {
+                      setGuestAddress(e.target.value);
+                      clearFieldError("guestAddress");
+                    }}
+                    placeholder="House/Street, City, State, PIN"
+                    rows={2}
+                    className={`${inputClassName(Boolean(fieldErrors.guestAddress))} h-auto py-2.5`}
+                  />
+                </FieldLabel>
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <FieldLabel label={tGuest(lang, "sc.checkinDt")}>
-                  <input
-                    type="datetime-local"
-                    value={checkinLocal}
-                    onChange={(e) => setCheckinLocal(e.target.value)}
-                    className={`${inputClass} font-mono-tabular text-[12px]`}
-                    required
-                  />
-                </FieldLabel>
-                <FieldLabel label={tGuest(lang, "sc.checkoutDt")}>
-                  <input
-                    type="datetime-local"
-                    value={checkoutLocal}
-                    onChange={(e) => setCheckoutLocal(e.target.value)}
-                    className={`${inputClass} font-mono-tabular text-[12px]`}
-                    required
-                  />
-                </FieldLabel>
+                <div ref={(el) => { fieldRefs.current.checkinDatetimeLocal = el; }}>
+                  <FieldLabel label={tGuest(lang, "sc.checkinDt")} error={fieldErrors.checkinDatetimeLocal}>
+                    <input
+                      type="datetime-local"
+                      value={checkinLocal}
+                      onChange={(e) => {
+                        setCheckinLocal(e.target.value);
+                        clearFieldError("checkinDatetimeLocal");
+                      }}
+                      className={`${inputClassName(Boolean(fieldErrors.checkinDatetimeLocal))} font-mono-tabular text-[12px]`}
+                    />
+                  </FieldLabel>
+                </div>
+                <div ref={(el) => { fieldRefs.current.checkoutDatetimeLocal = el; }}>
+                  <FieldLabel label={tGuest(lang, "sc.checkoutDt")} error={fieldErrors.checkoutDatetimeLocal}>
+                    <input
+                      type="datetime-local"
+                      value={checkoutLocal}
+                      onChange={(e) => {
+                        setCheckoutLocal(e.target.value);
+                        clearFieldError("checkoutDatetimeLocal");
+                      }}
+                      className={`${inputClassName(Boolean(fieldErrors.checkoutDatetimeLocal))} font-mono-tabular text-[12px]`}
+                    />
+                  </FieldLabel>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <FieldLabel label={tGuest(lang, "sc.comingFrom")}>
-                  <input
-                    value={comingFrom}
-                    onChange={(e) => setComingFrom(e.target.value)}
-                    placeholder="City / Town"
-                    className={inputClass}
-                    required
-                  />
-                </FieldLabel>
-                <FieldLabel label={tGuest(lang, "sc.goingTo")}>
-                  <input
-                    value={goingTo}
-                    onChange={(e) => setGoingTo(e.target.value)}
-                    placeholder="Next destination"
-                    className={inputClass}
-                    required
-                  />
-                </FieldLabel>
+                <div ref={(el) => { fieldRefs.current.comingFrom = el; }}>
+                  <FieldLabel label={tGuest(lang, "sc.comingFrom")} error={fieldErrors.comingFrom}>
+                    <input
+                      value={comingFrom}
+                      onChange={(e) => {
+                        setComingFrom(e.target.value);
+                        clearFieldError("comingFrom");
+                      }}
+                      placeholder="City / Town"
+                      className={inputClassName(Boolean(fieldErrors.comingFrom))}
+                    />
+                  </FieldLabel>
+                </div>
+                <div ref={(el) => { fieldRefs.current.goingTo = el; }}>
+                  <FieldLabel label={tGuest(lang, "sc.goingTo")} error={fieldErrors.goingTo}>
+                    <input
+                      value={goingTo}
+                      onChange={(e) => {
+                        setGoingTo(e.target.value);
+                        clearFieldError("goingTo");
+                      }}
+                      placeholder="Next destination"
+                      className={inputClassName(Boolean(fieldErrors.goingTo))}
+                    />
+                  </FieldLabel>
+                </div>
               </div>
 
-              <div>
+              <div ref={(el) => { fieldRefs.current.vehicleNumber = el; }}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
+                  <label
+                    className={`font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
+                      fieldErrors.vehicleNumber ? "text-[#DC2626]" : "text-[#52525B]"
+                    }`}
+                  >
                     {noVehicle ? tGuest(lang, "sc.vehicleExempt") : tGuest(lang, "sc.vehicle")}
                   </label>
                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0D0D0D] cursor-pointer">
@@ -638,6 +724,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                       onChange={(e) => {
                         setNoVehicle(e.target.checked);
                         if (e.target.checked) setVehicleNumber("");
+                        clearFieldError("vehicleNumber");
                       }}
                       className="accent-[#0A0A0A] w-3.5 h-3.5"
                     />
@@ -647,10 +734,18 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 <input
                   value={vehicleNumber}
                   disabled={noVehicle}
-                  onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setVehicleNumber(e.target.value.toUpperCase());
+                    clearFieldError("vehicleNumber");
+                  }}
                   placeholder={noVehicle ? "No private vehicle" : "UK07AB1234"}
-                  className={`${inputClass} font-mono-tabular ${noVehicle ? "bg-[#F4F4F5] text-[#71717A]" : ""}`}
+                  className={`${inputClassName(Boolean(fieldErrors.vehicleNumber))} font-mono-tabular ${noVehicle ? "bg-[#F4F4F5] text-[#71717A]" : ""}`}
                 />
+                {fieldErrors.vehicleNumber ? (
+                  <p className="mt-1 text-[11px] font-semibold text-[#DC2626]">
+                    {fieldErrors.vehicleNumber}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -662,7 +757,12 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setIdType(opt.value)}
+                      onClick={() => {
+                        setIdType(opt.value);
+                        if (!isIdBackRequired(opt.value)) {
+                          clearFieldError("idBackPath");
+                        }
+                      }}
                       className={`px-2.5 py-2 font-mono-tabular text-[10px] font-bold uppercase tracking-[0.06em] border ${
                         idType === opt.value
                           ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
@@ -676,41 +776,70 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <UploadBox
-                  label={tGuest(lang, "sc.idFront")}
-                  uploadingLabel={tGuest(lang, "sc.uploading")}
-                  tapCameraLabel={tGuest(lang, "sc.tapCamera")}
-                  uploadedLabel={tGuest(lang, "sc.uploaded")}
-                  chooseLabel={tGuest(lang, "sc.choosePhoto")}
-                  uploading={uploadingFront}
-                  previewUrl={idFrontPreview}
-                  uploaded={Boolean(idFrontPath)}
-                  onSelect={(file) => void handlePickIdFile("id-front", file)}
-                />
-                <UploadBox
-                  label={
-                    isIdBackRequired(idType)
-                      ? tGuest(lang, "sc.idBackReq")
-                      : tGuest(lang, "sc.idBackOpt")
-                  }
-                  uploadingLabel={tGuest(lang, "sc.uploading")}
-                  tapCameraLabel={tGuest(lang, "sc.tapCamera")}
-                  uploadedLabel={tGuest(lang, "sc.uploaded")}
-                  chooseLabel={tGuest(lang, "sc.choosePhoto")}
-                  uploading={uploadingBack}
-                  previewUrl={idBackPreview}
-                  uploaded={Boolean(idBackPath)}
-                  onSelect={(file) => void handlePickIdFile("id-back", file)}
+                <div ref={(el) => { fieldRefs.current.idFrontPath = el; }}>
+                  <UploadBox
+                    label={tGuest(lang, "sc.idFront")}
+                    uploadingLabel={tGuest(lang, "sc.uploading")}
+                    tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                    uploadedLabel={tGuest(lang, "sc.uploaded")}
+                    chooseLabel={tGuest(lang, "sc.choosePhoto")}
+                    uploading={uploadingFront}
+                    previewUrl={idFrontPreview}
+                    uploaded={Boolean(idFrontPath)}
+                    hasError={Boolean(fieldErrors.idFrontPath)}
+                    onSelect={(file) => void handlePickIdFile("id-front", file)}
+                  />
+                  {fieldErrors.idFrontPath ? (
+                    <p className="mt-1 text-[11px] font-semibold text-[#DC2626]">
+                      {fieldErrors.idFrontPath}
+                    </p>
+                  ) : null}
+                </div>
+                <div ref={(el) => { fieldRefs.current.idBackPath = el; }}>
+                  <UploadBox
+                    label={
+                      isIdBackRequired(idType)
+                        ? tGuest(lang, "sc.idBackReq")
+                        : tGuest(lang, "sc.idBackOpt")
+                    }
+                    uploadingLabel={tGuest(lang, "sc.uploading")}
+                    tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                    uploadedLabel={tGuest(lang, "sc.uploaded")}
+                    chooseLabel={tGuest(lang, "sc.choosePhoto")}
+                    uploading={uploadingBack}
+                    previewUrl={idBackPreview}
+                    uploaded={Boolean(idBackPath)}
+                    hasError={Boolean(fieldErrors.idBackPath)}
+                    onSelect={(file) => void handlePickIdFile("id-back", file)}
+                  />
+                  {fieldErrors.idBackPath ? (
+                    <p className="mt-1 text-[11px] font-semibold text-[#DC2626]">
+                      {fieldErrors.idBackPath}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div ref={(el) => { fieldRefs.current.signature = el; }}>
+                <SignaturePad
+                  ref={sigRef}
+                  onChangeStroke={(has) => {
+                    setHasSignatureStroke(has);
+                    if (has) clearFieldError("signature");
+                  }}
+                  label={tGuest(lang, "sc.signatureLabel")}
+                  clearLabel={tGuest(lang, "sc.signatureClear")}
+                  hint={tGuest(lang, "sc.signatureHint")}
+                  hasError={Boolean(fieldErrors.signature)}
+                  errorText={fieldErrors.signature}
                 />
               </div>
 
-              <SignaturePad
-                ref={sigRef}
-                onChangeStroke={setHasSignatureStroke}
-                label={tGuest(lang, "sc.signatureLabel")}
-                clearLabel={tGuest(lang, "sc.signatureClear")}
-                hint={tGuest(lang, "sc.signatureHint")}
-              />
+              {serverError ? (
+                <div className="border border-[#DC2626] bg-[#FEF2F2] px-3.5 py-2.5">
+                  <p className="text-[12px] font-semibold text-[#991B1B]">{serverError}</p>
+                </div>
+              ) : null}
 
               <button
                 type="submit"
@@ -727,22 +856,38 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   );
 }
 
-const inputClass =
-  "w-full h-11 px-3 border border-[#D4D4D8] bg-white text-[14px] text-[#0D0D0D] focus:border-[#0A0A0A] focus:outline-none";
+function inputClassName(hasError: boolean): string {
+  return `w-full h-11 px-3 border text-[14px] text-[#0D0D0D] focus:outline-none ${
+    hasError
+      ? "border-[#DC2626] border-2 bg-[#FEF2F2] focus:border-[#DC2626]"
+      : "border-[#D4D4D8] bg-white focus:border-[#0A0A0A]"
+  }`;
+}
 
 function FieldLabel({
   label,
+  error,
   children,
 }: {
   label: string;
+  error?: string;
   children: React.ReactNode;
 }) {
   return (
     <label className="block">
-      <span className="block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B] mb-1">
+      <span
+        className={`block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] mb-1 ${
+          error ? "text-[#DC2626]" : "text-[#52525B]"
+        }`}
+      >
         {label}
       </span>
       {children}
+      {error ? (
+        <span className="block mt-1 text-[11px] font-semibold text-[#DC2626]">
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -756,6 +901,7 @@ function UploadBox({
   uploading,
   previewUrl,
   uploaded,
+  hasError = false,
   onSelect,
 }: {
   label: string;
@@ -766,11 +912,22 @@ function UploadBox({
   uploading: boolean;
   previewUrl: string | null;
   uploaded: boolean;
+  hasError?: boolean;
   onSelect: (file: File | null) => void;
 }) {
   return (
-    <label className="block border border-[#0A0A0A] p-2.5 cursor-pointer bg-[#FAFAFA] hover:bg-[#F4F4F5]">
-      <span className="block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] text-[#0A0A0A] mb-1.5">
+    <label
+      className={`block border p-2.5 cursor-pointer ${
+        hasError
+          ? "border-[#DC2626] border-2 bg-[#FEF2F2]"
+          : "border-[#0A0A0A] bg-[#FAFAFA] hover:bg-[#F4F4F5]"
+      }`}
+    >
+      <span
+        className={`block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] mb-1.5 ${
+          hasError ? "text-[#DC2626]" : "text-[#0A0A0A]"
+        }`}
+      >
         {label}
       </span>
       {previewUrl ? (

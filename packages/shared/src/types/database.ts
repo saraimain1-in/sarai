@@ -801,7 +801,7 @@ isOneToOne: false
 { Args: { "p_floor_rate_off_season"?: number,"p_floor_rate_peak_season"?: number,"p_hotel_id": string,"p_label": string,"p_tier"?: string }; Returns: Json
                            },
 "amend_stay_financials":
-{ Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_reason"?: string,"p_stay_id": string }; Returns: Json
+{ Args: { "p_hotel_id": string,"p_new_advance_mode"?: Database["public"]['Enums']["payment_mode"],"p_new_advance_paid"?: number,"p_new_nightly_tariff"?: number,"p_new_planned_checkout_date"?: string,"p_reason"?: string,"p_stay_id": string }; Returns: Json
                            },
 "approve_self_checkin_request":
 { Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_guest_count"?: number,"p_hotel_id": string,"p_nightly_tariff": number,"p_request_id": string,"p_return_code"?: string }; Returns: Json
