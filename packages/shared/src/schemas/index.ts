@@ -493,6 +493,23 @@ const bookingSummarySchema = z.strictObject({
   status: bookingStatusSchema,
 });
 
+export const removedOrderItemSchema = z.strictObject({
+  menu_item_id: z.string().nullable().optional(),
+  name: z.string(),
+  quantity: z.number().int().min(1),
+  unit_price: z.number().nonnegative().optional(),
+  reason: z.string(),
+  removed_at: z.string(),
+});
+
+const orderLineItemEditableSchema = z.strictObject({
+  menu_item_id: z.string().nullable().optional(),
+  name: z.string(),
+  quantity: z.number().int().min(1),
+  unit_price: z.number().nonnegative().optional(),
+  notes: z.string().nullable(),
+});
+
 const deskOrderSummarySchema = z.strictObject({
   id: z.uuid(),
   room_label: z.string(),
@@ -504,6 +521,11 @@ const deskOrderSummarySchema = z.strictObject({
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
   total_amount: z.number().nonnegative(),
+  eta_minutes: z.number().int().min(5).max(240).default(20),
+  estimated_ready_at: z.iso.datetime().nullable().default(null),
+  is_held: z.boolean().default(false),
+  removed_items: z.array(removedOrderItemSchema).default([]),
+  items: z.array(orderLineItemEditableSchema).default([]),
   created_at: z.iso.datetime(),
 });
 
@@ -516,13 +538,11 @@ const kitchenOrderCardSchema = z.strictObject({
   status: orderStatusSchema,
   note: z.string().nullable(),
   moved_from_room_label: z.string().nullable(),
-  items: z.array(
-    z.strictObject({
-      name: z.string(),
-      quantity: z.number().int().min(1),
-      notes: z.string().nullable(),
-    }),
-  ),
+  eta_minutes: z.number().int().min(5).max(240).default(20),
+  estimated_ready_at: z.iso.datetime().nullable().default(null),
+  is_held: z.boolean().default(false),
+  removed_items: z.array(removedOrderItemSchema).default([]),
+  items: z.array(orderLineItemEditableSchema),
   created_at: z.iso.datetime(),
 });
 
@@ -654,6 +674,9 @@ export const ownerHomePayloadSchema = z.strictObject({
   reception_phone: z.string().nullable(),
   accepting_live_orders: z.boolean(),
   active_season: seasonModeSchema,
+  base_prep_minutes: z.number().int().min(5).max(120).default(20),
+  kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
+  kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   snapshot: z.strictObject({
     logged_revenue_today: z.number().nonnegative(),
     occupied_rooms: z.number().int().nonnegative(),
@@ -722,13 +745,11 @@ export const roomOperationalDetailSchema = z.strictObject({
       note: z.string().nullable(),
       moved_from_room_label: z.string().nullable(),
       scheduled_slot: morningSlotSchema.nullable(),
-      items: z.array(
-        z.strictObject({
-          name: z.string(),
-          quantity: z.number().int().min(1),
-          notes: z.string().nullable(),
-        }),
-      ),
+      eta_minutes: z.number().int().min(5).max(240).default(20),
+      estimated_ready_at: z.iso.datetime().nullable().default(null),
+      is_held: z.boolean().default(false),
+      removed_items: z.array(removedOrderItemSchema).default([]),
+      items: z.array(orderLineItemEditableSchema),
       created_at: z.iso.datetime(),
     }),
   ),
@@ -754,6 +775,9 @@ export const frontDeskHomePayloadSchema = z.strictObject({
   hotel_id: z.uuid(),
   checkin_short_code: z.string().nullable().default(null),
   active_season: seasonModeSchema,
+  base_prep_minutes: z.number().int().min(5).max(120).default(20),
+  kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
+  kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   snapshot: z.strictObject({
     occupied_rooms: z.number().int().nonnegative(),
     total_rooms: z.number().int().nonnegative(),
@@ -774,6 +798,9 @@ export const frontDeskHomePayloadSchema = z.strictObject({
 export const kitchenHomePayloadSchema = z.strictObject({
   role: z.literal("kitchen"),
   hotel_id: z.uuid(),
+  base_prep_minutes: z.number().int().min(5).max(120).default(20),
+  kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
+  kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   snapshot: z.strictObject({
     new_orders: z.number().int().nonnegative(),
     preparing_orders: z.number().int().nonnegative(),
@@ -823,6 +850,9 @@ export const guestQrReadonlyPayloadSchema = z.strictObject({
   reception_phone: z.string().nullable(),
   wifi_ssid: z.string().nullable(),
   checkout_cutoff_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  base_prep_minutes: z.number().int().min(5).max(120).default(20),
+  kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
+  kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   morning_slots: z.array(morningSlotSchema),
   categories: z.array(guestMenuCategorySchema),
   items: z.array(guestMenuItemSchema),
@@ -871,6 +901,10 @@ export const guestOrderStatusItemSchema = z.strictObject({
     }),
   ),
   note: z.string().nullable(),
+  eta_minutes: z.number().int().min(5).max(240).default(20),
+  estimated_ready_at: z.iso.datetime().nullable().default(null),
+  is_held: z.boolean().default(false),
+  removed_items: z.array(removedOrderItemSchema).default([]),
   nudge_count: z.number().int().nonnegative(),
   last_nudged_at: z.iso.datetime().nullable(),
   created_at: z.iso.datetime(),
@@ -887,6 +921,9 @@ export const guestOrderStatusResponseSchema = z.strictObject({
   room_label: z.string(),
   qr_session_version: z.number().int().min(1),
   accepting_live_orders: z.boolean(),
+  base_prep_minutes: z.number().int().min(5).max(120).default(20),
+  kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
+  kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   orders: z.array(guestOrderStatusItemSchema),
   post_order_sponsor: guestPostOrderSponsorSchema.nullable(),
 });

@@ -1,8 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
-import { startAlarm } from "../modules/sarai-alarm";
+import { startAlarm, stopAlarm } from "../modules/sarai-alarm";
 import { buildIncomingRingHref } from "./alarm-payload";
-import { reconcileNewAlertIds } from "./alert-reconcile";
+import {
+  handleIncomingOrderEvent,
+  type BatchedRingOrder,
+} from "./order-ring-coordinator";
 import { createUniqueRealtimeChannelName } from "./realtime";
 import { supabase } from "./supabase";
 
@@ -28,30 +31,42 @@ export interface SnapshotOrderItem {
   note: string | null;
 }
 
+const FOREGROUND_CHIME_MS = 2_500;
+
 /**
  * Listens for live incoming order INSERTs via BOTH Supabase Realtime
  * AND snapshot reconciliation on focus / reconnect / poll.
- * Triggers persistent USAGE_ALARM chime + /incoming-ring takeover when Night Lock is ON.
- * Strictly deduplicates per order ID.
+ * Uses the anti-storm order-ring-coordinator to batch simultaneous orders
+ * into a single takeover screen, or play a short 2.5s chime with 12s cooldown
+ * when staff are already actively looking at the KDS / Desk orders screen.
  */
 export function useIncomingOrderAlarm(input: {
   hotelId: string | null;
   role: "front_desk" | "kitchen";
   acceptingLiveOrders: boolean;
+  isForegroundOrdersView?: boolean;
   roomLabelsById?: Record<string, string>;
   ordersSnapshot?: ReadonlyArray<SnapshotOrderItem> | null;
   onReconnect?: () => void;
+  onForegroundChime?: (count: number) => void;
 }) {
   const router = useRouter();
-  const seenIdsRef = useRef<Set<string>>(new Set());
+  const seenSnapshotRef = useRef<Set<string>>(new Set());
   const hydratedRef = useRef(false);
   const acceptingRef = useRef(input.acceptingLiveOrders);
+  const foregroundRef = useRef(Boolean(input.isForegroundOrdersView));
   const labelsRef = useRef(input.roomLabelsById ?? {});
   const onReconnectRef = useRef(input.onReconnect);
+  const onForegroundChimeRef = useRef(input.onForegroundChime);
+  const chimeStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     acceptingRef.current = input.acceptingLiveOrders;
   }, [input.acceptingLiveOrders]);
+
+  useEffect(() => {
+    foregroundRef.current = Boolean(input.isForegroundOrdersView);
+  }, [input.isForegroundOrdersView]);
 
   useEffect(() => {
     labelsRef.current = input.roomLabelsById ?? {};
@@ -62,9 +77,66 @@ export function useIncomingOrderAlarm(input: {
   }, [input.onReconnect]);
 
   useEffect(() => {
-    seenIdsRef.current = new Set();
+    onForegroundChimeRef.current = input.onForegroundChime;
+  }, [input.onForegroundChime]);
+
+  useEffect(() => {
+    seenSnapshotRef.current = new Set();
     hydratedRef.current = false;
   }, [input.hotelId, input.role]);
+
+  useEffect(() => {
+    return () => {
+      if (chimeStopTimerRef.current !== null) {
+        clearTimeout(chimeStopTimerRef.current);
+        chimeStopTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const dispatchOrder = (order: BatchedRingOrder) => {
+    const decision = handleIncomingOrderEvent(order, {
+      isForegroundOrdersView: foregroundRef.current,
+    });
+
+    if (decision.action === "duplicate" || decision.action === "batched") {
+      return;
+    }
+
+    if (decision.action === "silent_queue") {
+      onForegroundChimeRef.current?.(decision.totalCount);
+      return;
+    }
+
+    const alarmPayload = {
+      channel: "orders_urgent" as const,
+      title: order.title,
+      subtitle: order.subtitle,
+      roomLabel: order.roomLabel,
+      orderId: order.orderId,
+      hotelId: order.hotelId,
+    };
+
+    if (decision.action === "foreground_chime") {
+      onForegroundChimeRef.current?.(decision.totalCount);
+      void startAlarm(alarmPayload);
+      if (chimeStopTimerRef.current !== null) {
+        clearTimeout(chimeStopTimerRef.current);
+      }
+      chimeStopTimerRef.current = setTimeout(() => {
+        stopAlarm();
+        chimeStopTimerRef.current = null;
+      }, FOREGROUND_CHIME_MS);
+      return;
+    }
+
+    // open_ring_screen
+    void startAlarm(alarmPayload);
+    router.push(buildIncomingRingHref(alarmPayload));
+  };
+
+  const dispatchOrderRef = useRef(dispatchOrder);
+  dispatchOrderRef.current = dispatchOrder;
 
   // Snapshot reconciliation: catches orders missed during WebSocket drops
   useEffect(() => {
@@ -75,33 +147,39 @@ export function useIncomingOrderAlarm(input: {
         o.status === "new" &&
         (input.role !== "kitchen" || o.department === "kitchen"),
     );
-    const freshIds = reconcileNewAlertIds(
-      liveNew.map((o) => o.id),
-      seenIdsRef.current,
-      hydratedRef.current,
-    );
-    hydratedRef.current = true;
-    if (!acceptingRef.current || freshIds.length === 0) return;
 
-    const latest = liveNew.find((o) => o.id === freshIds[0]);
-    if (!latest) return;
+    if (!hydratedRef.current) {
+      for (const o of liveNew) {
+        seenSnapshotRef.current.add(o.id);
+      }
+      hydratedRef.current = true;
+      return;
+    }
 
-    const alarmPayload = {
-      channel: "orders_urgent" as const,
-      title:
-        latest.department === "room_service"
-          ? latest.request_kind === "waiter_call"
-            ? "Waiter Call"
-            : "Room Service Request"
-          : "New Live Food Order",
-      subtitle: latest.note || (latest.request_kind ?? "food_order").replace(/_/g, " "),
-      roomLabel: latest.room_label,
-      orderId: latest.id,
-      hotelId: input.hotelId,
-    };
-    void startAlarm(alarmPayload);
-    router.push(buildIncomingRingHref(alarmPayload));
-  }, [input.hotelId, input.ordersSnapshot, input.role, router]);
+    const freshOrders = liveNew.filter((o) => !seenSnapshotRef.current.has(o.id));
+    for (const o of liveNew) {
+      seenSnapshotRef.current.add(o.id);
+    }
+
+    if (!acceptingRef.current || freshOrders.length === 0) return;
+
+    for (const latest of freshOrders) {
+      dispatchOrderRef.current({
+        orderId: latest.id,
+        hotelId: input.hotelId,
+        roomLabel: latest.room_label,
+        department: latest.department,
+        title:
+          latest.department === "room_service"
+            ? latest.request_kind === "waiter_call"
+              ? "Waiter Call"
+              : "Room Service Request"
+            : "New Live Food Order",
+        subtitle: latest.note || (latest.request_kind ?? "food_order").replace(/_/g, " "),
+        receivedAtMs: Date.now(),
+      });
+    }
+  }, [input.hotelId, input.ordersSnapshot, input.role]);
 
   useEffect(() => {
     if (!input.hotelId) return;
@@ -126,10 +204,7 @@ export function useIncomingOrderAlarm(input: {
           if (input.role === "kitchen" && row.department !== "kitchen") {
             return;
           }
-          if (seenIdsRef.current.has(row.id)) {
-            return;
-          }
-          seenIdsRef.current.add(row.id);
+          seenSnapshotRef.current.add(row.id);
 
           const roomLabel = labelsRef.current[row.room_id] ?? "ROOM";
           const itemsSummary =
@@ -140,8 +215,11 @@ export function useIncomingOrderAlarm(input: {
                   .join(" · ")
               : row.note || row.request_kind.replace(/_/g, " ");
 
-          const alarmPayload = {
-            channel: "orders_urgent" as const,
+          dispatchOrderRef.current({
+            orderId: row.id,
+            hotelId: row.hotel_id,
+            roomLabel,
+            department: row.department,
             title:
               row.department === "room_service"
                 ? row.request_kind === "waiter_call"
@@ -149,13 +227,8 @@ export function useIncomingOrderAlarm(input: {
                   : "Room Service Request"
                 : "New Live Food Order",
             subtitle: itemsSummary,
-            roomLabel,
-            orderId: row.id,
-            hotelId: row.hotel_id,
-          };
-
-          void startAlarm(alarmPayload);
-          router.push(buildIncomingRingHref(alarmPayload));
+            receivedAtMs: Date.now(),
+          });
         },
       )
       .subscribe((status) => {
@@ -168,5 +241,5 @@ export function useIncomingOrderAlarm(input: {
       disposed = true;
       void supabase.removeChannel(channel);
     };
-  }, [input.hotelId, input.role, router]);
+  }, [input.hotelId, input.role]);
 }

@@ -7,6 +7,12 @@ import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { setShowWhenLocked, stopAlarm } from "../modules/sarai-alarm";
 import { parseIncomingRingParams } from "../lib/alarm-payload";
 import { useI18n } from "../lib/i18n";
+import {
+  clearRingCoordinator,
+  setRingScreenOpen,
+  subscribeRingCoordinator,
+  type BatchedRingOrder,
+} from "../lib/order-ring-coordinator";
 import { supabase } from "../lib/supabase";
 
 const UUID_REGEX =
@@ -29,23 +35,42 @@ export default function IncomingRingScreen() {
   const payload = parseIncomingRingParams(params);
   const isTripwire = payload.channel === "owner_tripwire";
   const canOpenAlert = isTripwire && Boolean(payload.alertId);
-  const canAcceptOrder =
+  const [batchedOrders, setBatchedOrders] = useState<BatchedRingOrder[]>([]);
+  const [accepting, setAccepting] = useState(false);
+
+  const isMultiOrder = !isTripwire && batchedOrders.length > 1;
+  const canAcceptSingleOrder =
     !isTripwire &&
+    !isMultiOrder &&
     Boolean(payload.hotelId) &&
     UUID_REGEX.test(payload.orderId);
-  const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
     setShowWhenLocked(true);
+    if (!isTripwire) {
+      setRingScreenOpen(true);
+    }
+    const unsub = isTripwire
+      ? () => {}
+      : subscribeRingCoordinator((orders) => {
+          setBatchedOrders(orders);
+        });
     return () => {
+      unsub();
+      if (!isTripwire) {
+        setRingScreenOpen(false);
+      }
       setShowWhenLocked(false);
     };
-  }, []);
+  }, [isTripwire]);
 
   const handleSilence = async () => {
     stopAlarm();
     setShowWhenLocked(false);
-    if (canAcceptOrder && payload.hotelId) {
+    if (!isTripwire) {
+      clearRingCoordinator();
+    }
+    if (canAcceptSingleOrder && payload.hotelId) {
       setAccepting(true);
       try {
         await supabase.rpc("update_order_status", {
@@ -73,6 +98,10 @@ export default function IncomingRingScreen() {
     }
   };
 
+  const uniqueRooms = Array.from(
+    new Set(batchedOrders.map((o) => o.roomLabel)),
+  ).slice(0, 12);
+
   return (
     <SafeAreaView style={styles.root}>
       <View
@@ -87,7 +116,11 @@ export default function IncomingRingScreen() {
             isTripwire ? styles.bandEyebrowDark : styles.bandEyebrowLight,
           ]}
         >
-          {isTripwire ? t("ring.ownerTripwire") : t("ring.incomingOrder")}
+          {isTripwire
+            ? t("ring.ownerTripwire")
+            : isMultiOrder
+              ? t("ring.multiOrdersEyebrow", { count: batchedOrders.length })
+              : t("ring.incomingOrder")}
         </Text>
         <Text
           style={[
@@ -95,17 +128,44 @@ export default function IncomingRingScreen() {
             isTripwire ? styles.roomBadgeDark : styles.roomBadgeLight,
           ]}
         >
-          RM {payload.roomLabel}
+          {isMultiOrder
+            ? `${batchedOrders.length} ORDERS`
+            : `RM ${payload.roomLabel}`}
         </Text>
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.streamTag}>
-          {t("ring.streamTag")}
-        </Text>
-        <Text style={styles.title}>{payload.title}</Text>
-        <Text style={styles.subtitle}>{payload.subtitle}</Text>
-        <Text style={styles.orderId}>REF: {payload.orderId}</Text>
+        <Text style={styles.streamTag}>{t("ring.streamTag")}</Text>
+        {isMultiOrder ? (
+          <>
+            <Text style={styles.title}>
+              {t("ring.multiOrdersEyebrow", { count: batchedOrders.length })}
+            </Text>
+            <Text style={styles.subtitle}>
+              {t("ring.multiOrdersSub", { count: batchedOrders.length })}
+            </Text>
+            <View style={styles.roomChipsWrap}>
+              {uniqueRooms.map((rm) => (
+                <View key={rm} style={styles.roomChip}>
+                  <Text style={styles.roomChipText}>RM {rm}</Text>
+                </View>
+              ))}
+              {batchedOrders.length > uniqueRooms.length ? (
+                <View style={styles.roomChip}>
+                  <Text style={styles.roomChipText}>
+                    +{batchedOrders.length - uniqueRooms.length}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.title}>{payload.title}</Text>
+            <Text style={styles.subtitle}>{payload.subtitle}</Text>
+            <Text style={styles.orderId}>REF: {payload.orderId}</Text>
+          </>
+        )}
       </View>
 
       <View style={styles.footer}>
@@ -117,9 +177,11 @@ export default function IncomingRingScreen() {
           <Text style={styles.silenceBtnText}>
             {canOpenAlert
               ? t("ring.openAlert")
-              : canAcceptOrder
-                ? t("ring.acceptOrder")
-                : t("ring.acknowledge")}
+              : isMultiOrder
+                ? t("ring.viewAllOrders")
+                : canAcceptSingleOrder
+                  ? t("ring.acceptOrder")
+                  : t("ring.acknowledge")}
           </Text>
         </Pressable>
       </View>
@@ -194,6 +256,24 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     color: SARAI_COLORS.inkMutedOnDark,
     marginBottom: 20,
+  },
+  roomChipsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  roomChip: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.amberAccent,
+    backgroundColor: "#451A03",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  roomChipText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 12,
+    color: "#FCD34D",
+    fontVariant: ["tabular-nums"],
   },
   orderId: {
     fontFamily: "JetBrainsMono_400Regular",

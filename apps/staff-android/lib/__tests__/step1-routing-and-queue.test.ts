@@ -157,6 +157,9 @@ describe("Deterministic Owner Action Queue priority", () => {
     checkin_short_code: "h-deadbeef",
     reception_phone: "+919800000001",
     accepting_live_orders: true,
+    base_prep_minutes: 20,
+    kitchen_delay_minutes: 0,
+    kitchen_delay_expires_at: null,
     active_season: "off_season",
     snapshot: {
       logged_revenue_today: 12000,

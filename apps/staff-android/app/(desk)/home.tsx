@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Check,
   ChevronDown,
+  Clock,
   Lock,
   LogOut,
   Moon,
@@ -36,7 +37,12 @@ import {
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
+import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
+import {
+  OrderItemOosModal,
+  type AdjustableOrderItem,
+} from "../../components/OrderItemOosModal";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
@@ -78,6 +84,13 @@ export default function FrontDeskHomeScreen() {
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [checkinQrOpen, setCheckinQrOpen] = useState(false);
+  const [delayModalOpen, setDelayModalOpen] = useState(false);
+  const [oosTarget, setOosTarget] = useState<{
+    orderId: string;
+    roomLabel: string;
+    items: AdjustableOrderItem[];
+  } | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -160,11 +173,15 @@ export default function FrontDeskHomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setIsFocused(true);
       void loadDeskRef.current();
       const pollId = setInterval(() => {
         void loadDeskRef.current();
       }, 15_000);
-      return () => clearInterval(pollId);
+      return () => {
+        setIsFocused(false);
+        clearInterval(pollId);
+      };
     }, []),
   );
 
@@ -231,6 +248,7 @@ export default function FrontDeskHomeScreen() {
       muted: alertsMuted,
       acceptingLiveOrders: effectiveAcceptingOrders,
     }),
+    isForegroundOrdersView: isFocused,
     roomLabelsById,
     ordersSnapshot: payload?.orders ?? null,
     onReconnect: () => {
@@ -362,6 +380,28 @@ export default function FrontDeskHomeScreen() {
               </View>
             </Pressable>
             <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => setDelayModalOpen(true)}
+                style={[
+                  styles.delayPill,
+                  (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+                ]}
+              >
+                <Clock
+                  size={11}
+                  color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+                />
+                <Text
+                  style={[
+                    styles.delayPillText,
+                    (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+                  ]}
+                >
+                  {(payload?.kitchen_delay_minutes ?? 0) > 0
+                    ? `+${payload?.kitchen_delay_minutes ?? 0}M`
+                    : `${payload?.base_prep_minutes ?? 20}M`}
+                </Text>
+              </Pressable>
               <LanguageToggle variant="dark" />
               <Pressable
                 onPress={() => setNightConfirmOpen(true)}
@@ -726,21 +766,50 @@ export default function FrontDeskHomeScreen() {
                   <Text style={styles.orderSub}>
                     {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
                     {ord.total_amount > 0 ? ` · ₹${ord.total_amount}` : ""}
+                    {ord.delivery_mode === "live"
+                      ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes ?? 20 })}`
+                      : ""}
                   </Text>
+                  {ord.is_held ? (
+                    <Text style={styles.heldTag}>{t("kds.heldBadge")}</Text>
+                  ) : null}
                   {ord.moved_from_room_label ? (
                     <Text style={styles.movedTag}>
                       MOVED: {ord.moved_from_room_label} → {ord.room_label}
                     </Text>
                   ) : null}
+                  {(ord.removed_items ?? []).length > 0 ? (
+                    <Text style={styles.removedTag}>
+                      {ord.removed_items
+                        .map((rm) => `${t("kds.removedPrefix")} ${rm.quantity}× ${rm.name}`)
+                        .join(" · ")}
+                    </Text>
+                  ) : null}
                   {ord.note ? <Text style={styles.orderNote}>{ord.note}</Text> : null}
                 </View>
-                <Pressable
-                  onPress={() => void handleMarkOrderDelivered(ord.id)}
-                  style={styles.doneBtn}
-                >
-                  <Check size={13} color="#FFFFFF" />
-                  <Text style={styles.doneBtnText}>{t("desk.done")}</Text>
-                </Pressable>
+                <View style={{ gap: 6 }}>
+                  {ord.items.length > 0 ? (
+                    <Pressable
+                      onPress={() =>
+                        setOosTarget({
+                          orderId: ord.id,
+                          roomLabel: ord.room_label,
+                          items: ord.items,
+                        })
+                      }
+                      style={styles.oosMiniBtn}
+                    >
+                      <Text style={styles.oosMiniBtnText}>{t("kds.itemOos")}</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={() => void handleMarkOrderDelivered(ord.id)}
+                    style={styles.doneBtn}
+                  >
+                    <Check size={13} color="#FFFFFF" />
+                    <Text style={styles.doneBtnText}>{t("desk.done")}</Text>
+                  </Pressable>
+                </View>
               </View>
             ))
           )}
@@ -798,6 +867,25 @@ export default function FrontDeskHomeScreen() {
         }}
         onDecline={() => setNightConfirmOpen(false)}
       />
+
+      <KitchenDelayModal
+        visible={delayModalOpen}
+        hotelId={hotelId}
+        currentDelayMinutes={payload?.kitchen_delay_minutes ?? 0}
+        basePrepMinutes={payload?.base_prep_minutes ?? 20}
+        onUpdated={loadDesk}
+        onClose={() => setDelayModalOpen(false)}
+      />
+
+      <OrderItemOosModal
+        visible={Boolean(oosTarget)}
+        hotelId={hotelId}
+        orderId={oosTarget?.orderId ?? null}
+        roomLabel={oosTarget?.roomLabel ?? ""}
+        items={oosTarget?.items ?? []}
+        onAdjusted={loadDesk}
+        onClose={() => setOosTarget(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -825,6 +913,26 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  delayPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    height: 34,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    backgroundColor: SARAI_COLORS.surfaceDark,
+  },
+  delayPillBusy: {
+    borderColor: "#D97706",
+    backgroundColor: "#451A03",
+  },
+  delayPillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#FFFFFF",
+    fontVariant: ["tabular-nums"],
+  },
   nightPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1098,6 +1206,36 @@ const styles = StyleSheet.create({
   orderTitle: { fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary },
   orderSub: { fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: SARAI_COLORS.inkSecondary },
   movedTag: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#92400E", marginTop: 2 },
+  heldTag: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#92400E",
+    backgroundColor: "#FEF3C7",
+    alignSelf: "flex-start",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    marginTop: 3,
+  },
+  removedTag: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 9,
+    color: "#991B1B",
+    textDecorationLine: "line-through",
+    marginTop: 2,
+  },
+  oosMiniBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  oosMiniBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+  },
   orderNote: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 11, color: SARAI_COLORS.inkSecondary },
   doneBtn: {
     flexDirection: "row",

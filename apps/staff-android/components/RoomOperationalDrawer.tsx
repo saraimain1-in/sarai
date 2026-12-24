@@ -54,6 +54,10 @@ import {
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
+import {
+  OrderItemOosModal,
+  type AdjustableOrderItem,
+} from "./OrderItemOosModal";
 import { PhotoSourceModal, type PickedPhotoAsset } from "./PhotoSourceModal";
 import { RoomQrCard } from "./RoomQrCard";
 import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
@@ -189,6 +193,10 @@ export function RoomOperationalDrawer({
   const [serverError, setServerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
+  const [oosTarget, setOosTarget] = useState<{
+    orderId: string;
+    items: AdjustableOrderItem[];
+  } | null>(null);
 
   // Vacant tabs
   const [vacantTab, setVacantTab] = useState<"checkin" | "booking">("checkin");
@@ -1297,9 +1305,17 @@ export function RoomOperationalDrawer({
                           <Text style={styles.orderDept}>
                             {ord.department === "room_service" ? "RM SVC" : "KITCHEN"} ·{" "}
                             {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
+                            {ord.delivery_mode === "live"
+                              ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes ?? 20 })}`
+                              : ""}
                           </Text>
                           <Text style={styles.orderAmt}>₹{ord.total_amount}</Text>
                         </View>
+                        {ord.is_held ? (
+                          <View style={styles.movedBadge}>
+                            <Text style={styles.movedBadgeText}>{t("kds.heldBadge")}</Text>
+                          </View>
+                        ) : null}
                         {ord.moved_from_room_label ? (
                           <View style={styles.movedBadge}>
                             <Text style={styles.movedBadgeText}>
@@ -1313,17 +1329,64 @@ export function RoomOperationalDrawer({
                             {it.notes ? ` (${it.notes})` : ""}
                           </Text>
                         ))}
+                        {(ord.removed_items ?? []).map((rm, rIdx) => (
+                          <Text
+                            key={`rm-${rIdx}`}
+                            style={[
+                              styles.orderItem,
+                              {
+                                color: "#991B1B",
+                                textDecorationLine: "line-through",
+                              },
+                            ]}
+                          >
+                            {t("kds.removedPrefix")} {rm.quantity}× {rm.name} ({rm.reason})
+                          </Text>
+                        ))}
                         {ord.note ? (
                           <Text style={styles.orderNote}>Note: {ord.note}</Text>
                         ) : null}
-                        {ord.status !== "delivered" && ord.status !== "cancelled" ? (
-                          <Pressable
-                            onPress={() => void handleMarkOrderDelivered(ord.id)}
-                            style={styles.deliverBtn}
-                          >
-                            <Check size={13} color="#FFFFFF" />
-                            <Text style={styles.deliverBtnText}>MARK DELIVERED</Text>
-                          </Pressable>
+                        {ord.status !== "cancelled" ? (
+                          <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+                            {ord.items.length > 0 ? (
+                              <Pressable
+                                onPress={() =>
+                                  setOosTarget({
+                                    orderId: ord.id,
+                                    items: ord.items,
+                                  })
+                                }
+                                style={[
+                                  styles.deliverBtn,
+                                  {
+                                    flex: 1,
+                                    marginTop: 0,
+                                    backgroundColor: "#FFFFFF",
+                                    borderWidth: 1,
+                                    borderColor: SARAI_COLORS.inkPrimary,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.deliverBtnText,
+                                    { color: SARAI_COLORS.inkPrimary },
+                                  ]}
+                                >
+                                  {t("kds.itemOos")}
+                                </Text>
+                              </Pressable>
+                            ) : null}
+                            {ord.status !== "delivered" ? (
+                              <Pressable
+                                onPress={() => void handleMarkOrderDelivered(ord.id)}
+                                style={[styles.deliverBtn, { flex: 1, marginTop: 0 }]}
+                              >
+                                <Check size={13} color="#FFFFFF" />
+                                <Text style={styles.deliverBtnText}>MARK DELIVERED</Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
                         ) : null}
                       </View>
                     ))
@@ -3061,6 +3124,18 @@ export function RoomOperationalDrawer({
             }
           }}
           onClose={() => setPhotoPromptSide(null)}
+        />
+        <OrderItemOosModal
+          visible={Boolean(oosTarget)}
+          hotelId={hotelId}
+          orderId={oosTarget?.orderId ?? null}
+          roomLabel={roomLabel}
+          items={oosTarget?.items ?? []}
+          onAdjusted={async () => {
+            await onMutated();
+            await loadDetail();
+          }}
+          onClose={() => setOosTarget(null)}
         />
       </SafeAreaView>
     </Modal>

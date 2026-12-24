@@ -36,6 +36,15 @@ export interface GuestMenuItemDto {
   is_morning_preorder_eligible: boolean;
 }
 
+export interface RemovedOrderItemDto {
+  menu_item_id?: string | null;
+  name: string;
+  quantity: number;
+  unit_price?: number;
+  reason: string;
+  removed_at?: string;
+}
+
 export interface GuestQrReadonlyDto {
   short_code: string;
   hotel_name: string;
@@ -43,6 +52,9 @@ export interface GuestQrReadonlyDto {
   qr_token: string;
   qr_session_version: number;
   accepting_live_orders: boolean;
+  base_prep_minutes?: number;
+  kitchen_delay_minutes?: number;
+  kitchen_delay_expires_at?: string | null;
   reception_phone: string | null;
   wifi_ssid: string | null;
   checkout_cutoff_time: string;
@@ -60,6 +72,10 @@ export interface GuestOrderStatusItemDto {
   status: GuestOrderStatus;
   scheduled_slot: string | null;
   total_amount: number;
+  eta_minutes?: number;
+  estimated_ready_at?: string | null;
+  is_held?: boolean;
+  removed_items?: RemovedOrderItemDto[];
   items: Array<{
     menu_item_id?: string;
     name: string;
@@ -78,6 +94,9 @@ export interface GuestOrderStatusResponseDto {
   room_label: string;
   qr_session_version: number;
   accepting_live_orders: boolean;
+  base_prep_minutes?: number;
+  kitchen_delay_minutes?: number;
+  kitchen_delay_expires_at?: string | null;
   orders: GuestOrderStatusItemDto[];
   post_order_sponsor: GuestPostOrderSponsorDto | null;
 }
@@ -275,10 +294,17 @@ export function formatMorningSlotLabel(slot: string): string {
   return `${formatTime24To12(start)} – ${formatTime24To12(end)}`;
 }
 
+export function formatApproxEtaRange(etaMinutes: number): string {
+  const safe = Math.max(5, Math.min(240, Math.round(etaMinutes)));
+  const upper = safe + (safe >= 35 ? 10 : 5);
+  return `${safe}–${upper}`;
+}
+
 export function computeNudgeCountdown(
   createdAtIso: string,
   lastNudgedAtIso: string | null,
   nowMs: number,
+  etaMinutes = 20,
 ): {
   elapsedMinutes: number;
   eligible: boolean;
@@ -286,10 +312,11 @@ export function computeNudgeCountdown(
   inCooldown: boolean;
   minutesUntilNextNudge: number;
 } {
+  const thresholdMinutes = Math.max(20, Math.round(etaMinutes));
   const createdMs = Date.parse(createdAtIso);
   const elapsedMs = Number.isNaN(createdMs) ? 0 : Math.max(0, nowMs - createdMs);
   const elapsedMinutes = Math.floor(elapsedMs / 60_000);
-  const waitForInitialMs = Math.max(0, 20 * 60_000 - elapsedMs);
+  const waitForInitialMs = Math.max(0, thresholdMinutes * 60_000 - elapsedMs);
 
   let waitForCooldownMs = 0;
   if (lastNudgedAtIso) {

@@ -7,9 +7,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChevronDown, ChevronUp, Lock, LogOut, Volume2, VolumeX } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Clock, Lock, LogOut, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -18,7 +18,12 @@ import {
   type KitchenHomePayload,
 } from "@sarai/shared";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
+import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
+import {
+  OrderItemOosModal,
+  type AdjustableOrderItem,
+} from "../../components/OrderItemOosModal";
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
@@ -40,7 +45,21 @@ export default function KitchenKdsScreen() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
+  const [delayModalOpen, setDelayModalOpen] = useState(false);
+  const [oosTarget, setOosTarget] = useState<{
+    orderId: string;
+    roomLabel: string;
+    items: AdjustableOrderItem[];
+  } | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, []),
+  );
 
   const loadKds = useCallback(async () => {
     if (!hotelId) {
@@ -138,11 +157,31 @@ export default function KitchenKdsScreen() {
       muted: alertsMuted,
       acceptingLiveOrders: true,
     }),
+    isForegroundOrdersView: isFocused,
     ordersSnapshot: payload?.live_orders ?? null,
     onReconnect: () => {
       void loadKdsRef.current();
     },
   });
+
+  const handleToggleHold = async (orderId: string, nextHeld: boolean) => {
+    if (!hotelId) return;
+    setUpdatingId(orderId);
+    try {
+      const { error: rpcErr } = await supabase.rpc("toggle_order_hold", {
+        p_hotel_id: hotelId,
+        p_order_id: orderId,
+        p_is_held: nextHeld,
+      });
+      if (rpcErr) {
+        setError(rpcErr.message);
+        return;
+      }
+      await loadKds();
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const handleAdvanceStatus = async (
     orderId: string,
@@ -194,6 +233,28 @@ export default function KitchenKdsScreen() {
             </View>
           </Pressable>
           <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => setDelayModalOpen(true)}
+              style={[
+                styles.delayPill,
+                (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+              ]}
+            >
+              <Clock
+                size={11}
+                color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+              />
+              <Text
+                style={[
+                  styles.delayPillText,
+                  (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+                ]}
+              >
+                {(payload?.kitchen_delay_minutes ?? 0) > 0
+                  ? t("delay.pillBusy", { mins: payload?.kitchen_delay_minutes ?? 0 })
+                  : t("delay.pillNormal", { mins: payload?.base_prep_minutes ?? 20 })}
+              </Text>
+            </Pressable>
             <LanguageToggle variant="dark" />
             <Pressable
               onPress={() => setAlertQuickOpen(true)}
@@ -287,9 +348,17 @@ export default function KitchenKdsScreen() {
                       {formatElapsedLabel(ord.created_at, nowMs)}
                       {late ? " · LATE" : ""}
                     </Text>
-                    <Text style={styles.statusTag}>{ord.status.toUpperCase()}</Text>
+                    <Text style={styles.statusTag}>
+                      {ord.status.toUpperCase()} · {t("kds.etaTag", { mins: ord.eta_minutes ?? 20 })}
+                    </Text>
                   </View>
                 </View>
+
+                {ord.is_held ? (
+                  <View style={styles.heldBadge}>
+                    <Text style={styles.heldText}>{t("kds.heldBadge")}</Text>
+                  </View>
+                ) : null}
 
                 {ord.moved_from_room_label ? (
                   <View style={styles.movedBadge}>
@@ -313,9 +382,57 @@ export default function KitchenKdsScreen() {
                   ))}
                 </View>
 
+                {(ord.removed_items ?? []).length > 0 ? (
+                  <View style={styles.removedBox}>
+                    {ord.removed_items.map((rm, rIdx) => (
+                      <Text key={rIdx} style={styles.removedText}>
+                        {t("kds.removedPrefix")} {rm.quantity}× {rm.name} ({rm.reason})
+                      </Text>
+                    ))}
+                  </View>
+                ) : null}
+
                 {ord.note ? (
                   <Text style={styles.orderNote}>Note: {ord.note}</Text>
                 ) : null}
+
+                <View style={styles.secondaryActionsRow}>
+                  <Pressable
+                    disabled={updatingId === ord.id}
+                    onPress={() => void handleToggleHold(ord.id, !ord.is_held)}
+                    style={[
+                      styles.secondaryBtn,
+                      ord.is_held && styles.secondaryBtnActive,
+                    ]}
+                  >
+                    {ord.is_held ? (
+                      <Play size={11} color="#92400E" />
+                    ) : (
+                      <Pause size={11} color={SARAI_COLORS.inkPrimary} />
+                    )}
+                    <Text
+                      style={[
+                        styles.secondaryBtnText,
+                        ord.is_held && { color: "#92400E" },
+                      ]}
+                    >
+                      {ord.is_held ? t("kds.resume") : t("kds.hold")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={updatingId === ord.id}
+                    onPress={() =>
+                      setOosTarget({
+                        orderId: ord.id,
+                        roomLabel: ord.room_label,
+                        items: ord.items,
+                      })
+                    }
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>{t("kds.itemOos")}</Text>
+                  </Pressable>
+                </View>
 
                 <Pressable
                   disabled={updatingId === ord.id}
@@ -381,6 +498,25 @@ export default function KitchenKdsScreen() {
         onUpdated={(next) => setAlertsMuted(next.muted)}
         onClose={() => setAlertQuickOpen(false)}
       />
+
+      <KitchenDelayModal
+        visible={delayModalOpen}
+        hotelId={hotelId}
+        currentDelayMinutes={payload?.kitchen_delay_minutes ?? 0}
+        basePrepMinutes={payload?.base_prep_minutes ?? 20}
+        onUpdated={loadKds}
+        onClose={() => setDelayModalOpen(false)}
+      />
+
+      <OrderItemOosModal
+        visible={Boolean(oosTarget)}
+        hotelId={hotelId}
+        orderId={oosTarget?.orderId ?? null}
+        roomLabel={oosTarget?.roomLabel ?? ""}
+        items={oosTarget?.items ?? []}
+        onAdjusted={loadKds}
+        onClose={() => setOosTarget(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -407,7 +543,27 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     color: "#FFFFFF",
   },
-  headerActions: { flexDirection: "row", gap: 6 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  delayPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    height: 34,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    backgroundColor: SARAI_COLORS.surfaceDark,
+  },
+  delayPillBusy: {
+    borderColor: "#D97706",
+    backgroundColor: "#451A03",
+  },
+  delayPillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#FFFFFF",
+    fontVariant: ["tabular-nums"],
+  },
   iconBtn: {
     width: 34,
     height: 34,
@@ -524,6 +680,62 @@ const styles = StyleSheet.create({
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 9,
     color: "#92400E",
+  },
+  heldBadge: {
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#D97706",
+    alignSelf: "flex-start",
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    marginBottom: 8,
+  },
+  heldText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 0.6,
+    color: "#92400E",
+  },
+  removedBox: {
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+    gap: 2,
+  },
+  removedText: {
+    fontFamily: "JetBrainsMono_600SemiBold",
+    fontSize: 10,
+    color: "#991B1B",
+    textDecorationLine: "line-through",
+  },
+  secondaryActionsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 8,
+  },
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    paddingVertical: 9,
+    backgroundColor: "#FFFFFF",
+  },
+  secondaryBtnActive: {
+    backgroundColor: "#FEF3C7",
+    borderColor: "#D97706",
+  },
+  secondaryBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.6,
+    color: SARAI_COLORS.inkPrimary,
   },
   itemsList: { gap: 6, marginBottom: 10 },
   itemLine: { flexDirection: "row", gap: 8, alignItems: "flex-start" },

@@ -77,6 +77,8 @@ export const GUEST_I18N = {
     "room.gateWifi": "Unlock Room {{room}} Wi-Fi",
     "room.gateWaiter": "Call Waiter to Room {{room}}",
     "room.gateOrder": "Place Order for Room {{room}}",
+    "room.kitchenBusyHeading": "KITCHEN BUSY · +{{mins}} MIN EXTRA WAIT",
+    "room.kitchenBusySub": "Current approx. prep time is {{range}} mins. Estimated time — may vary slightly during peak hours.",
 
     // Identity Gate Modal
     "gate.eyebrow": "ONE-TIME ROOM CHECK · ROOM {{room}}",
@@ -154,6 +156,11 @@ export const GUEST_I18N = {
     "tracker.nudgeRetry": "NUDGE SENT · RETRY IN {{count}}M",
     "tracker.nudgeUnlocks": "NUDGE UNLOCKS IN {{count}}M",
     "tracker.notePrefix": "Note: ",
+    "tracker.approxEta": "APPROX. {{range}} MINS",
+    "tracker.etaDisclaimer": "Estimated time — may vary slightly during peak hours.",
+    "tracker.queuedBusy": "QUEUED · KITCHEN BUSY",
+    "tracker.removedNote": "Item removed ({{reason}}) — bill updated automatically.",
+    "tracker.removedPrefix": "Removed: ",
 
     // Self Check-in QR
     "sc.eyebrowSelect": "STEP 1 OF 2 · SELECT YOUR ROOM",
@@ -286,6 +293,8 @@ export const GUEST_I18N = {
     "room.gateWifi": "कमरा {{room}} का Wi-Fi खोलें",
     "room.gateWaiter": "कमरा {{room}} में वेटर बुलाएं",
     "room.gateOrder": "कमरा {{room}} से ऑर्डर करें",
+    "room.kitchenBusyHeading": "किचन व्यस्त · +{{mins}} मिनट अतिरिक्त समय",
+    "room.kitchenBusySub": "अभी अनुमानित समय {{range}} मिनट है। यह अनुमानित समय है — भीड़ में थोड़ा बदल सकता है।",
 
     // Identity Gate Modal
     "gate.eyebrow": "एक बार सत्यापन · कमरा {{room}}",
@@ -363,6 +372,11 @@ export const GUEST_I18N = {
     "tracker.nudgeRetry": "याद दिलाया · {{count}} मिनट बाद फिर भेजें",
     "tracker.nudgeUnlocks": "{{count}} मिनट बाद याद दिला सकते हैं",
     "tracker.notePrefix": "नोट: ",
+    "tracker.approxEta": "अनुमानित {{range}} मिनट",
+    "tracker.etaDisclaimer": "यह अनुमानित समय है — भीड़ के समय थोड़ा बदल सकता है।",
+    "tracker.queuedBusy": "कतार में · किचन व्यस्त",
+    "tracker.removedNote": "आइटम हटाया गया ({{reason}}) — बिल अपने-आप अपडेट हो गया।",
+    "tracker.removedPrefix": "हटाया गया: ",
 
     // Self Check-in QR
     "sc.eyebrowSelect": "चरण 1 / 2 · अपना कमरा चुनें",

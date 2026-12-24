@@ -3,6 +3,7 @@
 import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   computeNudgeCountdown,
+  formatApproxEtaRange,
   formatInr,
   formatMorningSlotLabel,
   type GuestOrderStatusItemDto,
@@ -83,14 +84,18 @@ export function GuestOrderTracker({
       <div className="space-y-3">
         {orders.map((order) => {
           const stepIdx = getStepIndex(order.status);
+          const etaMins = order.eta_minutes ?? 20;
           const countdown = computeNudgeCountdown(
             order.created_at,
             order.last_nudged_at,
             nowMs,
+            etaMins,
           );
-          const showNudgeSection =
+          const showEta =
             order.delivery_mode === "live" &&
             (order.status === "new" || order.status === "preparing");
+          const showNudgeSection = showEta;
+          const removedItems = order.removed_items ?? [];
           const canTriggerNudge = order.can_nudge && nudgingOrderId !== order.id;
 
           return (
@@ -109,11 +114,29 @@ export function GuestOrderTracker({
                       {formatMorningSlotLabel(order.scheduled_slot)}
                     </span>
                   ) : null}
+                  {order.is_held && showEta ? (
+                    <span className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
+                      {tGuest(lang, "tracker.queuedBusy")}
+                    </span>
+                  ) : null}
                 </div>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#0D0D0D]">
                   {order.total_amount > 0 ? formatInr(order.total_amount) : "FREE"}
                 </span>
               </div>
+
+              {showEta ? (
+                <div className="mb-2 border border-[#D97706] bg-[#FFFBEB] px-2.5 py-1.5">
+                  <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] text-[#92400E]">
+                    {tGuest(lang, "tracker.approxEta", {
+                      range: formatApproxEtaRange(etaMins),
+                    })}
+                  </p>
+                  <p className="text-[10px] text-[#78350F] mt-0.5">
+                    {tGuest(lang, "tracker.etaDisclaimer")}
+                  </p>
+                </div>
+              ) : null}
 
               {order.items.length > 0 ? (
                 <ul className="text-[13px] text-[#0D0D0D] space-y-0.5 mb-2">
@@ -126,6 +149,25 @@ export function GuestOrderTracker({
                     </li>
                   ))}
                 </ul>
+              ) : null}
+
+              {removedItems.length > 0 ? (
+                <div className="mb-2 border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5">
+                  {removedItems.map((rm, rIdx) => (
+                    <p
+                      key={`${order.id}-rm-${rIdx}`}
+                      className="text-[11px] text-[#991B1B] line-through"
+                    >
+                      {tGuest(lang, "tracker.removedPrefix")}
+                      {rm.quantity}x {rm.name}
+                    </p>
+                  ))}
+                  <p className="text-[10px] font-semibold text-[#92400E] mt-0.5">
+                    {tGuest(lang, "tracker.removedNote", {
+                      reason: removedItems[0]?.reason ?? "Out of stock",
+                    })}
+                  </p>
+                </div>
               ) : null}
 
               {order.note ? (

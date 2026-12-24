@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ArrowRight, ChevronDown, Moon, QrCode, Sun, Volume2, VolumeX } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, ChevronDown, Clock, Moon, QrCode, Sun, Volume2, VolumeX } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -25,6 +25,7 @@ import { AdSlot } from "../../components/AdSlot";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
+import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { RoomOperationalDrawer } from "../../components/RoomOperationalDrawer";
@@ -67,6 +68,7 @@ export default function OwnerHomeScreen() {
   const [alertScope, setAlertScope] = useState<OwnerAlertScope>("owner_only");
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [checkinQrOpen, setCheckinQrOpen] = useState(false);
+  const [delayModalOpen, setDelayModalOpen] = useState(false);
   const [nightConfirmOpen, setNightConfirmOpen] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -368,6 +370,28 @@ export default function OwnerHomeScreen() {
 
             <View style={styles.headerIcons}>
               <LanguageToggle variant="dark" />
+              <Pressable
+                onPress={() => setDelayModalOpen(true)}
+                style={[
+                  styles.delayPill,
+                  (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+                ]}
+              >
+                <Clock
+                  size={11}
+                  color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+                />
+                <Text
+                  style={[
+                    styles.delayPillText,
+                    (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+                  ]}
+                >
+                  {(payload?.kitchen_delay_minutes ?? 0) > 0
+                    ? `+${payload?.kitchen_delay_minutes ?? 0}M`
+                    : `${payload?.base_prep_minutes ?? 20}M`}
+                </Text>
+              </Pressable>
               <Pressable
                 onPress={() => setNightConfirmOpen(true)}
                 style={[
@@ -816,6 +840,15 @@ export default function OwnerHomeScreen() {
         }}
         onDecline={() => setNightConfirmOpen(false)}
       />
+
+      <KitchenDelayModal
+        visible={delayModalOpen}
+        hotelId={activeHotelId}
+        currentDelayMinutes={payload?.kitchen_delay_minutes ?? 0}
+        basePrepMinutes={payload?.base_prep_minutes ?? 20}
+        onUpdated={loadHome}
+        onClose={() => setDelayModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -1203,5 +1236,25 @@ const styles = StyleSheet.create({
   roomStatusFlagged: {
     fontFamily: "JetBrainsMono_700Bold",
     color: SARAI_COLORS.crimsonBg,
+  },
+  delayPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    height: 34,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.hairlineDark,
+    backgroundColor: SARAI_COLORS.surfaceDark,
+  },
+  delayPillBusy: {
+    borderColor: "#D97706",
+    backgroundColor: "#451A03",
+  },
+  delayPillText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#FFFFFF",
+    fontVariant: ["tabular-nums"],
   },
 });

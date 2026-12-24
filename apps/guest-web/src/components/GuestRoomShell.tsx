@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   WAITER_QUICK_NOTES,
   clearCachedGuestSession,
+  formatApproxEtaRange,
   readCachedGuestSession,
   safeUuid,
   splitCartByDepartment,
@@ -45,6 +46,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
   const [staleSession, setStaleSession] = useState(false);
   const [acceptingLiveOrders, setAcceptingLiveOrders] = useState(
     initialData.accepting_live_orders,
+  );
+  const [basePrepMinutes, setBasePrepMinutes] = useState(
+    initialData.base_prep_minutes ?? 20,
+  );
+  const [kitchenDelayMinutes, setKitchenDelayMinutes] = useState(
+    initialData.kitchen_delay_minutes ?? 0,
   );
   const [sponsor, setSponsor] = useState<GuestPostOrderSponsorDto | null>(
     initialData.post_order_sponsor,
@@ -167,6 +174,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         const data = (await res.json()) as GuestOrderStatusResponseDto;
         setTrackedOrders(data.orders);
         setAcceptingLiveOrders(data.accepting_live_orders);
+        if (typeof data.base_prep_minutes === "number") {
+          setBasePrepMinutes(data.base_prep_minutes);
+        }
+        if (typeof data.kitchen_delay_minutes === "number") {
+          setKitchenDelayMinutes(data.kitchen_delay_minutes);
+        }
         setSponsor(data.post_order_sponsor);
         setNowMs(Date.now());
       } catch {
@@ -759,6 +772,23 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
               </button>
             </div>
           </div>
+
+          {/* Kitchen Busy Delay Banner (Blinkit/Swiggy style) */}
+          {acceptingLiveOrders && kitchenDelayMinutes > 0 ? (
+            <div
+              data-testid="kitchen-busy-banner"
+              className="mt-3 border border-[#D97706] bg-[#451A03] px-3.5 py-2.5"
+            >
+              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#FCD34D]">
+                {tGuest(lang, "room.kitchenBusyHeading", { mins: kitchenDelayMinutes })}
+              </p>
+              <p className="text-[11px] text-[#FEF3C7] leading-[1.4] mt-0.5">
+                {tGuest(lang, "room.kitchenBusySub", {
+                  range: formatApproxEtaRange(basePrepMinutes + kitchenDelayMinutes),
+                })}
+              </p>
+            </div>
+          ) : null}
 
           {/* Night Lock Banner + Empty Morning Slot Fallback */}
           {!acceptingLiveOrders ? (
