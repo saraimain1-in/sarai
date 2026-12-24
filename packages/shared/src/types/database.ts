@@ -65,6 +65,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"app_runtime_config": {
+                  Row: {
+                    "key": string,"updated_at": string,"value": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "key": string,"updated_at"?: string,"value": string
+                  }
+                  Update: {
+                    "key"?: string,"updated_at"?: string,"value"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"bookings": {
                   Row: {
                     "advance_paid": number,"advance_payment_mode": Database["public"]['Enums']["payment_mode"],"check_in_date": string,"client_recorded_at": string,"created_at": string,"created_by": string,"expected_arrival_time": string | null,"guest_name": string,"guest_phone_e164": string,"hotel_id": string,"id": string,"is_backfilled": boolean,"mutation_uuid": string | null,"notes": string | null,"planned_checkout_date": string,"quoted_tariff": number,"room_id": string | null,"server_received_at": string,"source": Database["public"]['Enums']["stay_source"],"status": Database["public"]['Enums']["booking_status"]
@@ -262,6 +276,20 @@ isOneToOne: false
       referencedRelation: "users"
       referencedColumns: ["id"]
     }
+                  ]
+                },"kyc_deletion_queue": {
+                  Row: {
+                    "deleted_at": string | null,"path": string,"queued_at": string,"reason": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "deleted_at"?: string | null,"path": string,"queued_at"?: string,"reason"?: string
+                  }
+                  Update: {
+                    "deleted_at"?: string | null,"path"?: string,"queued_at"?: string,"reason"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"menu_categories": {
                   Row: {
@@ -814,6 +842,9 @@ isOneToOne: false
 "_filter_morning_slots":
 { Args: { "p_checkout_cutoff": string }; Returns: Json
                            },
+"_fire_dispatch_notifications_http":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "_fmt_utc_iso":
 { Args: { "p_ts": string }; Returns: string
                            },
@@ -994,11 +1025,17 @@ isOneToOne: false
 "peek_pairing_code_membership":
 { Args: { "p_pairing_code": string }; Returns: Json
                            },
+"purge_expired_guest_kyc_metadata":
+{ Args: { "p_retention_days"?: number }; Returns: Json
+                           },
 "record_sponsor_event":
 { Args: { "p_campaign_id": string,"p_clicked"?: boolean,"p_hotel_id"?: string,"p_qr_token"?: string }; Returns: Json
                            },
 "regenerate_owner_recovery_code":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"register_device_fcm_token":
+{ Args: { "p_fcm_token": string }; Returns: Json
                            },
 "reject_self_checkin_request":
 { Args: { "p_hotel_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
@@ -1050,6 +1087,12 @@ isOneToOne: false
                            },
 "toggle_order_hold":
 { Args: { "p_hotel_id": string,"p_is_held": boolean,"p_order_id": string }; Returns: Json
+                           },
+"trigger_pending_notification_outbox_sweep":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"unregister_device_fcm_token":
+{ Args: { "p_fcm_token"?: string }; Returns: Json
                            },
 "update_hotel_settings":
 { Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city"?: string,"p_external_place_id"?: string,"p_grace_window_minutes"?: number,"p_hotel_id": string,"p_latitude"?: number,"p_longitude"?: number,"p_name"?: string,"p_place_provider"?: string,"p_reception_phone"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json

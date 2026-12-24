@@ -237,6 +237,10 @@ export function setShowWhenLocked(_enabled: boolean): boolean {
   return true;
 }
 
+export async function getFcmToken(): Promise<string | null> {
+  return null;
+}
+
 export function subscribeAlarmTriggered(
   listener: (payload: AlarmPayload) => void,
 ): () => void {

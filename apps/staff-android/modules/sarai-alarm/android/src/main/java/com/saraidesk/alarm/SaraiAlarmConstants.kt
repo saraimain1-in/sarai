@@ -19,6 +19,8 @@ object SaraiAlarmConstants {
   const val EXTRA_SUBTITLE = "subtitle"
   const val EXTRA_ROOM_LABEL = "roomLabel"
   const val EXTRA_ORDER_ID = "orderId"
+  const val EXTRA_HOTEL_ID = "hotelId"
+  const val EXTRA_ALERT_ID = "alertId"
 
   const val NOTIFICATION_ID = 9401
   const val SCHEDULED_REQUEST_CODE = 9402

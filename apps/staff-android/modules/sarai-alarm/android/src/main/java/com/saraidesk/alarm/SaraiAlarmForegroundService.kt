@@ -53,28 +53,43 @@ class SaraiAlarmForegroundService : Service() {
       ?: "104"
     val orderId = intent?.getStringExtra(SaraiAlarmConstants.EXTRA_ORDER_ID)
       ?: "spike-test"
+    val hotelId = intent?.getStringExtra(SaraiAlarmConstants.EXTRA_HOTEL_ID)?.trim().orEmpty()
+    val alertId = intent?.getStringExtra(SaraiAlarmConstants.EXTRA_ALERT_ID)?.trim().orEmpty()
 
     val channelId = SaraiAlarmConstants.notificationChannelId(logicalChannel)
     val isTripwire = channelId == SaraiAlarmConstants.CHANNEL_OWNER_TRIPWIRE
 
     isRinging = true
-    activePayload = mapOf(
+    val payloadMap = mutableMapOf(
       "channel" to (if (isTripwire) SaraiAlarmConstants.LOGICAL_OWNER_TRIPWIRE else SaraiAlarmConstants.LOGICAL_ORDERS_URGENT),
       "title" to title,
       "subtitle" to subtitle,
       "roomLabel" to roomLabel,
       "orderId" to orderId
     )
+    if (hotelId.isNotEmpty()) {
+      payloadMap["hotelId"] = hotelId
+    }
+    if (alertId.isNotEmpty()) {
+      payloadMap["alertId"] = alertId
+    }
+    activePayload = payloadMap
 
-    val deepLink = Uri.Builder()
+    val deepLinkBuilder = Uri.Builder()
       .scheme("saraidesk")
       .authority("incoming-ring")
-      .appendQueryParameter("channel", activePayload!!["channel"])
+      .appendQueryParameter("channel", payloadMap["channel"])
       .appendQueryParameter("title", title)
       .appendQueryParameter("subtitle", subtitle)
       .appendQueryParameter("roomLabel", roomLabel)
       .appendQueryParameter("orderId", orderId)
-      .build()
+    if (hotelId.isNotEmpty()) {
+      deepLinkBuilder.appendQueryParameter("hotelId", hotelId)
+    }
+    if (alertId.isNotEmpty()) {
+      deepLinkBuilder.appendQueryParameter("alertId", alertId)
+    }
+    val deepLink = deepLinkBuilder.build()
 
     val fullScreenIntent = Intent(Intent.ACTION_VIEW, deepLink).apply {
       setPackage(packageName)

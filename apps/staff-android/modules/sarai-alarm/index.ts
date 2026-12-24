@@ -8,6 +8,8 @@ export interface AlarmPayload {
   subtitle: string;
   roomLabel: string;
   orderId: string;
+  hotelId?: string;
+  alertId?: string;
 }
 
 export interface DeviceReadinessStatus {
@@ -59,6 +61,7 @@ interface SaraiAlarmNativeModule {
   openUnknownSourcesSettings(): boolean;
   openOemAutostartSettings(candidates: OemIntentCandidate[]): OemLaunchResult;
   setShowWhenLocked(enabled: boolean): boolean;
+  getFcmToken(): Promise<string | null>;
 }
 
 const nativeModule =
@@ -138,6 +141,18 @@ export function openOemAutostartSettings(
 
 export function setShowWhenLocked(enabled: boolean): boolean {
   return nativeModule?.setShowWhenLocked(enabled) ?? false;
+}
+
+export async function getFcmToken(): Promise<string | null> {
+  if (!nativeModule?.getFcmToken) {
+    return null;
+  }
+  try {
+    const token = await nativeModule.getFcmToken();
+    return token && token.trim().length > 0 ? token.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeAlarmTriggered(

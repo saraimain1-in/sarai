@@ -17,6 +17,9 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -56,9 +59,51 @@ class SaraiAlarmModule : Module() {
           SaraiAlarmConstants.EXTRA_ORDER_ID,
           payload["orderId"]?.toString() ?: "spike-test"
         )
+        val hotelId = payload["hotelId"]?.toString()?.trim().orEmpty()
+        if (hotelId.isNotEmpty()) {
+          putExtra(SaraiAlarmConstants.EXTRA_HOTEL_ID, hotelId)
+        }
+        val alertId = payload["alertId"]?.toString()?.trim().orEmpty()
+        if (alertId.isNotEmpty()) {
+          putExtra(SaraiAlarmConstants.EXTRA_ALERT_ID, alertId)
+        }
       }
       ContextCompat.startForegroundService(context, serviceIntent)
       true
+    }
+
+    AsyncFunction("getFcmToken") { promise: Promise ->
+      try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+          promise.resolve(SaraiFirebaseMessagingService.getCachedToken(context))
+          return@AsyncFunction
+        }
+
+        FirebaseMessaging.getInstance().token
+          .addOnCompleteListener { task ->
+            if (task.isSuccessful) {
+              val token = task.result?.trim()?.takeIf { it.isNotEmpty() }
+              if (token != null) {
+                try {
+                  context.getSharedPreferences(
+                    SaraiFirebaseMessagingService.PREFS_NAME,
+                    Context.MODE_PRIVATE
+                  )
+                    .edit()
+                    .putString(SaraiFirebaseMessagingService.KEY_LATEST_FCM_TOKEN, token)
+                    .apply()
+                } catch (_: Throwable) {
+                  // Non-fatal cache write error
+                }
+              }
+              promise.resolve(token)
+            } else {
+              promise.resolve(SaraiFirebaseMessagingService.getCachedToken(context))
+            }
+          }
+      } catch (_: Throwable) {
+        promise.resolve(null)
+      }
     }
 
     Function("stopAlarm") {

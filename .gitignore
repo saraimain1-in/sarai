@@ -15,6 +15,7 @@ apps/staff-android/android/
 apps/staff-android/ios/
 apps/staff-android/.expo/
 apps/staff-android/expo-env.d.ts
+apps/staff-android/google-services.json
 
 # Supabase local temp state
 packages/supabase/supabase/.temp/

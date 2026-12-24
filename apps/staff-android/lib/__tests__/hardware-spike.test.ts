@@ -2,8 +2,21 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DeviceReadinessStatus } from "../../modules/sarai-alarm";
+
+vi.mock("../../modules/sarai-alarm", () => ({
+  getFcmToken: vi.fn(async () => null),
+}));
+vi.mock("../supabase", () => ({
+  supabase: { rpc: vi.fn(async () => ({ error: null })) },
+}));
+
+import {
+  clearDeviceFcmToken,
+  resetPushRegistrationCacheForTests,
+  syncDeviceFcmToken,
+} from "../push-registration";
 import {
   DEFAULT_OWNER_TRIPWIRE_PAYLOAD,
   DEFAULT_URGENT_ORDER_PAYLOAD,
@@ -260,9 +273,72 @@ describe("Synthesized alarm WAV assets & CNG config plugin", () => {
     );
     expect(receiver).toBeDefined();
 
+    const fcmService = app.service.find(
+      (s: {
+        $: { "android:name": string; "android:exported": string };
+        "intent-filter"?: Array<{ action: Array<{ $: { "android:name": string } }> }>;
+      }) => s.$["android:name"] === "com.saraidesk.alarm.SaraiFirebaseMessagingService",
+    );
+    expect(fcmService).toBeDefined();
+    expect(fcmService.$["android:exported"]).toBe("false");
+    expect(
+      fcmService["intent-filter"]?.[0]?.action?.[0]?.$["android:name"],
+    ).toBe("com.google.firebase.MESSAGING_EVENT");
+
     // Idempotent second run should not duplicate permissions or services
     const second = plugin.applySaraiAlarmManifest(updated);
-    expect(second.manifest.application[0].service.length).toBe(1);
+    expect(second.manifest.application[0].service.length).toBe(2);
     expect(second.manifest.application[0].receiver.length).toBe(1);
+
+    // Optional google-services.json resolver returns null cleanly when absent
+    expect(plugin.resolveGoogleServicesPath(appRoot, "")).toBeNull();
+  });
+});
+
+describe("FCM push registration lifecycle", () => {
+  it("deduplicates unchanged (userId, token), re-registers on rotation or user switch, and clears on sign-out", async () => {
+    resetPushRegistrationCacheForTests();
+    let currentToken: string | null = "fcm-token-device-abc12345";
+    const registerRpc = vi.fn(async () => ({ error: null }));
+    const unregisterRpc = vi.fn(async () => ({ error: null }));
+    const deps = {
+      getToken: async () => currentToken,
+      registerRpc,
+      unregisterRpc,
+    };
+
+    // First sync registers
+    const first = await syncDeviceFcmToken("user-1", deps);
+    expect(first.synced).toBe(true);
+    expect(registerRpc).toHaveBeenCalledTimes(1);
+    expect(registerRpc).toHaveBeenLastCalledWith("fcm-token-device-abc12345");
+
+    // Repeat with same user + token deduplicates
+    const dup = await syncDeviceFcmToken("user-1", deps);
+    expect(dup.synced).toBe(false);
+    expect(registerRpc).toHaveBeenCalledTimes(1);
+
+    // Token rotation re-registers
+    currentToken = "fcm-token-device-rotated999";
+    const rotated = await syncDeviceFcmToken("user-1", deps);
+    expect(rotated.synced).toBe(true);
+    expect(registerRpc).toHaveBeenCalledTimes(2);
+    expect(registerRpc).toHaveBeenLastCalledWith("fcm-token-device-rotated999");
+
+    // Different user on same device re-registers
+    const user2 = await syncDeviceFcmToken("user-2", deps);
+    expect(user2.synced).toBe(true);
+    expect(registerRpc).toHaveBeenCalledTimes(3);
+
+    // Clear on sign-out calls unregister with cached token and resets dedup cache
+    const cleared = await clearDeviceFcmToken(deps);
+    expect(cleared).toBe(true);
+    expect(unregisterRpc).toHaveBeenCalledTimes(1);
+    expect(unregisterRpc).toHaveBeenLastCalledWith("fcm-token-device-rotated999");
+
+    // Subsequent login re-registers cleanly
+    const afterLogout = await syncDeviceFcmToken("user-2", deps);
+    expect(afterLogout.synced).toBe(true);
+    expect(registerRpc).toHaveBeenCalledTimes(4);
   });
 });

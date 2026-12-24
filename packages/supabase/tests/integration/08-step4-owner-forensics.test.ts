@@ -196,10 +196,10 @@ describe("08 — Step 4 Owner Forensics, Alert Resolution, Whitelist, Multi-Owne
     const ownerClaim = await env.ownerA1.client.rpc("claim_notification_outbox_batch", { p_limit: 5 });
     expect(ownerClaim.error).not.toBeNull();
 
-    // Insert synthetic pending row for Hotel A Owner A1
+    // Insert synthetic pending row for Hotel A Owner A1 with old created_at so batch claiming is deterministic
     const ins = await env.pg.query<{ id: string }>(
-      `INSERT INTO public.notification_outbox (hotel_id, channel, recipient_user_id, payload)
-       VALUES ($1, 'telegram_owner', $2, '{"alert_type":"test_drain"}'::jsonb)
+      `INSERT INTO public.notification_outbox (hotel_id, channel, recipient_user_id, payload, created_at)
+       VALUES ($1, 'telegram_owner', $2, '{"alert_type":"test_drain"}'::jsonb, '2020-01-01T00:00:00Z'::timestamptz)
        RETURNING id`,
       [env.hotelA.hotelId, env.ownerA1.userId],
     );

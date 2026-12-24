@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState, Platform } from "react-native";
 import type { Session } from "@supabase/supabase-js";
+import { clearDeviceFcmToken, syncDeviceFcmToken } from "./push-registration";
 import {
   clearPairedStaffDevice,
   loadPairedStaffDevice,
@@ -159,6 +161,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [fetchProfile]);
 
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId || Platform.OS !== "android") return;
+
+    void syncDeviceFcmToken(userId);
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void syncDeviceFcmToken(userId);
+      }
+    });
+
+    return () => {
+      appStateSub.remove();
+    };
+  }, [session?.user?.id]);
+
   const refreshProfile = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
     setSession(data.session);
@@ -207,6 +225,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      if (Platform.OS === "android") {
+        await clearDeviceFcmToken();
+      }
       await supabase.removeAllChannels();
       await supabase.auth.signOut();
       await clearPairedStaffDevice();

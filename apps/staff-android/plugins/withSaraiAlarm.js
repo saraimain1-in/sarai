@@ -3,7 +3,9 @@ const path = require("node:path");
 const {
   AndroidConfig,
   withAndroidManifest,
+  withAppBuildGradle,
   withDangerousMod,
+  withProjectBuildGradle,
 } = require("expo/config-plugins");
 
 const REQUIRED_PERMISSIONS = [
@@ -95,7 +97,102 @@ function applySaraiAlarmManifest(androidManifest) {
     application.receiver.push(receiverEntry);
   }
 
+  const fcmServiceName = "com.saraidesk.alarm.SaraiFirebaseMessagingService";
+  const existingFcmService = application.service.find(
+    (entry) => entry?.$?.["android:name"] === fcmServiceName,
+  );
+  const fcmServiceEntry = {
+    $: {
+      "android:name": fcmServiceName,
+      "android:enabled": "true",
+      "android:exported": "false",
+    },
+    "intent-filter": [
+      {
+        action: [
+          {
+            $: {
+              "android:name": "com.google.firebase.MESSAGING_EVENT",
+            },
+          },
+        ],
+      },
+    ],
+  };
+  if (existingFcmService) {
+    existingFcmService.$ = fcmServiceEntry.$;
+    existingFcmService["intent-filter"] = fcmServiceEntry["intent-filter"];
+  } else {
+    application.service.push(fcmServiceEntry);
+  }
+
   return androidManifest;
+}
+
+/**
+ * Pure helper exported for Vitest verification of optional google-services.json discovery.
+ */
+function resolveGoogleServicesPath(projectRoot, envPath = process.env.GOOGLE_SERVICES_JSON) {
+  const candidates = [];
+  if (envPath && String(envPath).trim().length > 0) {
+    const trimmed = String(envPath).trim();
+    candidates.push(path.isAbsolute(trimmed) ? trimmed : path.resolve(projectRoot, trimmed));
+  }
+  candidates.push(path.join(projectRoot, "google-services.json"));
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function withOptionalGoogleServices(config) {
+  const withCopy = withDangerousMod(config, [
+    "android",
+    async (modConfig) => {
+      const gsPath = resolveGoogleServicesPath(modConfig.modRequest.projectRoot);
+      if (!gsPath) {
+        return modConfig;
+      }
+      const destPath = path.join(
+        modConfig.modRequest.platformProjectRoot,
+        "app",
+        "google-services.json",
+      );
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.copyFileSync(gsPath, destPath);
+      return modConfig;
+    },
+  ]);
+
+  const withRootGradle = withProjectBuildGradle(withCopy, (modConfig) => {
+    const gsPath = resolveGoogleServicesPath(modConfig.modRequest.projectRoot);
+    if (!gsPath) return modConfig;
+    const contents = modConfig.modResults.contents;
+    if (contents.includes("com.google.gms:google-services")) {
+      return modConfig;
+    }
+    const classpathLine = "classpath('com.google.gms:google-services:4.4.2')";
+    if (/dependencies\s*\{/.test(contents)) {
+      modConfig.modResults.contents = contents.replace(
+        /dependencies\s*\{/,
+        `dependencies {\n        ${classpathLine}`,
+      );
+    }
+    return modConfig;
+  });
+
+  return withAppBuildGradle(withRootGradle, (modConfig) => {
+    const gsPath = resolveGoogleServicesPath(modConfig.modRequest.projectRoot);
+    if (!gsPath) return modConfig;
+    const contents = modConfig.modResults.contents;
+    if (contents.includes("com.google.gms.google-services")) {
+      return modConfig;
+    }
+    modConfig.modResults.contents = `${contents.trimEnd()}\n\napply plugin: 'com.google.gms.google-services'\n`;
+    return modConfig;
+  });
 }
 
 function withSaraiAlarmSounds(config) {
@@ -134,10 +231,11 @@ function withSaraiAlarm(config) {
     modConfig.modResults = applySaraiAlarmManifest(modConfig.modResults);
     return modConfig;
   });
-  return withSaraiAlarmSounds(updated);
+  return withOptionalGoogleServices(withSaraiAlarmSounds(updated));
 }
 
 withSaraiAlarm.applySaraiAlarmManifest = applySaraiAlarmManifest;
+withSaraiAlarm.resolveGoogleServicesPath = resolveGoogleServicesPath;
 withSaraiAlarm.REQUIRED_PERMISSIONS = REQUIRED_PERMISSIONS;
 withSaraiAlarm.SOUND_FILES = SOUND_FILES;
 

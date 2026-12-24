@@ -1,7 +1,8 @@
 // Supabase Edge Function: dispatch-notifications
 // Drains notification_outbox (telegram_owner, fcm_owner, fcm_desk, fcm_kitchen)
-// with atomic FOR UPDATE SKIP LOCKED claiming, retry backoff, and safe local
-// 'release' (no retry_count increment) when credentials are unset.
+// with atomic FOR UPDATE SKIP LOCKED claiming, retry backoff, multi-recipient
+// data-only HIGH-priority FCM V1 wakeups, Google Service Account OAuth2 JWT
+// minting, and safe local 'release' (no retry_count increment) when unset.
 // Also supports authenticated Owner 'test_telegram' ping from Settings.
 
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
@@ -34,15 +35,137 @@ interface ClaimedOutboxRow {
   recipient_user_id: string | null;
   recipient_telegram_chat_id: string | null;
   recipient_fcm_token: string | null;
+  recipient_fcm_tokens?: string[];
   payload: Record<string, unknown>;
   retry_count: number;
 }
+
+interface FcmServiceAccount {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+}
+
+interface CachedFcmAuth {
+  projectId: string;
+  accessToken: string;
+  expiresAtMs: number;
+}
+
+let cachedFcmAuth: CachedFcmAuth | null = null;
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
   });
+}
+
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlEncodeJson(obj: Record<string, unknown>): string {
+  return base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
+}
+
+function pemToPkcs8Bytes(pem: string): Uint8Array {
+  const normalized = pem
+    .replace(/\\n/g, "\n")
+    .replace(/-----BEGIN [A-Z ]+-----/g, "")
+    .replace(/-----END [A-Z ]+-----/g, "")
+    .replace(/\s+/g, "");
+  const binary = atob(normalized);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function getFcmCredentials(): Promise<{ projectId: string; accessToken: string } | null> {
+  const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")?.trim() || "";
+  if (saRaw) {
+    if (cachedFcmAuth && Date.now() < cachedFcmAuth.expiresAtMs) {
+      return {
+        projectId: cachedFcmAuth.projectId,
+        accessToken: cachedFcmAuth.accessToken,
+      };
+    }
+
+    const sa = JSON.parse(saRaw) as FcmServiceAccount;
+    const tokenUri = sa.token_uri?.trim() || "https://oauth2.googleapis.com/token";
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    const header = base64UrlEncodeJson({ alg: "RS256", typ: "JWT" });
+    const claims = base64UrlEncodeJson({
+      iss: sa.client_email,
+      sub: sa.client_email,
+      aud: tokenUri,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      iat: nowSec,
+      exp: nowSec + 3600,
+    });
+    const signingInput = `${header}.${claims}`;
+
+    const key = await crypto.subtle.importKey(
+      "pkcs8",
+      pemToPkcs8Bytes(sa.private_key),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBuffer = await crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      new TextEncoder().encode(signingInput),
+    );
+    const assertion = `${signingInput}.${base64UrlEncodeBytes(new Uint8Array(sigBuffer))}`;
+
+    const tokenRes = await fetch(tokenUri, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      const errText = await tokenRes.text();
+      throw new Error(`FCM_OAUTH_HTTP_${tokenRes.status}: ${errText.slice(0, 180)}`);
+    }
+
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      throw new Error("FCM_OAUTH_MISSING_ACCESS_TOKEN");
+    }
+
+    // Cache minted token for 50 minutes (Google OAuth2 tokens live for 60 minutes)
+    cachedFcmAuth = {
+      projectId: sa.project_id,
+      accessToken: tokenData.access_token,
+      expiresAtMs: Date.now() + 50 * 60_000,
+    };
+
+    return {
+      projectId: cachedFcmAuth.projectId,
+      accessToken: cachedFcmAuth.accessToken,
+    };
+  }
+
+  const projectId = Deno.env.get("FCM_PROJECT_ID")?.trim() || "";
+  const accessToken = Deno.env.get("FCM_ACCESS_TOKEN")?.trim() || "";
+  if (projectId && accessToken) {
+    return { projectId, accessToken };
+  }
+
+  return null;
 }
 
 function formatTelegramMessage(row: ClaimedOutboxRow): string {
@@ -74,22 +197,41 @@ async function sendTelegramMessage(
   }
 }
 
+interface FcmSendResult {
+  ok: boolean;
+  permanent: boolean;
+  error?: string;
+}
+
+function isPermanentFcmError(status: number, bodyText: string): boolean {
+  return (
+    status === 404 ||
+    bodyText.includes("UNREGISTERED") ||
+    bodyText.includes("INVALID_ARGUMENT")
+  );
+}
+
+/**
+ * Sends a HIGH-priority data-only FCM V1 message so Android always invokes
+ * SaraiFirebaseMessagingService.onMessageReceived even when the app is killed
+ * or the phone is locked in Doze mode.
+ */
 async function sendFcmV1Message(
   projectId: string,
   accessToken: string,
   fcmToken: string,
   row: ClaimedOutboxRow,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<FcmSendResult> {
   const isOwnerTripwire = row.channel === "fcm_owner";
-  const channelId = isOwnerTripwire ? "owner_tripwire_v1" : "orders_urgent_v1";
+  const roomLabel = String(row.payload.room_label ?? "");
   const title = isOwnerTripwire
     ? `${row.hotel_name} — ${String(row.payload.alert_type ?? "ALERT").replaceAll("_", " ").toUpperCase()}`
-    : `${row.hotel_name} — Room ${String(row.payload.room_label ?? "")}`;
-  const body =
+    : `${row.hotel_name} — Room ${roomLabel}`;
+  const subtitle =
     typeof row.payload.summary === "string"
       ? row.payload.summary
       : isOwnerTripwire
-        ? `Check Room ${String(row.payload.room_label ?? "—")} in Sarai Desk`
+        ? `Check Room ${roomLabel || "—"} in Sarai Desk`
         : "New incoming room request";
 
   try {
@@ -104,20 +246,18 @@ async function sendFcmV1Message(
         body: JSON.stringify({
           message: {
             token: fcmToken,
-            notification: { title, body },
             data: {
               channel: isOwnerTripwire ? "owner_tripwire" : "orders_urgent",
-              hotelId: row.hotel_id,
-              alertId: row.alert_id ?? "",
-              orderId: row.order_id ?? "",
-              roomLabel: String(row.payload.room_label ?? ""),
+              title: String(title),
+              subtitle: String(subtitle),
+              hotelId: String(row.hotel_id),
+              alertId: String(row.alert_id ?? ""),
+              orderId: String(row.order_id ?? ""),
+              roomLabel: String(roomLabel),
             },
             android: {
               priority: "HIGH",
-              notification: {
-                channel_id: channelId,
-                sound: isOwnerTripwire ? "owner_tripwire_chime" : "orders_urgent_chime",
-              },
+              ttl: "60s",
             },
           },
         }),
@@ -125,11 +265,19 @@ async function sendFcmV1Message(
     );
     if (!res.ok) {
       const errText = await res.text();
-      return { ok: false, error: `FCM_HTTP_${res.status}: ${errText.slice(0, 180)}` };
+      return {
+        ok: false,
+        permanent: isPermanentFcmError(res.status, errText),
+        error: `FCM_HTTP_${res.status}: ${errText.slice(0, 180)}`,
+      };
     }
-    return { ok: true };
+    return { ok: true, permanent: false };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message.slice(0, 180) : "FCM_FETCH_ERROR" };
+    return {
+      ok: false,
+      permanent: false,
+      error: err instanceof Error ? err.message.slice(0, 180) : "FCM_FETCH_ERROR",
+    };
   }
 }
 
@@ -170,8 +318,6 @@ Deno.serve(async (req: Request) => {
   });
 
   const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim() || "";
-  const fcmProjectId = Deno.env.get("FCM_PROJECT_ID")?.trim() || "";
-  const fcmAccessToken = Deno.env.get("FCM_ACCESS_TOKEN")?.trim() || "";
 
   // Mode A: Owner test Telegram ping
   if (parsed.data.mode === "test_telegram") {
@@ -256,6 +402,22 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(200, { claimed: 0, sent: 0, released: 0, retried: 0, failed: 0 });
   }
 
+  let fcmCreds: { projectId: string; accessToken: string } | null = null;
+  let fcmCredsAttempted = false;
+  let fcmCredsError: string | null = null;
+
+  async function resolveFcmCredsOnce(): Promise<{ projectId: string; accessToken: string } | null> {
+    if (fcmCredsAttempted) return fcmCreds;
+    fcmCredsAttempted = true;
+    try {
+      fcmCreds = await getFcmCredentials();
+    } catch (err) {
+      fcmCredsError = err instanceof Error ? err.message.slice(0, 180) : "FCM_AUTH_ERROR";
+      fcmCreds = null;
+    }
+    return fcmCreds;
+  }
+
   let sent = 0;
   let released = 0;
   let retried = 0;
@@ -266,7 +428,7 @@ Deno.serve(async (req: Request) => {
     if (row.channel === "telegram_owner") {
       if (!telegramBotToken) {
         sawUnconfigured = true;
-        // Refinement 1: release back to 'pending' WITHOUT incrementing retry_count
+        // Release back to 'pending' WITHOUT incrementing retry_count
         await adminClient.rpc("mark_notification_outbox_result", {
           p_outbox_id: row.id,
           p_status: "release",
@@ -309,19 +471,36 @@ Deno.serve(async (req: Request) => {
     }
 
     // FCM channels (fcm_owner, fcm_desk, fcm_kitchen)
-    if (!fcmProjectId || !fcmAccessToken) {
-      sawUnconfigured = true;
-      // Refinement 1: release back to 'pending' WITHOUT incrementing retry_count
-      await adminClient.rpc("mark_notification_outbox_result", {
-        p_outbox_id: row.id,
-        p_status: "release",
-        p_error: "FCM_NOT_CONFIGURED",
-      });
-      released += 1;
+    const creds = await resolveFcmCredsOnce();
+    if (!creds) {
+      if (fcmCredsError) {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "retry",
+          p_error: fcmCredsError,
+        });
+        retried += 1;
+      } else {
+        sawUnconfigured = true;
+        // Release back to 'pending' WITHOUT incrementing retry_count
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "release",
+          p_error: "FCM_NOT_CONFIGURED",
+        });
+        released += 1;
+      }
       continue;
     }
 
-    if (!row.recipient_fcm_token) {
+    const tokens =
+      Array.isArray(row.recipient_fcm_tokens) && row.recipient_fcm_tokens.length > 0
+        ? row.recipient_fcm_tokens
+        : row.recipient_fcm_token
+          ? [row.recipient_fcm_token]
+          : [];
+
+    if (tokens.length === 0) {
       await adminClient.rpc("mark_notification_outbox_result", {
         p_outbox_id: row.id,
         p_status: "failed",
@@ -331,20 +510,29 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
-    const res = await sendFcmV1Message(fcmProjectId, fcmAccessToken, row.recipient_fcm_token, row);
-    if (res.ok) {
+    const results = await Promise.all(
+      tokens.map((tok) => sendFcmV1Message(creds.projectId, creds.accessToken, tok, row)),
+    );
+    const anyOk = results.some((r) => r.ok);
+    if (anyOk) {
       await adminClient.rpc("mark_notification_outbox_result", {
         p_outbox_id: row.id,
         p_status: "sent",
       });
       sent += 1;
     } else {
+      const allPermanent = results.every((r) => r.permanent);
+      const firstErr = results.find((r) => r.error)?.error ?? "FCM_ERROR";
       await adminClient.rpc("mark_notification_outbox_result", {
         p_outbox_id: row.id,
-        p_status: "retry",
-        p_error: res.error ?? "FCM_ERROR",
+        p_status: allPermanent ? "failed" : "retry",
+        p_error: firstErr,
       });
-      retried += 1;
+      if (allPermanent) {
+        failed += 1;
+      } else {
+        retried += 1;
+      }
     }
   }
 
