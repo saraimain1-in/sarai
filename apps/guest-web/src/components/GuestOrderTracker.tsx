@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   computeNudgeCountdown,
@@ -19,9 +20,12 @@ interface GuestOrderTrackerProps {
   refreshing: boolean;
   nudgingOrderId: string | null;
   nudgeFeedback: Record<string, string>;
+  contestingOrderId?: string | null;
+  contestFeedback?: Record<string, string>;
   nowMs: number;
   onRefresh: () => void;
   onNudge: (orderId: string) => void;
+  onContest?: (orderId: string, reason: string) => void;
   onBrowseMenu?: () => void;
 }
 
@@ -52,11 +56,16 @@ export function GuestOrderTracker({
   refreshing,
   nudgingOrderId,
   nudgeFeedback,
+  contestingOrderId = null,
+  contestFeedback = {},
   nowMs,
   onRefresh,
   onNudge,
+  onContest,
   onBrowseMenu,
 }: GuestOrderTrackerProps) {
+  const [openContestId, setOpenContestId] = useState<string | null>(null);
+  const [contestDraft, setContestDraft] = useState("");
   if (orders.length === 0) {
     return (
       <section
@@ -136,6 +145,11 @@ export function GuestOrderTracker({
                   <span className="inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 bg-[#0A0A0A] text-white">
                     {formatKindLabel(lang, order)}
                   </span>
+                  {order.source === "staff_manual" ? (
+                    <span className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#F4F4F5] text-[#0D0D0D] border border-[#0D0D0D]">
+                      {tGuest(lang, "tracker.addedByDesk")}
+                    </span>
+                  ) : null}
                   {order.delivery_mode === "morning_scheduled" && order.scheduled_slot ? (
                     <span className="ml-1.5 inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
                       {formatMorningSlotLabel(order.scheduled_slot)}
@@ -274,6 +288,113 @@ export function GuestOrderTracker({
                   {nudgeFeedback[order.id] ? (
                     <p className="mt-1.5 text-[11px] font-semibold text-[#15803D]">
                       {nudgeFeedback[order.id]}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Contest / Dispute state or expandable form */}
+              {order.contest_status === "contested" ? (
+                <div className="mt-2.5 border border-[#B91C1C] bg-[#FEF2F2] px-2.5 py-2">
+                  <p className="font-mono-tabular text-[10px] font-bold uppercase text-[#991B1B]">
+                    {tGuest(lang, "tracker.contestedBadge")}
+                  </p>
+                  {order.contest_reason ? (
+                    <p className="text-[11px] text-[#7F1D1D] mt-0.5">
+                      {order.contest_reason}
+                    </p>
+                  ) : null}
+                </div>
+              ) : order.contest_status === "resolved_cancelled" ? (
+                <p className="mt-2.5 font-mono-tabular text-[10px] font-bold uppercase text-[#15803D] border border-[#15803D] bg-[#F0FDF4] px-2.5 py-1.5">
+                  {tGuest(lang, "tracker.resolvedCancelled")}
+                  {order.contest_resolution_note ? ` · ${order.contest_resolution_note}` : ""}
+                </p>
+              ) : order.contest_status === "resolved_kept" ? (
+                <p className="mt-2.5 font-mono-tabular text-[10px] font-bold uppercase text-[#52525B] border border-[#D4D4D8] bg-[#F4F4F5] px-2.5 py-1.5">
+                  {tGuest(lang, "tracker.resolvedKept")}
+                  {order.contest_resolution_note ? ` · ${order.contest_resolution_note}` : ""}
+                </p>
+              ) : onContest && order.status !== "cancelled" && order.total_amount > 0 ? (
+                <div className="mt-2.5 pt-2 border-t border-[#EBEBEB]">
+                  {openContestId === order.id ? (
+                    <div className="space-y-2">
+                      <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] text-[#0D0D0D]">
+                        {tGuest(lang, "tracker.contestTitle")}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            tGuest(lang, "tracker.contestQuick1"),
+                            tGuest(lang, "tracker.contestQuick2"),
+                            tGuest(lang, "tracker.contestQuick3"),
+                          ] as const
+                        ).map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => setContestDraft(q)}
+                            className={`px-2 py-1 border text-[10px] font-semibold ${
+                              contestDraft === q
+                                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
+                                : "bg-white text-[#0D0D0D] border-[#D4D4D8]"
+                            }`}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={240}
+                        value={contestDraft}
+                        onChange={(e) => setContestDraft(e.target.value)}
+                        placeholder={tGuest(lang, "tracker.contestPlaceholder")}
+                        className="w-full h-9 px-2.5 border border-[#0D0D0D] text-[12px] text-[#0D0D0D] focus:outline-none"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={contestingOrderId === order.id || contestDraft.trim().length < 2}
+                          onClick={() => {
+                            onContest(order.id, contestDraft.trim());
+                            setOpenContestId(null);
+                            setContestDraft("");
+                          }}
+                          className="flex-1 h-9 bg-[#991B1B] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] disabled:opacity-50"
+                        >
+                          {contestingOrderId === order.id
+                            ? tGuest(lang, "tracker.contestSending")
+                            : tGuest(lang, "tracker.contestSend")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenContestId(null);
+                            setContestDraft("");
+                          }}
+                          className="h-9 px-3 border border-[#D4D4D8] text-[10px] font-mono-tabular font-bold uppercase text-[#52525B]"
+                        >
+                          {tGuest(lang, "room.cancel")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`contest-btn-${order.id}`}
+                      onClick={() => {
+                        setOpenContestId(order.id);
+                        setContestDraft("");
+                      }}
+                      className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] text-[#991B1B] underline underline-offset-2"
+                    >
+                      {tGuest(lang, "tracker.contestBtn")}
+                    </button>
+                  )}
+                  {contestFeedback[order.id] ? (
+                    <p className="mt-1 text-[11px] font-semibold text-[#92400E]">
+                      {contestFeedback[order.id]}
                     </p>
                   ) : null}
                 </div>

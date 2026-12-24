@@ -53,6 +53,7 @@ import {
 } from "../lib/staff-checkin-validation";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
+import { ManualOrderModal } from "./ManualOrderModal";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import {
   OrderActionsModal,
@@ -194,6 +195,7 @@ export function RoomOperationalDrawer({
   const [notice, setNotice] = useState<string | null>(null);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
 
   // Vacant tabs
   const [vacantTab, setVacantTab] = useState<"checkin" | "booking">("checkin");
@@ -1293,11 +1295,35 @@ export function RoomOperationalDrawer({
 
               {occTab === "orders" ? (
                 <View style={{ gap: 8 }}>
+                  {detail?.active_stay ? (
+                    <Pressable
+                      onPress={() => setManualOrderOpen(true)}
+                      style={[
+                        styles.deliverBtn,
+                        {
+                          backgroundColor: SARAI_COLORS.canvasDark,
+                          marginTop: 0,
+                          marginBottom: 4,
+                        },
+                      ]}
+                    >
+                      <Text style={styles.deliverBtnText}>{t("manual.openBtn")}</Text>
+                    </Pressable>
+                  ) : null}
                   {(detail?.room_orders ?? []).length === 0 ? (
                     <Text style={styles.muted}>No orders placed for this stay yet.</Text>
                   ) : (
                     (detail?.room_orders ?? []).map((ord) => (
-                      <View key={ord.id} style={styles.orderCard}>
+                      <View
+                        key={ord.id}
+                        style={[
+                          styles.orderCard,
+                          ord.contest_status === "contested" && {
+                            borderColor: SARAI_COLORS.crimsonBg,
+                            borderWidth: 1.5,
+                          },
+                        ]}
+                      >
                         <View style={styles.orderTop}>
                           <Text style={styles.orderDept}>
                             {ord.department === "room_service" ? "RM SVC" : "KITCHEN"} ·{" "}
@@ -1308,6 +1334,30 @@ export function RoomOperationalDrawer({
                           </Text>
                           <Text style={styles.orderAmt}>₹{ord.total_amount}</Text>
                         </View>
+                        {ord.source === "staff_manual" ? (
+                          <View
+                            style={[
+                              styles.movedBadge,
+                              { backgroundColor: "#F4F4F5", borderColor: SARAI_COLORS.inkPrimary },
+                            ]}
+                          >
+                            <Text style={[styles.movedBadgeText, { color: SARAI_COLORS.inkPrimary }]}>
+                              {t("manual.badge")}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {ord.contest_status === "contested" ? (
+                          <View
+                            style={[
+                              styles.movedBadge,
+                              { backgroundColor: "#FEF2F2", borderColor: SARAI_COLORS.crimsonBg },
+                            ]}
+                          >
+                            <Text style={[styles.movedBadgeText, { color: SARAI_COLORS.crimsonBg }]}>
+                              {t("contest.badge")}: {ord.contest_reason ?? ""}
+                            </Text>
+                          </View>
+                        ) : null}
                         {ord.is_held ? (
                           <View style={styles.movedBadge}>
                             <Text style={styles.movedBadgeText}>{t("kds.heldBadge")}</Text>
@@ -1363,6 +1413,9 @@ export function RoomOperationalDrawer({
                                   deliveryMode: ord.delivery_mode,
                                   etaMinutes: ord.eta_minutes ?? null,
                                   isHeld: Boolean(ord.is_held),
+                                  source: ord.source,
+                                  contestStatus: ord.contest_status,
+                                  contestReason: ord.contest_reason,
                                   items: ord.items,
                                 })
                               }
@@ -1674,6 +1727,78 @@ export function RoomOperationalDrawer({
 
               {occTab === "checkout" ? (
                 <View style={styles.sectionBox}>
+                  {detail?.billing_summary ? (
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: SARAI_COLORS.inkPrimary,
+                        backgroundColor: "#FAFAFA",
+                        padding: 12,
+                        marginBottom: 14,
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                        <Text style={[styles.label, { marginBottom: 0 }]}>{t("bill.title")}</Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 8, color: SARAI_COLORS.inkSecondary }}>
+                          {t("bill.nonGst")}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          {t("bill.roomStay", {
+                            nights: detail.billing_summary.nights,
+                            rate: stay.nightly_tariff,
+                          })}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{detail.billing_summary.room_tariff_total}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          {t("bill.deliveredOrders", {
+                            count: detail.billing_summary.delivered_orders_count,
+                          })}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{detail.billing_summary.delivered_orders_total}
+                        </Text>
+                      </View>
+                      {detail.billing_summary.pending_orders_count > 0 ? (
+                        <Text style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: "#92400E" }}>
+                          {t("bill.pendingNote", {
+                            count: detail.billing_summary.pending_orders_count,
+                            amt: detail.billing_summary.pending_orders_total,
+                          })}
+                        </Text>
+                      ) : null}
+                      {detail.billing_summary.contested_orders_count > 0 ? (
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.crimsonBg }}>
+                          {t("bill.contestedWarn", {
+                            count: detail.billing_summary.contested_orders_count,
+                          })}
+                        </Text>
+                      ) : null}
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                          {t("bill.advancePaid")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
+                          -₹{detail.billing_summary.advance_paid}
+                        </Text>
+                      </View>
+                      <View style={{ borderTopWidth: 1, borderTopColor: SARAI_COLORS.inkPrimary, paddingTop: 8, marginTop: 2, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: SARAI_COLORS.inkPrimary }}>
+                          {t("bill.balanceDue")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 18, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{detail.billing_summary.estimated_balance_due}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+
                   <Text style={styles.label}>NEXT ROOM STATUS</Text>
                   <View style={styles.chipsWrap}>
                     {(["cleaning", "vacant"] as const).map((s) => (
@@ -3126,6 +3251,19 @@ export function RoomOperationalDrawer({
           }}
           onClose={() => setPhotoPromptSide(null)}
         />
+        <ManualOrderModal
+          visible={manualOrderOpen}
+          hotelId={hotelId}
+          roomId={roomId}
+          roomLabel={roomLabel}
+          menuItems={detail?.hotel_menu_items ?? []}
+          onCreated={async () => {
+            await onMutated();
+            await loadDetail();
+          }}
+          onClose={() => setManualOrderOpen(false)}
+        />
+
         <OrderActionsModal
           visible={Boolean(moreOrderTarget)}
           hotelId={hotelId}

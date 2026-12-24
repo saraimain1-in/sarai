@@ -92,6 +92,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
   const [refreshingOrders, setRefreshingOrders] = useState(false);
   const [nudgingOrderId, setNudgingOrderId] = useState<string | null>(null);
   const [nudgeFeedback, setNudgeFeedback] = useState<Record<string, string>>({});
+  const [contestingOrderId, setContestingOrderId] = useState<string | null>(null);
+  const [contestFeedback, setContestFeedback] = useState<Record<string, string>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const itemsById = useMemo(() => {
@@ -153,7 +155,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
 
   const pollOrderStatuses = useCallback(
     async (orderIds: string[]) => {
-      if (orderIds.length === 0 || staleSession) return;
+      if (staleSession) return;
       setRefreshingOrders(true);
       try {
         const res = await fetch("/api/qr/orders", {
@@ -197,12 +199,14 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     ],
   );
 
-  // Initial fetch + 15s polling when tracked orders exist (paused when tab hidden)
+  // Stay-linked initial fetch + 15s polling (also picks up Desk manual orders!)
   const trackedIdsKey = session?.trackedOrderIds.join(",") ?? "";
   useEffect(() => {
-    if (!sessionHydrated || !trackedIdsKey || staleSession) return;
-    const ids = trackedIdsKey.split(",").filter(Boolean);
+    if (!sessionHydrated || staleSession) return;
+    const ids = trackedIdsKey ? trackedIdsKey.split(",").filter(Boolean) : [];
     void pollOrderStatuses(ids);
+
+    if (ids.length === 0 && activeTab !== "orders") return;
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -210,7 +214,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
       }
     }, 15_000);
     return () => window.clearInterval(intervalId);
-  }, [sessionHydrated, trackedIdsKey, staleSession, pollOrderStatuses]);
+  }, [sessionHydrated, trackedIdsKey, activeTab, staleSession, pollOrderStatuses]);
 
   const executeWifiUnlock = useCallback(
     async (identity: IdentitySubmitValue, existing: CachedGuestSession | null) => {
@@ -586,9 +590,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         ...prev,
         [orderId]: "Front Desk nudged — help is on the way.",
       }));
-      if (session?.trackedOrderIds.length) {
-        void pollOrderStatuses(session.trackedOrderIds);
-      }
+      void pollOrderStatuses(session?.trackedOrderIds ?? []);
     } catch {
       setNudgeFeedback((prev) => ({
         ...prev,
@@ -596,6 +598,46 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
       }));
     } finally {
       setNudgingOrderId(null);
+    }
+  }
+
+  async function handleContestOrder(orderId: string, reason: string) {
+    setContestingOrderId(orderId);
+    try {
+      const res = await fetch("/api/qr/contest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          qr_token: initialData.qr_token,
+          qr_session_version: initialData.qr_session_version,
+          order_id: orderId,
+          reason,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as ApiErrorPayload;
+      if (!res.ok) {
+        if (data.error?.code === "STALE_QR_SESSION") {
+          triggerStaleStayEnd();
+          return;
+        }
+        setContestFeedback((prev) => ({
+          ...prev,
+          [orderId]: data.error?.message ?? "Could not send dispute right now.",
+        }));
+        return;
+      }
+      setContestFeedback((prev) => ({
+        ...prev,
+        [orderId]: "Sent to Reception for review.",
+      }));
+      void pollOrderStatuses(session?.trackedOrderIds ?? []);
+    } catch {
+      setContestFeedback((prev) => ({
+        ...prev,
+        [orderId]: "Network error — please try again.",
+      }));
+    } finally {
+      setContestingOrderId(null);
     }
   }
 
@@ -855,9 +897,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             data-testid="guest-tab-orders"
             onClick={() => {
               setActiveTab("orders");
-              if (session?.trackedOrderIds.length) {
-                void pollOrderStatuses(session.trackedOrderIds);
-              }
+              void pollOrderStatuses(session?.trackedOrderIds ?? []);
             }}
             className={`h-11 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] border-b-2 flex items-center justify-center gap-1.5 transition-colors ${
               activeTab === "orders"
@@ -889,13 +929,14 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             refreshing={refreshingOrders}
             nudgingOrderId={nudgingOrderId}
             nudgeFeedback={nudgeFeedback}
+            contestingOrderId={contestingOrderId}
+            contestFeedback={contestFeedback}
             nowMs={nowMs}
             onRefresh={() => {
-              if (session?.trackedOrderIds.length) {
-                void pollOrderStatuses(session.trackedOrderIds);
-              }
+              void pollOrderStatuses(session?.trackedOrderIds ?? []);
             }}
             onNudge={(orderId) => void handleNudgeOrder(orderId)}
+            onContest={(orderId, reason) => void handleContestOrder(orderId, reason)}
             onBrowseMenu={() => setActiveTab("menu")}
           />
         ) : (

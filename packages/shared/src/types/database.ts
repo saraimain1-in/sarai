@@ -401,17 +401,29 @@ isOneToOne: true
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at": string | null,"eta_minutes": number | null,"hotel_id": string,"id": string,"idempotency_key": string | null,"is_held": boolean,"items": NonNullable<Json>,"last_nudged_at": string | null,"moved_from_room_label": string | null,"note": string | null,"nudge_count": number,"removed_items": NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
+                    "contest_reason": string | null,"contest_resolution_note": string | null,"contest_resolved_at": string | null,"contest_resolved_by": string | null,"contest_status": string,"contested_at": string | null,"created_at": string,"created_by_role": Database["public"]['Enums']["staff_role"] | null,"created_by_user_id": string | null,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at": string | null,"eta_minutes": number | null,"hotel_id": string,"id": string,"idempotency_key": string | null,"is_held": boolean,"items": NonNullable<Json>,"last_nudged_at": string | null,"moved_from_room_label": string | null,"note": string | null,"nudge_count": number,"removed_items": NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"source": string,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "contest_reason"?: string | null,"contest_resolution_note"?: string | null,"contest_resolved_at"?: string | null,"contest_resolved_by"?: string | null,"contest_status"?: string,"contested_at"?: string | null,"created_at"?: string,"created_by_role"?: Database["public"]['Enums']["staff_role"] | null,"created_by_user_id"?: string | null,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"source"?: string,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "contest_reason"?: string | null,"contest_resolution_note"?: string | null,"contest_resolved_at"?: string | null,"contest_resolved_by"?: string | null,"contest_status"?: string,"contested_at"?: string | null,"created_at"?: string,"created_by_role"?: Database["public"]['Enums']["staff_role"] | null,"created_by_user_id"?: string | null,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"source"?: string,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "orders_contest_resolved_by_fkey"
+      columns: ["contest_resolved_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_created_by_user_id_fkey"
+      columns: ["created_by_user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "orders_hotel_id_fkey"
       columns: ["hotel_id"]
 isOneToOne: false
@@ -871,6 +883,9 @@ isOneToOne: false
 "complete_profile_onboarding":
 { Args: { "p_full_name"?: string,"p_phone_e164"?: string,"p_recovery_email"?: string,"p_skip_recovery"?: boolean }; Returns: Json
                            },
+"contest_guest_order":
+{ Args: { "p_order_id": string,"p_qr_session_version": number,"p_qr_token": string,"p_reason": string }; Returns: Json
+                           },
 "create_booking":
 { Args: { "p_advance_paid"?: number,"p_advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"p_check_in_date": string,"p_client_recorded_at"?: string,"p_expected_arrival_time"?: string,"p_guest_name": string,"p_guest_phone_e164": string,"p_hotel_id": string,"p_mutation_uuid"?: string,"p_planned_checkout_date": string,"p_quoted_tariff": number,"p_room_id"?: string,"p_source"?: Database["public"]['Enums']["stay_source"] }; Returns: Json
                            },
@@ -882,6 +897,9 @@ isOneToOne: false
                            },
 "create_hotel_with_rooms":
 { Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city": string,"p_corridor_zone"?: string,"p_external_place_id"?: string,"p_latitude"?: number,"p_longitude"?: number,"p_name": string,"p_place_provider"?: string,"p_reception_phone"?: string,"p_rooms"?: Json,"p_state"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+                           },
+"create_manual_order":
+{ Args: { "p_department"?: Database["public"]['Enums']["order_department"],"p_hotel_id": string,"p_idempotency_key"?: string,"p_initial_status"?: Database["public"]['Enums']["order_status"],"p_items": Json,"p_note"?: string,"p_room_id": string }; Returns: Json
                            },
 "escalate_expired_grace_alerts":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -993,6 +1011,9 @@ isOneToOne: false
                            },
 "resolve_hotel_checkin_qr":
 { Args: { "p_checkin_short_code": string }; Returns: Json
+                           },
+"resolve_order_contest":
+{ Args: { "p_hotel_id": string,"p_note"?: string,"p_order_id": string,"p_resolution": string }; Returns: Json
                            },
 "resolve_owner_alert":
 { Args: { "p_action": string,"p_alert_id": string,"p_hotel_id": string,"p_owner_note"?: string }; Returns: Json

@@ -766,6 +766,16 @@ export default function FrontDeskHomeScreen() {
                       ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
                       : ""}
                   </Text>
+                  {ord.source === "staff_manual" ? (
+                    <Text style={[styles.heldTag, { backgroundColor: "#F4F4F5", color: SARAI_COLORS.inkPrimary }]}>
+                      {t("manual.badge")}
+                    </Text>
+                  ) : null}
+                  {ord.contest_status === "contested" ? (
+                    <Text style={[styles.heldTag, { backgroundColor: "#FEF2F2", color: SARAI_COLORS.crimsonBg }]}>
+                      {t("contest.badge")}: {ord.contest_reason ?? ""}
+                    </Text>
+                  ) : null}
                   {ord.is_held ? (
                     <Text style={styles.heldTag}>{t("kds.heldBadge")}</Text>
                   ) : null}
@@ -800,6 +810,9 @@ export default function FrontDeskHomeScreen() {
                         deliveryMode: ord.delivery_mode,
                         etaMinutes: ord.eta_minutes ?? null,
                         isHeld: Boolean(ord.is_held),
+                        source: ord.source,
+                        contestStatus: ord.contest_status,
+                        contestReason: ord.contest_reason,
                         items: ord.items,
                       })
                     }

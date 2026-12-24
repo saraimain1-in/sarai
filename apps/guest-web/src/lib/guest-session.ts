@@ -8,6 +8,12 @@ export type GuestDepartment = "kitchen" | "room_service";
 export type GuestDeliveryMode = "live" | "morning_scheduled";
 export type GuestDietaryType = "veg" | "non_veg" | "egg";
 export type GuestOrderStatus = "new" | "preparing" | "ready" | "delivered" | "cancelled";
+export type GuestOrderSource = "guest_qr" | "staff_manual";
+export type GuestOrderContestStatus =
+  | "none"
+  | "contested"
+  | "resolved_cancelled"
+  | "resolved_kept";
 export type GuestRequestKind = "food_order" | "room_service_request" | "waiter_call";
 
 export interface GuestPostOrderSponsorDto {
@@ -70,6 +76,10 @@ export interface GuestOrderStatusItemDto {
   delivery_mode: GuestDeliveryMode;
   request_kind: GuestRequestKind;
   status: GuestOrderStatus;
+  source?: GuestOrderSource;
+  contest_status?: GuestOrderContestStatus;
+  contest_reason?: string | null;
+  contest_resolution_note?: string | null;
   scheduled_slot: string | null;
   total_amount: number;
   eta_minutes?: number | null;

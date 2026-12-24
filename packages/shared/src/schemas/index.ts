@@ -493,6 +493,14 @@ const bookingSummarySchema = z.strictObject({
   status: bookingStatusSchema,
 });
 
+export const orderSourceSchema = z.enum(["guest_qr", "staff_manual"]);
+export const orderContestStatusSchema = z.enum([
+  "none",
+  "contested",
+  "resolved_cancelled",
+  "resolved_kept",
+]);
+
 export const removedOrderItemSchema = z.strictObject({
   menu_item_id: z.string().nullable().optional(),
   name: z.string(),
@@ -520,6 +528,10 @@ const deskOrderSummarySchema = z.strictObject({
   moved_from_room_label: z.string().nullable(),
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
+  source: orderSourceSchema.default("guest_qr"),
+  contest_status: orderContestStatusSchema.default("none"),
+  contest_reason: z.string().nullable().default(null),
+  contest_resolution_note: z.string().nullable().default(null),
   total_amount: z.number().nonnegative(),
   eta_minutes: z.number().int().min(5).max(240).nullable().default(null),
   estimated_ready_at: z.iso.datetime().nullable().default(null),
@@ -536,6 +548,10 @@ const kitchenOrderCardSchema = z.strictObject({
   delivery_mode: deliveryModeSchema,
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
+  source: orderSourceSchema.default("guest_qr"),
+  contest_status: orderContestStatusSchema.default("none"),
+  contest_reason: z.string().nullable().default(null),
+  contest_resolution_note: z.string().nullable().default(null),
   note: z.string().nullable(),
   moved_from_room_label: z.string().nullable(),
   eta_minutes: z.number().int().min(5).max(240).nullable().default(null),
@@ -741,6 +757,10 @@ export const roomOperationalDetailSchema = z.strictObject({
       delivery_mode: deliveryModeSchema,
       request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
       status: orderStatusSchema,
+      source: orderSourceSchema.default("guest_qr"),
+      contest_status: orderContestStatusSchema.default("none"),
+      contest_reason: z.string().nullable().default(null),
+      contest_resolution_note: z.string().nullable().default(null),
       total_amount: z.number().nonnegative(),
       note: z.string().nullable(),
       moved_from_room_label: z.string().nullable(),
@@ -753,6 +773,31 @@ export const roomOperationalDetailSchema = z.strictObject({
       created_at: z.iso.datetime(),
     }),
   ),
+  hotel_menu_items: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        name: z.string(),
+        price: z.number().nonnegative(),
+        department: orderDepartmentSchema,
+        is_available: z.boolean(),
+      }),
+    )
+    .default([]),
+  billing_summary: z
+    .strictObject({
+      nights: z.number().int().min(1),
+      room_tariff_total: z.number().nonnegative(),
+      delivered_orders_count: z.number().int().nonnegative(),
+      delivered_orders_total: z.number().nonnegative(),
+      pending_orders_count: z.number().int().nonnegative(),
+      pending_orders_total: z.number().nonnegative(),
+      contested_orders_count: z.number().int().nonnegative(),
+      advance_paid: z.number().nonnegative(),
+      estimated_balance_due: z.number().nonnegative(),
+    })
+    .nullable()
+    .default(null),
   upcoming_bookings: z.array(
     z.strictObject({
       id: z.uuid(),
@@ -889,6 +934,10 @@ export const guestOrderStatusItemSchema = z.strictObject({
   delivery_mode: deliveryModeSchema,
   request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
   status: orderStatusSchema,
+  source: orderSourceSchema.default("guest_qr"),
+  contest_status: orderContestStatusSchema.default("none"),
+  contest_reason: z.string().nullable().default(null),
+  contest_resolution_note: z.string().nullable().default(null),
   scheduled_slot: morningSlotSchema.nullable(),
   total_amount: z.number().nonnegative(),
   items: z.array(
@@ -915,6 +964,13 @@ export const guestOrderStatusRequestSchema = z.strictObject({
   qr_token: z.uuid(),
   qr_session_version: z.number().int().min(1),
   order_ids: z.array(z.uuid()).max(50),
+});
+
+export const guestContestOrderRequestSchema = z.strictObject({
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  order_id: z.uuid(),
+  reason: z.string().trim().min(2).max(240),
 });
 
 export const guestOrderStatusResponseSchema = z.strictObject({

@@ -29,6 +29,9 @@ export interface OrderActionsTarget {
   deliveryMode: "live" | "morning_scheduled";
   etaMinutes: number | null;
   isHeld: boolean;
+  source?: "guest_qr" | "staff_manual";
+  contestStatus?: "none" | "contested" | "resolved_cancelled" | "resolved_kept";
+  contestReason?: string | null;
   items: OrderActionItem[];
 }
 
@@ -66,6 +69,7 @@ export function OrderActionsModal({
   const [removeQty, setRemoveQty] = useState(1);
   const [markMenuOos, setMarkMenuOos] = useState(true);
   const [reason, setReason] = useState("Out of stock");
+  const [contestNote, setContestNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,6 +88,7 @@ export function OrderActionsModal({
     setRemoveQty(1);
     setMarkMenuOos(true);
     setReason("Out of stock");
+    setContestNote("");
     setError(null);
   }, [visible, order]);
 
@@ -186,6 +191,27 @@ export function OrderActionsModal({
     }
   };
 
+  const handleResolveContest = async (resolution: "cancel_order" | "keep_order") => {
+    if (!hotelId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const { error: rpcErr } = await supabase.rpc("resolve_order_contest", {
+        p_hotel_id: hotelId,
+        p_order_id: order.orderId,
+        p_resolution: resolution,
+        p_note: contestNote.trim() || undefined,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+      await onUpdated();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("contest.resolveError"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -236,6 +262,42 @@ export function OrderActionsModal({
           ) : null}
 
           <ScrollView style={{ maxHeight: 470 }} contentContainerStyle={styles.body}>
+            {order.contestStatus === "contested" ? (
+              <View style={styles.contestBox}>
+                <Text style={styles.contestEyebrow}>{t("contest.eyebrow")}</Text>
+                <Text style={styles.contestReason}>
+                  &ldquo;{order.contestReason || t("contest.defaultReason")}&rdquo;
+                </Text>
+                <TextInput
+                  value={contestNote}
+                  onChangeText={setContestNote}
+                  placeholder={t("contest.notePlaceholder")}
+                  placeholderTextColor="#71717A"
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Pressable
+                    disabled={saving}
+                    onPress={() => void handleResolveContest("cancel_order")}
+                    style={[styles.contestCancelBtn, saving && { opacity: 0.6 }]}
+                  >
+                    <Text style={styles.contestCancelBtnText}>
+                      {t("contest.cancelBillBtn")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={saving}
+                    onPress={() => void handleResolveContest("keep_order")}
+                    style={[styles.contestKeepBtn, saving && { opacity: 0.6 }]}
+                  >
+                    <Text style={styles.contestKeepBtnText}>
+                      {t("contest.keepBillBtn")}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
             {tab === "time" && canEditTimeOrHold ? (
               <>
                 <Text style={styles.sub}>{t("orderModal.timeSub")}</Text>
@@ -785,5 +847,53 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 0.6,
     color: SARAI_COLORS.inkPrimary,
+  },
+  contestBox: {
+    borderWidth: 1.5,
+    borderColor: SARAI_COLORS.crimsonBg,
+    backgroundColor: "#FEF2F2",
+    padding: 12,
+    marginBottom: 14,
+  },
+  contestEyebrow: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    letterSpacing: 1.2,
+    color: SARAI_COLORS.crimsonBg,
+    marginBottom: 4,
+  },
+  contestReason: {
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 13,
+    color: "#7F1D1D",
+    marginBottom: 8,
+  },
+  contestCancelBtn: {
+    flex: 1,
+    backgroundColor: SARAI_COLORS.crimsonBg,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contestCancelBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: "#FFFFFF",
+    textAlign: "center",
+  },
+  contestKeepBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contestKeepBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+    textAlign: "center",
   },
 });
