@@ -157,6 +157,16 @@ function buildServices() {
 const children = [];
 let shuttingDown = false;
 
+function cleanupEdgeRuntimeContainer() {
+  try {
+    spawnSync("docker", ["rm", "-f", "supabase_edge_runtime_supabase"], {
+      stdio: "ignore",
+    });
+  } catch {
+    // ignore if Docker or container is absent
+  }
+}
+
 function killChild(child) {
   if (!child.pid) return;
   if (IS_WIN) {
@@ -187,6 +197,9 @@ function shutdown(exitCode = 0) {
   for (const entry of children) {
     killChild(entry.child);
   }
+  if (!skipFunctions) {
+    cleanupEdgeRuntimeContainer();
+  }
   process.stdout.write(
     `${COLORS.dim}Done. Local Supabase remains running (use \`pnpm db:stop\` to stop it).${RESET}\n`,
   );
@@ -206,6 +219,9 @@ async function main() {
 
   const services = buildServices();
   for (const svc of services) {
+    if (svc.name.trim() === "FUNCS") {
+      cleanupEdgeRuntimeContainer();
+    }
     logLine(svc.name, svc.color, `Starting: ${svc.command}`);
     const child = spawn(svc.command, {
       cwd: ROOT_DIR,

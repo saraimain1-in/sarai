@@ -261,7 +261,7 @@ async function searchOsmPhoton(textQuery: string): Promise<PlaceCandidate[] | nu
   try {
     const url = new URL("https://photon.komoot.io/api/");
     url.searchParams.set("q", textQuery);
-    url.searchParams.set("limit", "6");
+    url.searchParams.set("limit", "10");
     url.searchParams.set("bbox", "68.1,6.5,97.4,35.7");
     url.searchParams.set("lang", "en");
 
@@ -283,6 +283,7 @@ async function searchOsmPhoton(textQuery: string): Promise<PlaceCandidate[] | nu
           county?: string;
           state?: string;
           country?: string;
+          countrycode?: string;
         };
       }>;
     };
@@ -293,8 +294,11 @@ async function searchOsmPhoton(textQuery: string): Promise<PlaceCandidate[] | nu
         (f) =>
           Boolean(f.properties?.name) &&
           Array.isArray(f.geometry?.coordinates) &&
-          f.geometry.coordinates.length === 2,
+          f.geometry.coordinates.length === 2 &&
+          (f.properties?.countrycode?.toUpperCase() === "IN" ||
+            f.properties?.country?.toLowerCase() === "india"),
       )
+      .slice(0, 6)
       .map((f) => {
         const p = f.properties!;
         const [lon, lat] = f.geometry!.coordinates!;

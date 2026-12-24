@@ -201,6 +201,10 @@ export function HotelPlaceSearchField({
         </View>
       ) : null}
 
+      {results.length === 0 && !hasPin ? (
+        <Text style={styles.tipText}>{t("place.shareLinkTip")}</Text>
+      ) : null}
+
       {hasPin ? (
         <View style={styles.pinBar}>
           <MapPin size={13} color="#15803D" />
@@ -351,6 +355,13 @@ const styles = StyleSheet.create({
     fontFamily: "PlusJakartaSans_500Medium",
     fontSize: 11,
     color: SARAI_COLORS.inkSecondary,
+  },
+  tipText: {
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 10.5,
+    color: "#71717A",
+    marginTop: 6,
+    lineHeight: 14,
   },
   pinBar: {
     flexDirection: "row",

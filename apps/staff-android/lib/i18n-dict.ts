@@ -577,7 +577,8 @@ export const STAFF_I18N = {
     // Hotel Place Search & Map Pin
     "place.searchLabel": "FIND HOTEL ON MAPS (GOOGLE / OSM)",
     "place.searchPlaceholder": "Search hotel name or paste Google Maps share link...",
-    "place.noResults": "No matching hotel found. Enter details manually below.",
+    "place.noResults": "No matching hotel found. Paste a Google Maps Share link above or enter details manually below.",
+    "place.shareLinkTip": "Tip: For small hotels not on OSM, paste the Google Maps Share link here for an exact pin.",
     "place.unavailable": "Map search unavailable right now — enter details manually below.",
     "place.pinnedBadge": "PINNED: {{coords}} · {{provider}}",
     "place.manualToggle": "Not listed? Enter coordinates manually",
@@ -1158,7 +1159,8 @@ export const STAFF_I18N = {
     // Hotel Place Search & Map Pin
     "place.searchLabel": "मैप पर होटल खोजें (GOOGLE / OSM)",
     "place.searchPlaceholder": "होटल का नाम लिखें या Google Maps शेयर लिंक पेस्ट करें...",
-    "place.noResults": "होटल नहीं मिला। नीचे मैन्युअली विवरण भरें।",
+    "place.noResults": "होटल नहीं मिला। ऊपर Google Maps Share लिंक पेस्ट करें या नीचे मैन्युअली भरें।",
+    "place.shareLinkTip": "टिप: छोटा होटल न मिले तो Google Maps का Share लिंक यहाँ पेस्ट करें — सही पिन लग जाएगा।",
     "place.unavailable": "मैप खोज अभी उपलब्ध नहीं — नीचे मैन्युअली विवरण भरें।",
     "place.pinnedBadge": "पिन सेव: {{coords}} · {{provider}}",
     "place.manualToggle": "सूची में नहीं? मैन्युअली लोकेशन (Lat/Lng) डालें",
