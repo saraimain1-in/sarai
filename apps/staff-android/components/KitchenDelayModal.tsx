@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Check, Clock, X } from "lucide-react-native";
+import { Clock, X } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
@@ -39,7 +39,6 @@ export function KitchenDelayModal({
     currentDelayMinutes > 0 ? String(currentDelayMinutes) : "",
   );
   const [durationMinutes, setDurationMinutes] = useState(60);
-  const [applyToActive, setApplyToActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,7 +47,6 @@ export function KitchenDelayModal({
     setDelayMinutes(currentDelayMinutes);
     setCustomInput(currentDelayMinutes > 0 ? String(currentDelayMinutes) : "");
     setDurationMinutes(60);
-    setApplyToActive(true);
     setError(null);
   }, [visible, currentDelayMinutes]);
 
@@ -82,7 +80,7 @@ export function KitchenDelayModal({
         p_hotel_id: hotelId,
         p_delay_minutes: delayMinutes,
         p_duration_minutes: durationMinutes,
-        p_apply_to_active_orders: delayMinutes > 0 && applyToActive,
+        p_apply_to_active_orders: false,
       });
       if (rpcErr) {
         throw new Error(rpcErr.message);
@@ -147,7 +145,7 @@ export function KitchenDelayModal({
                         active && { color: "#D4D4D8" },
                       ]}
                     >
-                      {mins === 0 ? `${basePrepMinutes}m` : `+${mins}m`}
+                      {mins === 0 ? t("orderModal.clearTime") : `+${mins}m`}
                     </Text>
                   </Pressable>
                 );
@@ -193,28 +191,25 @@ export function KitchenDelayModal({
                     );
                   })}
                 </View>
-
-                <Pressable
-                  onPress={() => setApplyToActive((prev) => !prev)}
-                  style={styles.checkRow}
-                >
-                  <View
-                    style={[
-                      styles.checkbox,
-                      applyToActive && styles.checkboxChecked,
-                    ]}
-                  >
-                    {applyToActive ? <Check size={12} color="#FFFFFF" /> : null}
-                  </View>
-                  <Text style={styles.checkText}>{t("delay.applyToActive")}</Text>
-                </Pressable>
               </>
             ) : null}
 
-            <View style={styles.previewBox}>
+            <View
+              style={[
+                styles.previewBox,
+                delayMinutes === 0 && styles.previewBoxMuted,
+              ]}
+            >
               <Text style={styles.previewEyebrow}>{t("delay.guestPreview")}</Text>
-              <Text style={styles.previewValue}>
-                APPROX. {effectiveEta}–{etaUpper} MINS
+              <Text
+                style={[
+                  styles.previewValue,
+                  delayMinutes === 0 && { color: SARAI_COLORS.inkSecondary },
+                ]}
+              >
+                {delayMinutes === 0
+                  ? t("orderModal.noTimeShown")
+                  : `APPROX. ${effectiveEta}–${etaUpper} MINS`}
               </Text>
             </View>
 
@@ -354,29 +349,6 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkPrimary,
   },
   durChipTextActive: { color: "#FFFFFF" },
-  checkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
-    marginBottom: 10,
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderWidth: 1.5,
-    borderColor: SARAI_COLORS.inkPrimary,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-  },
-  checkboxChecked: { backgroundColor: SARAI_COLORS.canvasDark },
-  checkText: {
-    flex: 1,
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
-  },
   previewBox: {
     backgroundColor: "#FEF3C7",
     borderWidth: 1,
@@ -384,6 +356,10 @@ const styles = StyleSheet.create({
     padding: 10,
     marginTop: 4,
     marginBottom: 12,
+  },
+  previewBoxMuted: {
+    backgroundColor: "#F4F4F5",
+    borderColor: SARAI_COLORS.dividerLight,
   },
   previewEyebrow: {
     fontFamily: "JetBrainsMono_700Bold",
