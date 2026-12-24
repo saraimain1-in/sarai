@@ -1328,7 +1328,10 @@ export function RoomOperationalDrawer({
                           <Text style={styles.orderDept}>
                             {ord.department === "room_service" ? "RM SVC" : "KITCHEN"} ·{" "}
                             {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
-                            {ord.delivery_mode === "live" && ord.eta_minutes != null
+                            {ord.delivery_mode === "live" &&
+                            ord.eta_minutes != null &&
+                            ord.status !== "delivered" &&
+                            ord.status !== "cancelled"
                               ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
                               : ""}
                           </Text>
@@ -1393,17 +1396,15 @@ export function RoomOperationalDrawer({
                         {ord.note ? (
                           <Text style={styles.orderNote}>Note: {ord.note}</Text>
                         ) : null}
-                        {ord.status !== "cancelled" ? (
+                        {ord.status !== "delivered" && ord.status !== "cancelled" ? (
                           <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
-                            {ord.status !== "delivered" ? (
-                              <Pressable
-                                onPress={() => void handleMarkOrderDelivered(ord.id)}
-                                style={[styles.deliverBtn, { flex: 1, marginTop: 0 }]}
-                              >
-                                <Check size={13} color="#FFFFFF" />
-                                <Text style={styles.deliverBtnText}>MARK DELIVERED</Text>
-                              </Pressable>
-                            ) : null}
+                            <Pressable
+                              onPress={() => void handleMarkOrderDelivered(ord.id)}
+                              style={[styles.deliverBtn, { flex: 1, marginTop: 0 }]}
+                            >
+                              <Check size={13} color="#FFFFFF" />
+                              <Text style={styles.deliverBtnText}>MARK DELIVERED</Text>
+                            </Pressable>
                             <Pressable
                               onPress={() =>
                                 setMoreOrderTarget({
@@ -1422,7 +1423,7 @@ export function RoomOperationalDrawer({
                               style={[
                                 styles.deliverBtn,
                                 {
-                                  flex: ord.status !== "delivered" ? 0 : 1,
+                                  flex: 0,
                                   paddingHorizontal: 14,
                                   marginTop: 0,
                                   backgroundColor: "#FFFFFF",
@@ -1441,6 +1442,33 @@ export function RoomOperationalDrawer({
                               </Text>
                             </Pressable>
                           </View>
+                        ) : ord.status === "delivered" &&
+                          ord.contest_status === "contested" ? (
+                          <Pressable
+                            onPress={() =>
+                              setMoreOrderTarget({
+                                orderId: ord.id,
+                                roomLabel,
+                                status: ord.status,
+                                deliveryMode: ord.delivery_mode,
+                                etaMinutes: ord.eta_minutes ?? null,
+                                isHeld: Boolean(ord.is_held),
+                                source: ord.source,
+                                contestStatus: ord.contest_status,
+                                contestReason: ord.contest_reason,
+                                items: ord.items,
+                              })
+                            }
+                            style={[
+                              styles.deliverBtn,
+                              {
+                                backgroundColor: SARAI_COLORS.crimsonBg,
+                                marginTop: 6,
+                              },
+                            ]}
+                          >
+                            <Text style={styles.deliverBtnText}>RESOLVE CONTEST</Text>
+                          </Pressable>
                         ) : null}
                       </View>
                     ))
