@@ -53,6 +53,17 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+// Unlock Web Audio on the user's first pointer/key gesture so Realtime chimes play audibly
+if (typeof window !== "undefined") {
+  const unlockAudio = () => {
+    getAudioContext();
+    window.removeEventListener("pointerdown", unlockAudio);
+    window.removeEventListener("keydown", unlockAudio);
+  };
+  window.addEventListener("pointerdown", unlockAudio, { passive: true });
+  window.addEventListener("keydown", unlockAudio, { passive: true });
+}
+
 function playTone(
   ctx: AudioContext,
   freq: number,

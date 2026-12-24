@@ -28,7 +28,9 @@ import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
 import { formatElapsedLabel, isOrderLateOver20m } from "../../lib/desk-helpers";
+import { clearRingCoordinator } from "../../lib/order-ring-coordinator";
 import { useIncomingOrderAlarm } from "../../lib/order-ring-listener";
+import { stopAlarm } from "../../modules/sarai-alarm";
 import { createUniqueRealtimeChannelName } from "../../lib/realtime";
 import { supabase } from "../../lib/supabase";
 
@@ -47,6 +49,7 @@ export default function KitchenKdsScreen() {
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [delayModalOpen, setDelayModalOpen] = useState(false);
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
+  const [incomingBannerCount, setIncomingBannerCount] = useState(0);
   const [isFocused, setIsFocused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -155,6 +158,9 @@ export default function KitchenKdsScreen() {
     }),
     isForegroundOrdersView: isFocused,
     ordersSnapshot: payload?.live_orders ?? null,
+    onForegroundChime: (count) => {
+      setIncomingBannerCount(count);
+    },
     onReconnect: () => {
       void loadKdsRef.current();
     },
@@ -289,6 +295,25 @@ export default function KitchenKdsScreen() {
       </View>
 
       <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        {incomingBannerCount > 0 ? (
+          <View style={styles.incomingBanner}>
+            <Text style={styles.incomingBannerText}>
+              {incomingBannerCount === 1
+                ? "1 NEW ORDER JUST ARRIVED"
+                : `${incomingBannerCount} NEW ORDERS JUST ARRIVED`}
+            </Text>
+            <Pressable
+              onPress={() => {
+                stopAlarm();
+                clearRingCoordinator();
+                setIncomingBannerCount(0);
+              }}
+              style={styles.incomingBannerBtn}
+            >
+              <Text style={styles.incomingBannerBtnText}>OK</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -561,6 +586,35 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkMutedOnDark,
   },
   lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
+  incomingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: SARAI_COLORS.amberAccent,
+    borderWidth: 1.5,
+    borderColor: "#92400E",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  incomingBannerText: {
+    flex: 1,
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: "#0A0A0A",
+  },
+  incomingBannerBtn: {
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginLeft: 8,
+  },
+  incomingBannerBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 10,
+    color: "#FFFFFF",
+  },
   error: {
     fontFamily: "PlusJakartaSans_600SemiBold",
     fontSize: 12,

@@ -86,7 +86,6 @@ export default function FrontDeskHomeScreen() {
   const [checkinQrOpen, setCheckinQrOpen] = useState(false);
   const [delayModalOpen, setDelayModalOpen] = useState(false);
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -169,13 +168,11 @@ export default function FrontDeskHomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setIsFocused(true);
       void loadDeskRef.current();
       const pollId = setInterval(() => {
         void loadDeskRef.current();
       }, 15_000);
       return () => {
-        setIsFocused(false);
         clearInterval(pollId);
       };
     }, []),
@@ -244,7 +241,6 @@ export default function FrontDeskHomeScreen() {
       muted: alertsMuted,
       acceptingLiveOrders: effectiveAcceptingOrders,
     }),
-    isForegroundOrdersView: isFocused,
     roomLabelsById,
     ordersSnapshot: payload?.orders ?? null,
     onReconnect: () => {

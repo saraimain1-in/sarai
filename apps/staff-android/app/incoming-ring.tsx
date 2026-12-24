@@ -58,6 +58,8 @@ export default function IncomingRingScreen() {
     return () => {
       unsub();
       if (!isTripwire) {
+        stopAlarm();
+        clearRingCoordinator();
         setRingScreenOpen(false);
       }
       setShowWhenLocked(false);
