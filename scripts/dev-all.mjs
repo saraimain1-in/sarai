@@ -141,8 +141,8 @@ function buildServices() {
     const envFilePath = path.join(ROOT_DIR, "packages", "supabase", "supabase", ".env.local");
     const hasEnvFile = fs.existsSync(envFilePath);
     const fnCmd = hasEnvFile
-      ? "pnpm --filter @sarai/supabase exec supabase functions serve --no-verify-jwt --env-file supabase/.env.local"
-      : "pnpm --filter @sarai/supabase exec supabase functions serve --no-verify-jwt";
+      ? "pnpm --filter @sarai/supabase run functions:serve"
+      : "pnpm --filter @sarai/supabase exec -- supabase functions serve --no-verify-jwt";
     services.push({
       name: "FUNCS  ",
       color: COLORS.funcs,
