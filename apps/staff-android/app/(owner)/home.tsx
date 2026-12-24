@@ -355,7 +355,7 @@ export default function OwnerHomeScreen() {
               style={{ flex: 1 }}
             >
               <Text style={styles.locationEyebrow}>
-                {(activeHotel?.city ?? "DHANAULTI").toUpperCase()} ·{" "}
+                {(activeHotel?.city || "HOTEL").toUpperCase()} ·{" "}
                 {payload?.snapshot.total_rooms ?? activeHotel?.total_rooms ?? 0}{" "}
                 ROOMS ·{" "}
                 {payload?.active_season === "peak_season" ? "PEAK" : "OFF"}

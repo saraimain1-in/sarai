@@ -252,7 +252,7 @@ export default function RoomsRatesScreen() {
               style={[styles.input, { marginBottom: 8 }]}
               value={newLabel}
               onChangeText={setNewLabel}
-              placeholder="Room Label (e.g. 111, G5, Pine)"
+              placeholder="Room Label (e.g. 111, G5, Deluxe 1)"
               placeholderTextColor="#A1A1AA"
               maxLength={20}
             />

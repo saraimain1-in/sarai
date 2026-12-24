@@ -34,8 +34,8 @@ export default function CreateHotelScreen() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
-  const [city, setCity] = useState("Dhanaulti");
-  const [stateName, setStateName] = useState("Uttarakhand");
+  const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
   const [address, setAddress] = useState("");
   const [externalPlaceId, setExternalPlaceId] = useState<string | null>(null);
   const [placeProvider, setPlaceProvider] = useState<PlaceProvider | null>(null);
@@ -98,7 +98,7 @@ export default function CreateHotelScreen() {
         return;
       }
       if (city.trim().length < 2) {
-        setError("Enter city or corridor (e.g. Dhanaulti).");
+        setError("Enter your hotel city (e.g. Jaipur, Shimla, Goa).");
         return;
       }
       setStep(2);
@@ -120,7 +120,7 @@ export default function CreateHotelScreen() {
     const parsed = hotelWizardInputSchema.safeParse({
       name,
       city,
-      state: stateName.trim() || "Uttarakhand",
+      state: stateName.trim() || "India",
       corridor_zone: city.trim().toLowerCase(),
       address: address.trim() || undefined,
       wifi_ssid: wifiSsid.trim() || undefined,
@@ -248,16 +248,16 @@ export default function CreateHotelScreen() {
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="Hotel Midway Dhanaulti"
+                placeholder="e.g. Grand Palace Hotel"
                 placeholderTextColor="#A1A1AA"
               />
 
-              <Text style={styles.label}>CITY / CORRIDOR *</Text>
+              <Text style={styles.label}>CITY *</Text>
               <TextInput
                 style={styles.input}
                 value={city}
                 onChangeText={setCity}
-                placeholder="Dhanaulti"
+                placeholder="e.g. Jaipur, Manali, Udaipur"
                 placeholderTextColor="#A1A1AA"
               />
 
@@ -266,7 +266,7 @@ export default function CreateHotelScreen() {
                 style={styles.input}
                 value={address}
                 onChangeText={setAddress}
-                placeholder="Main Chamba Road, Dhanaulti"
+                placeholder="Street, Landmark, Area"
                 placeholderTextColor="#A1A1AA"
               />
 
@@ -277,7 +277,7 @@ export default function CreateHotelScreen() {
                     style={styles.input}
                     value={wifiSsid}
                     onChangeText={setWifiSsid}
-                    placeholder="Midway-5G"
+                    placeholder="Hotel-WiFi"
                     placeholderTextColor="#A1A1AA"
                   />
                 </View>
@@ -311,7 +311,7 @@ export default function CreateHotelScreen() {
                     style={styles.input}
                     value={upiVpa}
                     onChangeText={setUpiVpa}
-                    placeholder="midway@upi"
+                    placeholder="hotel@upi"
                     placeholderTextColor="#A1A1AA"
                     autoCapitalize="none"
                   />

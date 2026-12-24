@@ -44,7 +44,7 @@ export function PostOrderAdSlot({
       className="mt-4 bg-[#121214] border border-[#222226] p-4 text-white"
     >
       <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1.5">
-        SPONSORED · CORRIDOR PARTNER
+        SPONSORED · LOCAL PARTNER
       </p>
       <h3 className="text-[15px] font-bold tracking-[-0.015em] leading-[1.25] mb-1">
         {sponsor.headline}

@@ -238,7 +238,7 @@ export function HotelPlaceSearchField({
                 style={styles.miniInput}
                 value={latDraft}
                 onChangeText={setLatDraft}
-                placeholder="30.4271"
+                placeholder="e.g. 28.6139"
                 placeholderTextColor="#A1A1AA"
                 keyboardType="decimal-pad"
               />
@@ -249,7 +249,7 @@ export function HotelPlaceSearchField({
                 style={styles.miniInput}
                 value={lngDraft}
                 onChangeText={setLngDraft}
-                placeholder="78.2412"
+                placeholder="e.g. 77.2090"
                 placeholderTextColor="#A1A1AA"
                 keyboardType="decimal-pad"
               />

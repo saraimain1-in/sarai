@@ -594,7 +594,7 @@ export default function OwnerMenuScreen() {
                   setDraftSource("starter");
                   setSelectedCategory("ALL");
                   setErrorMessage(null);
-                  setStatusMessage("Loaded 72-item Hill-Station Starter Catalog.");
+                  setStatusMessage("Loaded 72-item Indian Hotel Starter Catalog.");
                 }}
                 style={styles.resetBtn}
               >

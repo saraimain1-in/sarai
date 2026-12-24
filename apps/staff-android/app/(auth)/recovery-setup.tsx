@@ -153,7 +153,7 @@ export default function RecoverySetupScreen() {
                 style={styles.input}
                 value={fullName}
                 onChangeText={setFullName}
-                placeholder="Ashish Belwal"
+                placeholder="Your full name"
                 placeholderTextColor="#A1A1AA"
               />
 
@@ -162,7 +162,7 @@ export default function RecoverySetupScreen() {
                 style={styles.input}
                 value={recoveryEmail}
                 onChangeText={setRecoveryEmail}
-                placeholder="you@hotelmidway.in"
+                placeholder="you@yourhotel.com"
                 placeholderTextColor="#A1A1AA"
                 autoCapitalize="none"
                 keyboardType="email-address"

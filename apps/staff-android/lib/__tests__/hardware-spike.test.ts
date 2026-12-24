@@ -291,7 +291,9 @@ describe("Synthesized alarm WAV assets & CNG config plugin", () => {
     expect(second.manifest.application[0].receiver.length).toBe(1);
 
     // Optional google-services.json resolver returns null cleanly when absent
-    expect(plugin.resolveGoogleServicesPath(appRoot, "")).toBeNull();
+    expect(
+      plugin.resolveGoogleServicesPath(path.join(appRoot, "__no_google_services__"), ""),
+    ).toBeNull();
   });
 });
 
