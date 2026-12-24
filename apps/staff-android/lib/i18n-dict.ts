@@ -573,6 +573,18 @@ export const STAFF_I18N = {
     "photo.retake": "RETAKE",
     "photo.cameraUnavailable": "Camera preview unavailable on this device. Use photo picker instead.",
     "photo.fallbackInput": "OPEN DEVICE CAMERA / FILE",
+
+    // Hotel Place Search & Map Pin
+    "place.searchLabel": "FIND HOTEL ON MAPS (GOOGLE / OSM)",
+    "place.searchPlaceholder": "Search hotel name or paste Google Maps share link...",
+    "place.noResults": "No matching hotel found. Enter details manually below.",
+    "place.unavailable": "Map search unavailable right now — enter details manually below.",
+    "place.pinnedBadge": "PINNED: {{coords}} · {{provider}}",
+    "place.manualToggle": "Not listed? Enter coordinates manually",
+    "place.hideManual": "Hide manual coordinates",
+    "place.invalidCoords": "Enter valid latitude (-90..90) and longitude (-180..180).",
+    "place.applyPin": "SAVE MAP PIN",
+    "settings.locationLabel": "HOTEL MAP PIN & LOCATION",
   },
   hi: {
     // Common
@@ -1142,6 +1154,18 @@ export const STAFF_I18N = {
     "photo.retake": "फिर खींचें",
     "photo.cameraUnavailable": "इस डिवाइस पर कैमरा प्रीव्यू उपलब्ध नहीं है। फोटो पिकर उपयोग करें।",
     "photo.fallbackInput": "डिवाइस कैमरा / फ़ाइल खोलें",
+
+    // Hotel Place Search & Map Pin
+    "place.searchLabel": "मैप पर होटल खोजें (GOOGLE / OSM)",
+    "place.searchPlaceholder": "होटल का नाम लिखें या Google Maps शेयर लिंक पेस्ट करें...",
+    "place.noResults": "होटल नहीं मिला। नीचे मैन्युअली विवरण भरें।",
+    "place.unavailable": "मैप खोज अभी उपलब्ध नहीं — नीचे मैन्युअली विवरण भरें।",
+    "place.pinnedBadge": "पिन सेव: {{coords}} · {{provider}}",
+    "place.manualToggle": "सूची में नहीं? मैन्युअली लोकेशन (Lat/Lng) डालें",
+    "place.hideManual": "मैन्युअल लोकेशन छुपाएं",
+    "place.invalidCoords": "सही Latitude (-90..90) और Longitude (-180..180) डालें।",
+    "place.applyPin": "मैप पिन सेट करें",
+    "settings.locationLabel": "होटल मैप पिन और स्थान",
   },
 } as const;
 

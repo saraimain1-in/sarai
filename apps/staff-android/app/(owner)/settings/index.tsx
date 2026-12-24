@@ -21,7 +21,8 @@ import {
   SlidersHorizontal,
   Users,
 } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_COLORS, SARAI_RADIUS, type HotelPlaceCandidate, type PlaceProvider } from "@sarai/shared";
+import { HotelPlaceSearchField } from "../../../components/HotelPlaceSearchField";
 import { InfoTipButton } from "../../../components/InfoTipButton";
 import { LanguageToggle } from "../../../components/LanguageToggle";
 import { useAppContext } from "../../../lib/app-context";
@@ -37,6 +38,12 @@ export default function OwnerSettingsScreen() {
   const [wifiPassword, setWifiPassword] = useState("");
   const [upiVpa, setUpiVpa] = useState("");
   const [receptionPhone, setReceptionPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [address, setAddress] = useState("");
+  const [externalPlaceId, setExternalPlaceId] = useState<string | null>(null);
+  const [placeProvider, setPlaceProvider] = useState<PlaceProvider | null>(null);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
   const [activeSeason, setActiveSeason] = useState<"off_season" | "peak_season">(
     "off_season",
   );
@@ -47,10 +54,18 @@ export default function OwnerSettingsScreen() {
     if (!activeHotelId) return;
     const { data } = await supabase
       .from("hotels")
-      .select("wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season")
+      .select(
+        "city, address, external_place_id, place_provider, latitude, longitude, wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season",
+      )
       .eq("id", activeHotelId)
       .maybeSingle();
     if (data) {
+      setCity(data.city ?? "");
+      setAddress(data.address ?? "");
+      setExternalPlaceId(data.external_place_id ?? null);
+      setPlaceProvider((data.place_provider as PlaceProvider | null) ?? null);
+      setLatitude(typeof data.latitude === "number" ? data.latitude : null);
+      setLongitude(typeof data.longitude === "number" ? data.longitude : null);
       setWifiSsid(data.wifi_ssid ?? "");
       setWifiPassword(data.wifi_password ?? "");
       setUpiVpa(data.upi_vpa ?? "");
@@ -67,11 +82,17 @@ export default function OwnerSettingsScreen() {
     if (!activeHotelId) return;
     const { error } = await supabase.rpc("update_hotel_settings", {
       p_hotel_id: activeHotelId,
+      p_city: city || undefined,
+      p_address: address || undefined,
       p_wifi_ssid: wifiSsid || undefined,
       p_wifi_password: wifiPassword || undefined,
       p_upi_vpa: upiVpa || undefined,
       p_reception_phone: receptionPhone || undefined,
       p_active_season: activeSeason,
+      p_external_place_id: externalPlaceId ?? undefined,
+      p_place_provider: placeProvider ?? undefined,
+      p_latitude: latitude ?? undefined,
+      p_longitude: longitude ?? undefined,
     });
     setMsg(error ? error.message : "Hotel settings saved.");
     await refreshProfile();
@@ -184,6 +205,39 @@ export default function OwnerSettingsScreen() {
 
           <Text style={styles.fieldLabel}>{t("settings.upiId")}</Text>
           <TextInput style={styles.input} value={upiVpa} onChangeText={setUpiVpa} autoCapitalize="none" />
+
+          <Text style={[styles.sectionLabel, { marginTop: 10 }]}>
+            {t("settings.locationLabel")}
+          </Text>
+          <HotelPlaceSearchField
+            cityBias={city}
+            selectedPin={{
+              externalPlaceId,
+              placeProvider,
+              latitude,
+              longitude,
+            }}
+            onSelectCandidate={(candidate: HotelPlaceCandidate) => {
+              if (candidate.city) setCity(candidate.city);
+              if (candidate.formatted_address) setAddress(candidate.formatted_address);
+              setExternalPlaceId(candidate.place_id);
+              setPlaceProvider(candidate.provider);
+              setLatitude(candidate.latitude);
+              setLongitude(candidate.longitude);
+            }}
+            onManualCoords={(lat, lng) => {
+              setLatitude(lat);
+              setLongitude(lng);
+              setExternalPlaceId(null);
+              setPlaceProvider(lat !== null && lng !== null ? "manual" : null);
+            }}
+            onClearPin={() => {
+              setExternalPlaceId(null);
+              setPlaceProvider(null);
+              setLatitude(null);
+              setLongitude(null);
+            }}
+          />
 
           <Pressable onPress={() => void handleSaveSettings()} style={styles.primaryBtn}>
             <Text style={styles.primaryBtnText}>{t("settings.saveHotelBtn")}</Text>

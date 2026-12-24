@@ -589,6 +589,10 @@ export const hotelWizardInputSchema = z
       .optional(),
     active_season: seasonModeSchema.default("off_season"),
     rooms: z.array(roomSetupItemSchema).min(1).max(50),
+    external_place_id: z.string().trim().max(200).optional(),
+    place_provider: z.enum(["google", "osm", "manual"]).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
   })
   .superRefine((data, ctx) => {
     const seen = new Set<string>();
@@ -1228,13 +1232,111 @@ export const founderDpdpTravelerPoolSchema = z.strictObject({
   opted_in_travelers: z.array(founderOptedInTravelerSchema),
 });
 
+export const placeProviderSchema = z.enum(["google", "osm", "manual"]);
+
+export const hotelPlaceCandidateSchema = z.strictObject({
+  place_id: z.string().min(1).max(200),
+  provider: z.enum(["google", "osm"]),
+  name: z.string().min(1).max(200),
+  formatted_address: z.string().max(400),
+  city: z.string().max(100),
+  state: z.string().max(100),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
+export const placesSearchResponseSchema = z.strictObject({
+  provider: placeProviderSchema,
+  results: z.array(hotelPlaceCandidateSchema),
+  fallback_reason: z.string().optional(),
+});
+
+export const duplicateReasonSchema = z.enum([
+  "same_place_id",
+  "within_100m",
+  "same_name_and_city",
+]);
+
+export const founderMapHotelRowSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  name: z.string(),
+  city: z.string(),
+  state: z.string().nullable(),
+  corridor_zone: z.string(),
+  address: z.string().nullable(),
+  external_place_id: z.string().nullable(),
+  place_provider: placeProviderSchema.nullable(),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  total_rooms: z.number().int().nonnegative(),
+  owner_names: z.array(z.string()),
+  owner_phones: z.array(z.string()),
+  active_staff_count: z.number().int().nonnegative(),
+  checkins_7d: z.number().int().nonnegative(),
+  qr_scans_7d: z.number().int().nonnegative(),
+  last_checkin_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
+  is_at_risk_3d: z.boolean(),
+  duplicate_cluster_key: z.string().nullable(),
+  duplicate_reason: duplicateReasonSchema.nullable(),
+});
+
+export const founderDuplicateMemberSchema = z.strictObject({
+  hotel_id: z.uuid(),
+  name: z.string(),
+  city: z.string(),
+  address: z.string().nullable(),
+  external_place_id: z.string().nullable(),
+  place_provider: placeProviderSchema.nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+  total_rooms: z.number().int().nonnegative(),
+  owner_names: z.array(z.string()),
+  owner_phones: z.array(z.string()),
+  active_staff_count: z.number().int().nonnegative(),
+  checkins_7d: z.number().int().nonnegative(),
+  qr_scans_7d: z.number().int().nonnegative(),
+  created_at: z.iso.datetime(),
+  is_at_risk_3d: z.boolean(),
+});
+
+export const founderDuplicateClusterSchema = z.strictObject({
+  cluster_key: z.string(),
+  reason: duplicateReasonSchema,
+  confidence: z.enum(["high", "medium"]),
+  distance_meters: z.number().nonnegative().nullable(),
+  hotels: z.array(founderDuplicateMemberSchema).min(2),
+});
+
+export const founderHotelMapSchema = z.strictObject({
+  summary: z.strictObject({
+    total_hotels: z.number().int().nonnegative(),
+    mapped_hotels: z.number().int().nonnegative(),
+    unmapped_hotels: z.number().int().nonnegative(),
+    duplicate_clusters_count: z.number().int().nonnegative(),
+    hotels_in_duplicates_count: z.number().int().nonnegative(),
+  }),
+  hotels: z.array(founderMapHotelRowSchema),
+  duplicate_clusters: z.array(founderDuplicateClusterSchema),
+});
+
 export const founderDashboardPayloadSchema = z.strictObject({
   fetched_at: z.iso.datetime(),
   ad_studio: founderAdStudioMetricsSchema,
   habit_pulse: founderHabitPulseSchema,
   proof: founderIntercomTripwireProofSchema,
   dpdp_pool: founderDpdpTravelerPoolSchema,
+  hotel_map: founderHotelMapSchema,
 });
+
+export type PlaceProvider = z.infer<typeof placeProviderSchema>;
+export type HotelPlaceCandidate = z.infer<typeof hotelPlaceCandidateSchema>;
+export type PlacesSearchResponse = z.infer<typeof placesSearchResponseSchema>;
+export type DuplicateReason = z.infer<typeof duplicateReasonSchema>;
+export type FounderMapHotelRow = z.infer<typeof founderMapHotelRowSchema>;
+export type FounderDuplicateMember = z.infer<typeof founderDuplicateMemberSchema>;
+export type FounderDuplicateCluster = z.infer<typeof founderDuplicateClusterSchema>;
+export type FounderHotelMap = z.infer<typeof founderHotelMapSchema>;
 
 export type AdPlacement = z.infer<typeof adPlacementSchema>;
 export type AdProviderMode = z.infer<typeof adProviderModeSchema>;

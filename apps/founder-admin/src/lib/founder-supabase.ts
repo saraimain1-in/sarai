@@ -4,6 +4,7 @@ import {
   founderDashboardPayloadSchema,
   founderDpdpTravelerPoolSchema,
   founderHabitPulseSchema,
+  founderHotelMapSchema,
   founderIntercomTripwireProofSchema,
   type FounderDashboardPayload,
 } from "@sarai/shared";
@@ -61,17 +62,19 @@ export function getFounderSupabaseClient(): SupabaseClient {
 export async function fetchFounderDashboardServer(): Promise<FounderDashboardPayload> {
   const client = getFounderSupabaseClient();
 
-  const [adRes, pulseRes, proofRes, poolRes] = await Promise.all([
+  const [adRes, pulseRes, proofRes, poolRes, mapRes] = await Promise.all([
     client.rpc("founder_get_ad_studio_metrics"),
     client.rpc("founder_get_hotel_habit_pulse"),
     client.rpc("founder_get_intercom_and_tripwire_proof"),
     client.rpc("founder_get_dpdp_traveler_pool"),
+    client.rpc("founder_get_hotel_map_and_duplicates"),
   ]);
 
   if (adRes.error) throw new Error(`Ad Studio RPC failed: ${adRes.error.message}`);
   if (pulseRes.error) throw new Error(`Habit Pulse RPC failed: ${pulseRes.error.message}`);
   if (proofRes.error) throw new Error(`Proof RPC failed: ${proofRes.error.message}`);
   if (poolRes.error) throw new Error(`DPDP Pool RPC failed: ${poolRes.error.message}`);
+  if (mapRes.error) throw new Error(`Hotel Map RPC failed: ${mapRes.error.message}`);
 
   return founderDashboardPayloadSchema.parse({
     fetched_at: new Date().toISOString(),
@@ -79,6 +82,7 @@ export async function fetchFounderDashboardServer(): Promise<FounderDashboardPay
     habit_pulse: founderHabitPulseSchema.parse(pulseRes.data),
     proof: founderIntercomTripwireProofSchema.parse(proofRes.data),
     dpdp_pool: founderDpdpTravelerPoolSchema.parse(poolRes.data),
+    hotel_map: founderHotelMapSchema.parse(mapRes.data),
   });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   founderDashboardPayloadSchema,
+  hotelWizardInputSchema,
   ownerHomePayloadSchema,
   sponsorCampaignInputSchema,
 } from "../schemas/index";
@@ -219,8 +220,82 @@ describe("Step 5 Founder Admin Zod schemas", () => {
         return_code_redemption_rate_pct: 33.33,
         opted_in_travelers: [],
       },
+      hotel_map: {
+        summary: {
+          total_hotels: 1,
+          mapped_hotels: 1,
+          unmapped_hotels: 0,
+          duplicate_clusters_count: 0,
+          hotels_in_duplicates_count: 0,
+        },
+        hotels: [
+          {
+            hotel_id: "11111111-1111-4111-8111-111111111111",
+            name: "Hotel Midway",
+            city: "Dhanaulti",
+            state: "Uttarakhand",
+            corridor_zone: "dhanaulti",
+            address: "Chamba Road, Dhanaulti",
+            external_place_id: "google:ChIJ_TEST",
+            place_provider: "google",
+            latitude: 30.4271,
+            longitude: 78.2412,
+            total_rooms: 10,
+            owner_names: ["Ravi"],
+            owner_phones: ["+919800000001"],
+            active_staff_count: 2,
+            checkins_7d: 5,
+            qr_scans_7d: 9,
+            last_checkin_at: "2026-12-22T12:00:00.000Z",
+            created_at: "2026-12-20T00:00:00.000Z",
+            is_at_risk_3d: false,
+            duplicate_cluster_key: null,
+            duplicate_reason: null,
+          },
+        ],
+        duplicate_clusters: [],
+      },
     });
 
     expect(payload.dpdp_pool.unconsented_hashed_count).toBe(6);
+    expect(payload.hotel_map.summary.mapped_hotels).toBe(1);
+  });
+
+  it("validates optional geo and place fields on hotelWizardInputSchema", () => {
+    const valid = hotelWizardInputSchema.parse({
+      name: "Hotel Midway",
+      city: "Dhanaulti",
+      external_place_id: "google:ChIJ_MIDWAY",
+      place_provider: "google",
+      latitude: 30.4271,
+      longitude: 78.2412,
+      rooms: [
+        {
+          label: "101",
+          grid_order: 0,
+          floor_rate_off_season: 1500,
+          floor_rate_peak_season: 3000,
+        },
+      ],
+    });
+    expect(valid.place_provider).toBe("google");
+    expect(valid.latitude).toBeCloseTo(30.4271, 4);
+
+    expect(() =>
+      hotelWizardInputSchema.parse({
+        name: "Bad Lat Hotel",
+        city: "Dhanaulti",
+        latitude: 99,
+        longitude: 78.2,
+        rooms: [
+          {
+            label: "101",
+            grid_order: 0,
+            floor_rate_off_season: 1500,
+            floor_rate_peak_season: 3000,
+          },
+        ],
+      }),
+    ).toThrow();
   });
 });

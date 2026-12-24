@@ -245,14 +245,14 @@ isOneToOne: false
                   ]
                 },"hotels": {
                   Row: {
-                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"address": string | null,"checkin_short_code": string,"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"grace_window_minutes": number,"id": string,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"upi_vpa": string | null,"wifi_password": string | null,"wifi_ssid": string | null
+                    "accepting_live_orders": boolean,"active_season": Database["public"]['Enums']["season_mode"],"address": string | null,"checkin_short_code": string,"checkout_cutoff_time": string,"city": string,"corridor_zone": string,"created_at": string,"external_place_id": string | null,"grace_window_minutes": number,"id": string,"latitude": number | null,"longitude": number | null,"name": string,"night_lock_updated_at": string | null,"night_lock_updated_by": string | null,"overstay_escalation_time": string,"place_provider": string | null,"reception_phone": string | null,"return_code_discount_pct": number,"state": string,"timezone": string,"upi_vpa": string | null,"wifi_password": string | null,"wifi_ssid": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"external_place_id"?: string | null,"grace_window_minutes"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"name": string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"place_provider"?: string | null,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Update: {
-                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"grace_window_minutes"?: number,"id"?: string,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
+                    "accepting_live_orders"?: boolean,"active_season"?: Database["public"]['Enums']["season_mode"],"address"?: string | null,"checkin_short_code"?: string,"checkout_cutoff_time"?: string,"city"?: string,"corridor_zone"?: string,"created_at"?: string,"external_place_id"?: string | null,"grace_window_minutes"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"name"?: string,"night_lock_updated_at"?: string | null,"night_lock_updated_by"?: string | null,"overstay_escalation_time"?: string,"place_provider"?: string | null,"reception_phone"?: string | null,"return_code_discount_pct"?: number,"state"?: string,"timezone"?: string,"upi_vpa"?: string | null,"wifi_password"?: string | null,"wifi_ssid"?: string | null
                   }
                   Relationships: [
                     {
@@ -782,11 +782,17 @@ isOneToOne: false
 "_get_active_guest_post_order_sponsor":
 { Args: { "p_corridor_zone": string }; Returns: Json
                            },
+"_haversine_meters":
+{ Args: { "p_lat1": number,"p_lat2": number,"p_lon1": number,"p_lon2": number }; Returns: number
+                           },
 "_is_phone_whitelisted":
 { Args: { "p_hotel_id": string,"p_phone_e164": string }; Returns: boolean
                            },
 "_is_valid_hotel_checkin_code":
 { Args: { "p_code": string }; Returns: boolean
+                           },
+"_normalize_hotel_match_name":
+{ Args: { "p_name": string }; Returns: string
                            },
 "_require_hotel_role":
 { Args: { "p_hotel_id": string,"p_roles": (Database["public"]['Enums']["staff_role"])[] }; Returns: Database["public"]['Enums']["staff_role"]
@@ -843,7 +849,7 @@ isOneToOne: false
 { Args: { "p_hotel_id": string,"p_membership_id": string }; Returns: Json
                            },
 "create_hotel_with_rooms":
-{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city": string,"p_corridor_zone"?: string,"p_name": string,"p_reception_phone"?: string,"p_rooms"?: Json,"p_state"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city": string,"p_corridor_zone"?: string,"p_external_place_id"?: string,"p_latitude"?: number,"p_longitude"?: number,"p_name": string,"p_place_provider"?: string,"p_reception_phone"?: string,"p_rooms"?: Json,"p_state"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
                            },
 "escalate_expired_grace_alerts":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -858,6 +864,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "founder_get_hotel_habit_pulse":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"founder_get_hotel_map_and_duplicates":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "founder_get_intercom_and_tripwire_proof":
@@ -975,7 +984,7 @@ isOneToOne: false
 { Args: { "p_accepting_live_orders": boolean,"p_client_recorded_at"?: string,"p_hotel_id": string,"p_mutation_uuid"?: string }; Returns: Json
                            },
 "update_hotel_settings":
-{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city"?: string,"p_grace_window_minutes"?: number,"p_hotel_id": string,"p_name"?: string,"p_reception_phone"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
+{ Args: { "p_active_season"?: Database["public"]['Enums']["season_mode"],"p_address"?: string,"p_city"?: string,"p_external_place_id"?: string,"p_grace_window_minutes"?: number,"p_hotel_id": string,"p_latitude"?: number,"p_longitude"?: number,"p_name"?: string,"p_place_provider"?: string,"p_reception_phone"?: string,"p_upi_vpa"?: string,"p_wifi_password"?: string,"p_wifi_ssid"?: string }; Returns: Json
                            },
 "update_member_alert_preferences":
 { Args: { "p_alert_scope"?: string,"p_crimson_alarm"?: boolean,"p_hotel_id": string,"p_muted"?: boolean,"p_role"?: Database["public"]['Enums']["staff_role"] }; Returns: Json

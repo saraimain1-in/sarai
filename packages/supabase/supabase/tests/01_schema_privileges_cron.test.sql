@@ -268,8 +268,10 @@ SELECT ok(
   AND NOT has_function_privilege('anon', 'public.founder_get_intercom_and_tripwire_proof()', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public.founder_get_intercom_and_tripwire_proof()', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.founder_get_dpdp_traveler_pool()', 'EXECUTE')
-  AND NOT has_function_privilege('authenticated', 'public.founder_get_dpdp_traveler_pool()', 'EXECUTE'),
-  'All 7 founder_* RPCs are strictly revoked from anon and authenticated'
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_dpdp_traveler_pool()', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.founder_get_hotel_map_and_duplicates()', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.founder_get_hotel_map_and_duplicates()', 'EXECUTE'),
+  'All 8 founder_* RPCs are strictly revoked from anon and authenticated'
 );
 SELECT ok(
   has_function_privilege('anon', 'public.record_sponsor_event(uuid, uuid, uuid, boolean)', 'EXECUTE')

@@ -15,8 +15,11 @@ import {
   SARAI_COLORS,
   SARAI_RADIUS,
   hotelWizardInputSchema,
+  type HotelPlaceCandidate,
+  type PlaceProvider,
   type RoomSetupItem,
 } from "@sarai/shared";
+import { HotelPlaceSearchField } from "../../components/HotelPlaceSearchField";
 import { useAppContext } from "../../lib/app-context";
 import {
   buildRoomsFromPreset,
@@ -32,7 +35,12 @@ export default function CreateHotelScreen() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
   const [city, setCity] = useState("Dhanaulti");
+  const [stateName, setStateName] = useState("Uttarakhand");
   const [address, setAddress] = useState("");
+  const [externalPlaceId, setExternalPlaceId] = useState<string | null>(null);
+  const [placeProvider, setPlaceProvider] = useState<PlaceProvider | null>(null);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
   const [wifiSsid, setWifiSsid] = useState("");
   const [wifiPassword, setWifiPassword] = useState("");
   const [receptionPhone, setReceptionPhone] = useState(
@@ -112,7 +120,7 @@ export default function CreateHotelScreen() {
     const parsed = hotelWizardInputSchema.safeParse({
       name,
       city,
-      state: "Uttarakhand",
+      state: stateName.trim() || "Uttarakhand",
       corridor_zone: city.trim().toLowerCase(),
       address: address.trim() || undefined,
       wifi_ssid: wifiSsid.trim() || undefined,
@@ -121,6 +129,9 @@ export default function CreateHotelScreen() {
       upi_vpa: upiVpa.trim() || undefined,
       active_season: activeSeason,
       rooms: rooms.map((r, idx) => ({ ...r, grid_order: idx })),
+      ...(externalPlaceId ? { external_place_id: externalPlaceId } : {}),
+      ...(placeProvider ? { place_provider: placeProvider } : {}),
+      ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
     });
 
     if (!parsed.success) {
@@ -144,6 +155,10 @@ export default function CreateHotelScreen() {
           p_upi_vpa: parsed.data.upi_vpa,
           p_active_season: parsed.data.active_season,
           p_rooms: parsed.data.rooms,
+          p_external_place_id: parsed.data.external_place_id,
+          p_place_provider: parsed.data.place_provider,
+          p_latitude: parsed.data.latitude,
+          p_longitude: parsed.data.longitude,
         },
       );
       if (rpcErr || !data) {
@@ -196,6 +211,38 @@ export default function CreateHotelScreen() {
         <View style={styles.lightSheet}>
           {step === 1 ? (
             <>
+              <HotelPlaceSearchField
+                cityBias={city}
+                selectedPin={{
+                  externalPlaceId,
+                  placeProvider,
+                  latitude,
+                  longitude,
+                }}
+                onSelectCandidate={(candidate: HotelPlaceCandidate) => {
+                  setName(candidate.name);
+                  if (candidate.city) setCity(candidate.city);
+                  if (candidate.state) setStateName(candidate.state);
+                  if (candidate.formatted_address) setAddress(candidate.formatted_address);
+                  setExternalPlaceId(candidate.place_id);
+                  setPlaceProvider(candidate.provider);
+                  setLatitude(candidate.latitude);
+                  setLongitude(candidate.longitude);
+                }}
+                onManualCoords={(lat, lng) => {
+                  setLatitude(lat);
+                  setLongitude(lng);
+                  setExternalPlaceId(null);
+                  setPlaceProvider(lat !== null && lng !== null ? "manual" : null);
+                }}
+                onClearPin={() => {
+                  setExternalPlaceId(null);
+                  setPlaceProvider(null);
+                  setLatitude(null);
+                  setLongitude(null);
+                }}
+              />
+
               <Text style={styles.label}>HOTEL NAME *</Text>
               <TextInput
                 style={styles.input}

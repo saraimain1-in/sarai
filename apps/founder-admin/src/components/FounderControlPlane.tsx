@@ -6,9 +6,10 @@ import { formatCtr, formatIstTimestamp } from "@/lib/founder-helpers";
 import { AdStudioPanel } from "./AdStudioPanel";
 import { DpdpTravelerPoolPanel } from "./DpdpTravelerPoolPanel";
 import { HabitPulsePanel } from "./HabitPulsePanel";
+import { HotelMapPanel } from "./HotelMapPanel";
 import { IntercomTripwirePanel } from "./IntercomTripwirePanel";
 
-type TabId = "ad_studio" | "habit_pulse" | "proof" | "dpdp_pool";
+type TabId = "ad_studio" | "habit_pulse" | "hotel_map" | "proof" | "dpdp_pool";
 
 export function FounderControlPlane({
   initialData,
@@ -145,6 +146,13 @@ export function FounderControlPlane({
             [
               { id: "ad_studio", label: "AD STUDIO" },
               { id: "habit_pulse", label: "HABIT PULSE" },
+              {
+                id: "hotel_map",
+                label:
+                  data.hotel_map.summary.duplicate_clusters_count > 0
+                    ? `HOTEL MAP (${data.hotel_map.summary.duplicate_clusters_count} DUP)`
+                    : "HOTEL MAP",
+              },
               { id: "proof", label: "INTERCOM & TRIPWIRES" },
               { id: "dpdp_pool", label: "DPDP TRAVELER POOL" },
             ] as const
@@ -172,6 +180,7 @@ export function FounderControlPlane({
             <AdStudioPanel data={data.ad_studio} onMutated={refresh} />
           ) : null}
           {tab === "habit_pulse" ? <HabitPulsePanel data={data.habit_pulse} /> : null}
+          {tab === "hotel_map" ? <HotelMapPanel data={data.hotel_map} /> : null}
           {tab === "proof" ? <IntercomTripwirePanel data={data.proof} /> : null}
           {tab === "dpdp_pool" ? <DpdpTravelerPoolPanel data={data.dpdp_pool} /> : null}
         </div>
