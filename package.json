@@ -3,11 +3,17 @@
   "private": true,
   "packageManager": "pnpm@10.23.0",
   "scripts": {
+    "dev": "node ./scripts/dev-all.mjs",
+    "dev:staff": "pnpm --filter @sarai/staff-android run web",
+    "dev:guest": "pnpm --filter @sarai/guest-web run dev",
+    "dev:founder": "pnpm --filter @sarai/founder-admin run dev",
+    "dev:functions": "pnpm --filter @sarai/supabase run functions:serve",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
     "expo-doctor": "pnpm --filter @sarai/staff-android run doctor",
     "db:start": "pnpm --filter @sarai/supabase run start",
+    "db:stop": "pnpm --filter @sarai/supabase run stop",
     "db:reset": "pnpm --filter @sarai/supabase run reset",
     "db:types": "pnpm --filter @sarai/supabase run gen:types"
   },

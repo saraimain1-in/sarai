@@ -7,6 +7,7 @@
     "start": "supabase start",
     "stop": "supabase stop",
     "reset": "supabase db reset",
+    "functions:serve": "supabase functions serve --no-verify-jwt --env-file supabase/.env.local",
     "test:db": "supabase test db",
     "gen:types": "node ./scripts/gen-types.mjs",
     "typecheck": "tsc --noEmit",
