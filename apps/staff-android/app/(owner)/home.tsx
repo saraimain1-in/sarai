@@ -349,12 +349,12 @@ export default function OwnerHomeScreen() {
       >
         {/* PITCH-BLACK TOP OPERATIONAL STAGE */}
         <View style={styles.darkStage}>
-          <View style={styles.headerRow}>
+          <View style={styles.headerTopRow}>
             <Pressable
               onPress={() => router.push("/portfolio-hub")}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
             >
-              <Text style={styles.locationEyebrow}>
+              <Text style={styles.locationEyebrow} numberOfLines={1}>
                 {(activeHotel?.city || "HOTEL").toUpperCase()} ·{" "}
                 {payload?.snapshot.total_rooms ?? activeHotel?.total_rooms ?? 0}{" "}
                 ROOMS ·{" "}
@@ -368,72 +368,75 @@ export default function OwnerHomeScreen() {
               </View>
             </Pressable>
 
-            <View style={styles.headerIcons}>
+            <Pressable
+              onPress={() => router.push("/(owner)/settings")}
+              style={styles.avatarBox}
+            >
+              <Text style={styles.avatarText}>{initials}</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.headerToolbar}>
+            <Pressable
+              onPress={() => setDelayModalOpen(true)}
+              style={[
+                styles.delayPill,
+                (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+              ]}
+            >
+              <Clock
+                size={11}
+                color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+              />
+              <Text
+                style={[
+                  styles.delayPillText,
+                  (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+                ]}
+              >
+                {(payload?.kitchen_delay_minutes ?? 0) > 0
+                  ? `+${payload?.kitchen_delay_minutes ?? 0}M`
+                  : t("delay.pillIdle")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setNightConfirmOpen(true)}
+              style={[
+                styles.nightPill,
+                payload && !payload.accepting_live_orders
+                  ? styles.nightPillOff
+                  : styles.nightPillOn,
+              ]}
+            >
+              {payload && !payload.accepting_live_orders ? (
+                <Moon size={12} color="#FFFFFF" />
+              ) : (
+                <Sun size={12} color="#FFFFFF" />
+              )}
+              <Text style={styles.nightPillText}>
+                {payload && !payload.accepting_live_orders
+                  ? t("common.night")
+                  : t("common.online")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setAlertQuickOpen(true)}
+              style={[
+                styles.iconBtn,
+                alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+              ]}
+            >
+              {alertsMuted ? (
+                <VolumeX size={16} color="#FCD34D" />
+              ) : (
+                <Volume2 size={16} color="#FFFFFF" />
+              )}
+              {(payload?.alerts.length ?? 0) > 0 ? (
+                <View style={styles.alertDot} />
+              ) : null}
+            </Pressable>
+            <View style={{ marginLeft: "auto" }}>
               <LanguageToggle variant="dark" />
-              <Pressable
-                onPress={() => setDelayModalOpen(true)}
-                style={[
-                  styles.delayPill,
-                  (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
-                ]}
-              >
-                <Clock
-                  size={11}
-                  color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
-                />
-                <Text
-                  style={[
-                    styles.delayPillText,
-                    (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
-                  ]}
-                >
-                  {(payload?.kitchen_delay_minutes ?? 0) > 0
-                    ? `+${payload?.kitchen_delay_minutes ?? 0}M`
-                    : t("delay.pillIdle")}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setNightConfirmOpen(true)}
-                style={[
-                  styles.nightPill,
-                  payload && !payload.accepting_live_orders
-                    ? styles.nightPillOff
-                    : styles.nightPillOn,
-                ]}
-              >
-                {payload && !payload.accepting_live_orders ? (
-                  <Moon size={12} color="#FFFFFF" />
-                ) : (
-                  <Sun size={12} color="#FFFFFF" />
-                )}
-                <Text style={styles.nightPillText}>
-                  {payload && !payload.accepting_live_orders
-                    ? t("common.night")
-                    : t("common.online")}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setAlertQuickOpen(true)}
-                style={[
-                  styles.iconBtn,
-                  alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
-                ]}
-              >
-                {alertsMuted ? (
-                  <VolumeX size={16} color="#FCD34D" />
-                ) : (
-                  <Volume2 size={16} color="#FFFFFF" />
-                )}
-                {(payload?.alerts.length ?? 0) > 0 ? (
-                  <View style={styles.alertDot} />
-                ) : null}
-              </Pressable>
-              <Pressable
-                onPress={() => router.push("/(owner)/settings")}
-                style={styles.avatarBox}
-              >
-                <Text style={styles.avatarText}>{initials}</Text>
-              </Pressable>
             </View>
           </View>
 
@@ -617,9 +620,7 @@ export default function OwnerHomeScreen() {
           ) : null}
 
           <View style={styles.matrixHeader}>
-            <Text style={styles.matrixEyebrow}>
-              {t("owner.liveRooms")} · {(activeHotel?.hotel_name ?? "HOTEL").toUpperCase()}
-            </Text>
+            <Text style={styles.matrixEyebrow}>{t("owner.liveRooms")}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               {payload?.checkin_short_code ? (
                 <Pressable
@@ -862,12 +863,18 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 20,
   },
-  headerRow: {
+  headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-    marginBottom: 18,
+  },
+  headerToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 16,
   },
   locationEyebrow: {
     fontFamily: "JetBrainsMono_600SemiBold",
@@ -1096,8 +1103,10 @@ const styles = StyleSheet.create({
   },
   matrixHeader: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     marginBottom: 12,
   },
   matrixEyebrow: {

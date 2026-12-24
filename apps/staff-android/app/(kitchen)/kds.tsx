@@ -205,53 +205,19 @@ export default function KitchenKdsScreen() {
         <View style={styles.topRow}>
           <Pressable
             onPress={() => router.push("/portfolio-hub")}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           >
-            <Text style={styles.eyebrow}>
+            <Text style={styles.eyebrow} numberOfLines={1}>
               {t("kitchen.eyebrow")} · {(activeStaff?.hotel_name ?? "HOTEL").toUpperCase()}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={styles.title}>{t("kitchen.title")}</Text>
+              <Text style={styles.title} numberOfLines={1}>
+                {t("kitchen.title")}
+              </Text>
               <ChevronDown size={16} color="#FFFFFF" />
             </View>
           </Pressable>
           <View style={styles.headerActions}>
-            <Pressable
-              onPress={() => setDelayModalOpen(true)}
-              style={[
-                styles.delayPill,
-                (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
-              ]}
-            >
-              <Clock
-                size={11}
-                color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
-              />
-              <Text
-                style={[
-                  styles.delayPillText,
-                  (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
-                ]}
-              >
-                {(payload?.kitchen_delay_minutes ?? 0) > 0
-                  ? t("delay.pillBusy", { mins: payload?.kitchen_delay_minutes ?? 0 })
-                  : t("delay.pillIdle")}
-              </Text>
-            </Pressable>
-            <LanguageToggle variant="dark" />
-            <Pressable
-              onPress={() => setAlertQuickOpen(true)}
-              style={[
-                styles.iconBtn,
-                alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
-              ]}
-            >
-              {alertsMuted ? (
-                <VolumeX size={15} color="#FCD34D" />
-              ) : (
-                <Volume2 size={15} color="#FFFFFF" />
-              )}
-            </Pressable>
             {pairedDevice ? (
               <Pressable
                 onPress={() => {
@@ -266,6 +232,47 @@ export default function KitchenKdsScreen() {
             <Pressable onPress={() => void handleSignOut()} style={styles.iconBtn}>
               <LogOut size={14} color="#FFFFFF" />
             </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.headerToolbar}>
+          <Pressable
+            onPress={() => setDelayModalOpen(true)}
+            style={[
+              styles.delayPill,
+              (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+            ]}
+          >
+            <Clock
+              size={11}
+              color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+            />
+            <Text
+              style={[
+                styles.delayPillText,
+                (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+              ]}
+            >
+              {(payload?.kitchen_delay_minutes ?? 0) > 0
+                ? t("delay.pillBusy", { mins: payload?.kitchen_delay_minutes ?? 0 })
+                : t("delay.pillIdle")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setAlertQuickOpen(true)}
+            style={[
+              styles.iconBtn,
+              alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+            ]}
+          >
+            {alertsMuted ? (
+              <VolumeX size={15} color="#FCD34D" />
+            ) : (
+              <Volume2 size={15} color="#FFFFFF" />
+            )}
+          </Pressable>
+          <View style={{ marginLeft: "auto" }}>
+            <LanguageToggle variant="dark" />
           </View>
         </View>
 
@@ -514,7 +521,14 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 16,
   },
-  topRow: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 14,
+  },
   eyebrow: {
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 10,

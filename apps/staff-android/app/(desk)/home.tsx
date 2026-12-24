@@ -359,9 +359,9 @@ export default function FrontDeskHomeScreen() {
           <View style={styles.topRow}>
             <Pressable
               onPress={() => router.push("/portfolio-hub")}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
             >
-              <Text style={styles.eyebrow}>
+              <Text style={styles.eyebrow} numberOfLines={1}>
                 {t("desk.eyebrow")} · {(activeStaff?.display_name ?? "RECEPTION").toUpperCase()}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -372,66 +372,6 @@ export default function FrontDeskHomeScreen() {
               </View>
             </Pressable>
             <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => setDelayModalOpen(true)}
-                style={[
-                  styles.delayPill,
-                  (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
-                ]}
-              >
-                <Clock
-                  size={11}
-                  color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
-                />
-                <Text
-                  style={[
-                    styles.delayPillText,
-                    (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
-                  ]}
-                >
-                  {(payload?.kitchen_delay_minutes ?? 0) > 0
-                    ? `+${payload?.kitchen_delay_minutes ?? 0}M`
-                    : t("delay.pillIdle")}
-                </Text>
-              </Pressable>
-              <LanguageToggle variant="dark" />
-              <Pressable
-                onPress={() => setNightConfirmOpen(true)}
-                style={[
-                  styles.nightPill,
-                  effectiveAcceptingOrders ? styles.nightOn : styles.nightOff,
-                ]}
-              >
-                {effectiveAcceptingOrders ? (
-                  <Sun size={11} color="#0A0A0A" />
-                ) : (
-                  <Moon size={11} color="#FFFFFF" />
-                )}
-                <Text
-                  style={[
-                    styles.nightText,
-                    effectiveAcceptingOrders ? { color: "#0A0A0A" } : { color: "#FFFFFF" },
-                  ]}
-                >
-                  {effectiveAcceptingOrders ? t("common.online") : t("common.night")}
-                  {offline.pendingNightLockValue !== null ? " · Q" : ""}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setAlertQuickOpen(true)}
-                style={[
-                  styles.iconBtn,
-                  alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
-                ]}
-              >
-                {alertsMuted ? (
-                  <VolumeX size={15} color="#FCD34D" />
-                ) : (
-                  <Volume2 size={15} color="#FFFFFF" />
-                )}
-              </Pressable>
-
               {pairedDevice ? (
                 <Pressable
                   onPress={() => {
@@ -446,6 +386,71 @@ export default function FrontDeskHomeScreen() {
               <Pressable onPress={() => void handleSignOut()} style={styles.iconBtn}>
                 <LogOut size={14} color="#FFFFFF" />
               </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.headerToolbar}>
+            <Pressable
+              onPress={() => setDelayModalOpen(true)}
+              style={[
+                styles.delayPill,
+                (payload?.kitchen_delay_minutes ?? 0) > 0 && styles.delayPillBusy,
+              ]}
+            >
+              <Clock
+                size={11}
+                color={(payload?.kitchen_delay_minutes ?? 0) > 0 ? "#FCD34D" : "#FFFFFF"}
+              />
+              <Text
+                style={[
+                  styles.delayPillText,
+                  (payload?.kitchen_delay_minutes ?? 0) > 0 && { color: "#FCD34D" },
+                ]}
+              >
+                {(payload?.kitchen_delay_minutes ?? 0) > 0
+                  ? `+${payload?.kitchen_delay_minutes ?? 0}M`
+                  : t("delay.pillIdle")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setNightConfirmOpen(true)}
+              style={[
+                styles.nightPill,
+                effectiveAcceptingOrders ? styles.nightOn : styles.nightOff,
+              ]}
+            >
+              {effectiveAcceptingOrders ? (
+                <Sun size={11} color="#0A0A0A" />
+              ) : (
+                <Moon size={11} color="#FFFFFF" />
+              )}
+              <Text
+                style={[
+                  styles.nightText,
+                  effectiveAcceptingOrders ? { color: "#0A0A0A" } : { color: "#FFFFFF" },
+                ]}
+              >
+                {effectiveAcceptingOrders ? t("common.online") : t("common.night")}
+                {offline.pendingNightLockValue !== null ? " · Q" : ""}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAlertQuickOpen(true)}
+              style={[
+                styles.iconBtn,
+                alertsMuted && { borderColor: "#D97706", backgroundColor: "#451A03" },
+              ]}
+            >
+              {alertsMuted ? (
+                <VolumeX size={15} color="#FCD34D" />
+              ) : (
+                <Volume2 size={15} color="#FFFFFF" />
+              )}
+            </Pressable>
+
+            <View style={{ marginLeft: "auto" }}>
+              <LanguageToggle variant="dark" />
             </View>
           </View>
 
@@ -904,7 +909,14 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 16,
   },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 12,
+  },
   eyebrow: {
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 9,
