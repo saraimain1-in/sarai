@@ -490,7 +490,7 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
     );
     const ver = qrVerRes.rows[0]!.qr_session_version;
 
-    // Different phone during stay dates -> soft Amber notice
+    // Different phone during active stay dates (companion/family) -> ZERO alerts
     await env.anon.rpc("handle_qr_action", {
       p_qr_token: env.hotelA.rooms.r102.qrToken,
       p_qr_session_version: ver,
@@ -498,11 +498,11 @@ describe("04 — Anti-Pilferage Tripwires, Wi-Fi Split, Grace Window, No-Scan Ov
       p_guest_name: "Spouse Phone",
       p_guest_phone_e164: "+919855557777",
     });
-    const amber = await env.pg.query(
-      `SELECT severity FROM public.alerts WHERE stay_id = $1 AND alert_type = 'phone_mismatch_occupied'`,
+    const mismatchAlerts = await env.pg.query(
+      `SELECT id FROM public.alerts WHERE stay_id = $1 AND alert_type = 'phone_mismatch_occupied'`,
       [stayId],
     );
-    expect(amber.rows[0].severity).toBe("amber");
+    expect(mismatchAlerts.rows.length).toBe(0);
 
     // Push planned_checkout_date to yesterday -> QR mismatch escalates to Crimson overstay_or_resold_room
     await env.pg.query(
