@@ -153,7 +153,7 @@ export function HotelMapPanel({ data }: { data: FounderHotelMap }) {
           ))}
         </div>
         <p className="font-mono-tabular text-[10px] text-[#52525B] uppercase tracking-[0.08em]">
-          FREE CARTO MONOCHROME TILES · ZERO GOOGLE MAPS TILE COST
+          FREE OPENSTREETMAP TILES · ZERO API KEY OR TILE COST
         </p>
       </div>
 

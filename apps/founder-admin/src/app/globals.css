@@ -23,3 +23,7 @@ body {
   font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
+
+.leaflet-tile-pane {
+  filter: grayscale(100%) contrast(1.06) brightness(1.02);
+}
