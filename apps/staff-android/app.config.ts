@@ -3,6 +3,7 @@ import type { ExpoConfig } from "expo/config";
 const config: ExpoConfig = {
   name: "Sarai Desk",
   slug: "sarai-desk",
+  owner: "morpheus_code",
   scheme: "saraidesk",
   version: "0.1.0",
   icon: "./assets/images/sarai-logo.png",
@@ -18,6 +19,7 @@ const config: ExpoConfig = {
   },
   updates: {
     enabled: true,
+    url: "https://u.expo.dev/619dfa4b-b341-457c-b21f-289d1b7de7e6",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -39,6 +41,11 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: true,
+  },
+  extra: {
+    eas: {
+      projectId: "619dfa4b-b341-457c-b21f-289d1b7de7e6",
+    },
   },
 };
 
