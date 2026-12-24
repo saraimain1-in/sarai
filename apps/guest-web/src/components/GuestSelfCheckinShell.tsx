@@ -332,9 +332,9 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
         const data = (await res.json()) as SelfCheckinStatusDto;
         if (!active) return;
 
-        if (data.status === "approved" && data.room_short_code) {
+        if (data.status === "approved" && (data.stay_session_token || data.room_short_code)) {
           const normalized = normalizeGuestPhoneClient(guestPhone);
-          if (normalized && data.room_qr_session_version) {
+          if (normalized && data.room_short_code && data.room_qr_session_version) {
             writeCachedGuestSession(data.room_short_code, {
               qrSessionVersion: data.room_qr_session_version,
               guestName: guestName.trim(),
@@ -343,7 +343,10 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
               trackedOrderIds: [],
             });
           }
-          window.location.replace(`/c/${encodeURIComponent(data.room_short_code)}`);
+          const target = data.stay_session_token
+            ? `/s/${encodeURIComponent(data.stay_session_token)}`
+            : `/c/${encodeURIComponent(data.room_short_code!)}`;
+          window.location.replace(target);
         } else if (data.status === "rejected") {
           setRejectionReason(data.rejection_reason ?? null);
           setStep("rejected");

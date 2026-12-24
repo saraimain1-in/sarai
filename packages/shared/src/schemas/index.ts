@@ -707,6 +707,7 @@ export const roomOperationalDetailSchema = z.strictObject({
       checked_in_at: z.iso.datetime(),
       planned_checkout_date: z.iso.date(),
       is_backfilled: z.boolean(),
+      stay_session_token: z.string().nullable().optional(),
     })
     .nullable(),
   pending_self_checkin: pendingSelfCheckinDetailSchema.nullable().default(null),
@@ -827,6 +828,30 @@ export const guestQrReadonlyPayloadSchema = z.strictObject({
   items: z.array(guestMenuItemSchema),
   post_order_sponsor: guestPostOrderSponsorSchema.nullable(),
 });
+
+// Step 6H: Ephemeral Room Session Links (/c/<code> -> /s/<session_token>)
+export const mintQrSessionResponseSchema = z.strictObject({
+  mode: z.enum(["stay", "vacant"]),
+  session_token: z.string().min(4).max(80),
+});
+
+export const guestQrSessionExpiredSchema = z.strictObject({
+  session_expired: z.literal(true),
+  hotel_name: z.string().nullable(),
+  room_label: z.string().nullable(),
+  reception_phone: z.string().nullable(),
+});
+
+export const guestQrSessionActiveSchema = guestQrReadonlyPayloadSchema.extend({
+  session_expired: z.literal(false),
+  session_mode: z.enum(["stay", "vacant"]),
+  session_token: z.string().min(4).max(80),
+});
+
+export const guestQrSessionResolutionSchema = z.discriminatedUnion("session_expired", [
+  guestQrSessionExpiredSchema,
+  guestQrSessionActiveSchema,
+]);
 
 export const guestOrderStatusItemSchema = z.strictObject({
   id: z.uuid(),

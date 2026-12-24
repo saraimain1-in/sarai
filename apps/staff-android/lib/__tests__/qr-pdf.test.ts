@@ -3,6 +3,8 @@ import {
   buildQrSvgPathData,
   buildRoomQrUrl,
   buildRoomShareUrl,
+  buildStaySessionQrUrl,
+  buildStaySessionShareUrl,
   buildWallQrSheetHtml,
 } from "../qr-pdf";
 
@@ -23,6 +25,16 @@ describe("A4 Wall QR SVG & PDF HTML generator", () => {
     );
     expect(buildRoomShareUrl("abc123", "", "saraidesk.in")).toBe(
       "https://qr.saraidesk.in/c/abc123",
+    );
+
+    expect(buildStaySessionQrUrl("st_123e4567", "saraidesk.in")).toBe(
+      "https://qr.saraidesk.in/s/st_123e4567",
+    );
+    expect(
+      buildStaySessionShareUrl("st_123e4567", "http://localhost:3000/", "saraidesk.in"),
+    ).toBe("http://localhost:3000/s/st_123e4567");
+    expect(buildStaySessionShareUrl("st_123e4567", "", "saraidesk.in")).toBe(
+      "https://qr.saraidesk.in/s/st_123e4567",
     );
 
     const qrData = buildQrSvgPathData("https://qr.saraidesk.in/c/abc123");

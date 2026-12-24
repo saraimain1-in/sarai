@@ -465,6 +465,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"qr_ephemeral_sessions": {
+                  Row: {
+                    "created_at": string,"expires_at": string,"hotel_id": string,"qr_session_version": number,"room_id": string,"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_at"?: string,"hotel_id": string,"qr_session_version": number,"room_id": string,"token"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_at"?: string,"hotel_id"?: string,"qr_session_version"?: number,"room_id"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "qr_ephemeral_sessions_hotel_id_fkey"
+      columns: ["hotel_id"]
+isOneToOne: false
+      referencedRelation: "hotels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "qr_ephemeral_sessions_room_id_fkey"
+      columns: ["room_id"]
+isOneToOne: false
+      referencedRelation: "rooms"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"qr_sessions": {
                   Row: {
                     "created_at": string,"guest_name": string,"guest_phone_e164": string,"hotel_id": string,"id": string,"last_action_at": string,"qr_session_version": number,"room_id": string,"sarai_marketing_opt_in": boolean,"wifi_unlock_count": number,"wifi_unlocked_at": string | null
@@ -667,14 +693,14 @@ isOneToOne: false
                   ]
                 },"stays": {
                   Row: {
-                    "advance_paid": number,"advance_payment_mode": Database["public"]['Enums']["payment_mode"],"booking_id": string | null,"boys_count": number,"checked_in_at": string,"checked_in_by": string,"checked_out_at": string | null,"checked_out_by": string | null,"checkin_datetime": string | null,"checkout_datetime": string | null,"client_recorded_at": string,"coming_from": string | null,"created_at": string,"father_name": string | null,"girls_count": number,"going_to": string | null,"guest_address": string | null,"guest_count": number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity": boolean,"hotel_id": string,"id": string,"id_back_path": string | null,"id_front_path": string | null,"id_type": string | null,"is_backfilled": boolean,"men_count": number,"mutation_uuid": string | null,"nationality": string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count": number,"return_code_id": string | null,"room_id": string,"server_received_at": string,"signature_path": string | null,"source": Database["public"]['Enums']["stay_source"],"status": Database["public"]['Enums']["stay_status"],"vehicle_number": string | null,"women_count": number
+                    "advance_paid": number,"advance_payment_mode": Database["public"]['Enums']["payment_mode"],"booking_id": string | null,"boys_count": number,"checked_in_at": string,"checked_in_by": string,"checked_out_at": string | null,"checked_out_by": string | null,"checkin_datetime": string | null,"checkout_datetime": string | null,"client_recorded_at": string,"coming_from": string | null,"created_at": string,"father_name": string | null,"girls_count": number,"going_to": string | null,"guest_address": string | null,"guest_count": number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity": boolean,"hotel_id": string,"id": string,"id_back_path": string | null,"id_front_path": string | null,"id_type": string | null,"is_backfilled": boolean,"men_count": number,"mutation_uuid": string | null,"nationality": string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count": number,"return_code_id": string | null,"room_id": string,"server_received_at": string,"signature_path": string | null,"source": Database["public"]['Enums']["stay_source"],"status": Database["public"]['Enums']["stay_status"],"stay_qr_token": string,"vehicle_number": string | null,"women_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"boys_count"?: number,"checked_in_at"?: string,"checked_in_by": string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"girls_count"?: number,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity"?: boolean,"hotel_id": string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"men_count"?: number,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id": string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"vehicle_number"?: string | null,"women_count"?: number
+                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"boys_count"?: number,"checked_in_at"?: string,"checked_in_by": string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"girls_count"?: number,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name": string,"guest_phone_e164": string,"had_qr_activity"?: boolean,"hotel_id": string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"men_count"?: number,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff": number,"planned_checkout_date": string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id": string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"stay_qr_token"?: string,"vehicle_number"?: string | null,"women_count"?: number
                   }
                   Update: {
-                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"boys_count"?: number,"checked_in_at"?: string,"checked_in_by"?: string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"girls_count"?: number,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name"?: string,"guest_phone_e164"?: string,"had_qr_activity"?: boolean,"hotel_id"?: string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"men_count"?: number,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff"?: number,"planned_checkout_date"?: string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id"?: string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"vehicle_number"?: string | null,"women_count"?: number
+                    "advance_paid"?: number,"advance_payment_mode"?: Database["public"]['Enums']["payment_mode"],"booking_id"?: string | null,"boys_count"?: number,"checked_in_at"?: string,"checked_in_by"?: string,"checked_out_at"?: string | null,"checked_out_by"?: string | null,"checkin_datetime"?: string | null,"checkout_datetime"?: string | null,"client_recorded_at"?: string,"coming_from"?: string | null,"created_at"?: string,"father_name"?: string | null,"girls_count"?: number,"going_to"?: string | null,"guest_address"?: string | null,"guest_count"?: number,"guest_name"?: string,"guest_phone_e164"?: string,"had_qr_activity"?: boolean,"hotel_id"?: string,"id"?: string,"id_back_path"?: string | null,"id_front_path"?: string | null,"id_type"?: string | null,"is_backfilled"?: boolean,"men_count"?: number,"mutation_uuid"?: string | null,"nationality"?: string | null,"nightly_tariff"?: number,"planned_checkout_date"?: string,"qr_scan_count"?: number,"return_code_id"?: string | null,"room_id"?: string,"server_received_at"?: string,"signature_path"?: string | null,"source"?: Database["public"]['Enums']["stay_source"],"status"?: Database["public"]['Enums']["stay_status"],"stay_qr_token"?: string,"vehicle_number"?: string | null,"women_count"?: number
                   }
                   Relationships: [
                     {
@@ -935,6 +961,9 @@ isOneToOne: false
 "mark_notification_outbox_result":
 { Args: { "p_error"?: string,"p_outbox_id": string,"p_status": string }; Returns: Json
                            },
+"mint_qr_room_session":
+{ Args: { "p_short_code": string }; Returns: Json
+                           },
 "nudge_guest_order":
 { Args: { "p_order_id": string,"p_qr_session_version": number,"p_qr_token": string }; Returns: Json
                            },
@@ -964,6 +993,9 @@ isOneToOne: false
                            },
 "resolve_qr_readonly":
 { Args: { "p_short_code": string }; Returns: Json
+                           },
+"resolve_qr_session":
+{ Args: { "p_session_token": string }; Returns: Json
                            },
 "set_room_status":
 { Args: { "p_hotel_id": string,"p_room_id": string,"p_status": Database["public"]['Enums']["room_status"] }; Returns: Json

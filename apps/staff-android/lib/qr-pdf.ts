@@ -79,6 +79,40 @@ export function buildRoomShareUrl(
 }
 
 /**
+ * Builds the opaque stay-bound session QR URL (https://qr.<domain>/s/<token>)
+ * that automatically expires on checkout or room shift.
+ */
+export function buildStaySessionQrUrl(
+  sessionToken: string,
+  domain = getConfiguredQrDomain(),
+): string {
+  const cleanDomain = domain
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^qr\./i, "")
+    .replace(/\/.*$/, "");
+  const cleanToken = encodeURIComponent(sessionToken.trim());
+  return `https://qr.${cleanDomain || "saraidesk.in"}/s/${cleanToken}`;
+}
+
+/**
+ * Builds the guest-shareable stay-bound session URL. Uses EXPO_PUBLIC_GUEST_WEB_URL
+ * when set (local testing), else falls back to https://qr.<domain>/s/<token>.
+ */
+export function buildStaySessionShareUrl(
+  sessionToken: string,
+  guestWebBaseUrl = process.env.EXPO_PUBLIC_GUEST_WEB_URL,
+  domain = getConfiguredQrDomain(),
+): string {
+  const cleanToken = encodeURIComponent(sessionToken.trim());
+  const base = guestWebBaseUrl?.trim().replace(/\/+$/, "");
+  if (base) {
+    return `${base}/s/${cleanToken}`;
+  }
+  return buildStaySessionQrUrl(sessionToken, domain);
+}
+
+/**
  * Generates a single crisp SVG path string for react-native-svg (identical on
  * Android and Chrome Web, avoiding SvgXml web incompatibilities).
  */

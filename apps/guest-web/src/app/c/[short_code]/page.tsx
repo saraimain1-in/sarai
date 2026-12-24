@@ -1,6 +1,5 @@
-import { guestQrReadonlyPayloadSchema } from "@sarai/shared";
-import { GuestRoomShell } from "@/components/GuestRoomShell";
-import type { GuestQrReadonlyDto } from "@/lib/guest-session";
+import { mintQrSessionResponseSchema } from "@sarai/shared";
+import { redirect } from "next/navigation";
 import { GuestRpcError, callGuestRpc } from "@/lib/supabase-rpc";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +16,13 @@ export default async function GuestRoomPage({ params }: GuestRoomPageProps) {
     return <InvalidQrFallback />;
   }
 
-  let payload: GuestQrReadonlyDto;
+  let sessionToken: string;
   try {
-    const raw = await callGuestRpc<unknown>("resolve_qr_readonly", {
+    const raw = await callGuestRpc<unknown>("mint_qr_room_session", {
       p_short_code: cleanCode,
     });
-    payload = guestQrReadonlyPayloadSchema.parse(raw);
+    const minted = mintQrSessionResponseSchema.parse(raw);
+    sessionToken = minted.session_token;
   } catch (err) {
     if (err instanceof GuestRpcError && err.code === "QR_NOT_FOUND") {
       return <InvalidQrFallback />;
@@ -30,7 +30,7 @@ export default async function GuestRoomPage({ params }: GuestRoomPageProps) {
     return <TemporarilyUnavailableFallback />;
   }
 
-  return <GuestRoomShell initialData={payload} />;
+  redirect(`/s/${encodeURIComponent(sessionToken)}`);
 }
 
 function InvalidQrFallback() {

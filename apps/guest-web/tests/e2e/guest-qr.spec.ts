@@ -230,14 +230,23 @@ test.describe.serial("Step 3 Guest Wall QR Webapp E2E (390x844 mobile)", () => {
       }
     });
 
-    // Inspect raw SSR HTML + embedded Next.js RSC payload directly
-    const htmlRes = await request.get(`/c/${fx.shortCode}`);
+    // Verify /c/<short_code> redirects (307/302) to ephemeral /s/vc_<token> with no-store
+    const redirectRes = await request.get(`/c/${fx.shortCode}`, { maxRedirects: 0 });
+    expect([302, 307]).toContain(redirectRes.status());
+    const location = redirectRes.headers()["location"] ?? "";
+    expect(location).toMatch(/\/s\/vc_[0-9a-f-]{36}/i);
+    const cacheCtrl = redirectRes.headers()["cache-control"] ?? "";
+    expect(cacheCtrl.toLowerCase()).toContain("no-store");
+
+    // Inspect raw SSR HTML + embedded Next.js RSC payload directly on the resolved /s/ URL
+    const htmlRes = await request.get(location);
     expect(htmlRes.status()).toBe(200);
     const rawHtml = await htmlRes.text();
     expect(rawHtml).not.toContain(WIFI_SECRET);
     const htmlGzipBytes = gzipSync(Buffer.from(rawHtml, "utf8")).byteLength;
 
     await page.goto(`/c/${fx.shortCode}`, { waitUntil: "networkidle" });
+    expect(page.url()).toMatch(/\/s\/vc_[0-9a-f-]{36}/i);
     await expect(page.getByText(`ROOM ${fx.roomLabel}`)).toBeVisible();
     await expect(page.getByText("Masala Chai")).toBeVisible();
     await expect(page.getByText("OUT OF STOCK")).toBeVisible();
@@ -591,5 +600,102 @@ test.describe.serial("Step 3 Guest Wall QR Webapp E2E (390x844 mobile)", () => {
       "href",
       "tel:+919800000099",
     );
+  });
+
+  test("E2E-07: active stay /c -> /s/st_ link expires after checkout and repeated reloads fire 0 alerts/nudges", async ({
+    page,
+  }) => {
+    const stayQrToken = randomUUID();
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
+    // Ensure we have a real public.users id for stays.checked_in_by (NOT NULL)
+    let staffUsers = await rest<Array<{ id: string }>>("users?select=id&limit=1");
+    let checkedInById = staffUsers[0]?.id;
+    if (!checkedInById) {
+      const authRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+        method: "POST",
+        headers: {
+          apikey: SERVICE_KEY,
+          Authorization: `Bearer ${SERVICE_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: `e2e-staff-${randomUUID().slice(0, 8)}@sarai.test`,
+          password: `SaraiE2e!${randomUUID().slice(0, 8)}`,
+          email_confirm: true,
+        }),
+      });
+      const created = (await authRes.json()) as { id: string };
+      checkedInById = created.id;
+      await rest("users", {
+        method: "POST",
+        body: { id: checkedInById, full_name: "E2E Staff" },
+      });
+    }
+
+    const [stay] = await rest<Array<{ id: string }>>("stays", {
+      method: "POST",
+      prefer: "return=representation",
+      body: {
+        hotel_id: fx.hotelId,
+        room_id: fx.roomId,
+        guest_name: "Checkout Session Guest",
+        guest_phone_e164: "+919877112233",
+        guest_count: 2,
+        source: "walk_in",
+        nightly_tariff: 1800,
+        advance_paid: 0,
+        advance_payment_mode: "unpaid",
+        status: "active",
+        planned_checkout_date: tomorrow,
+        checked_in_by: checkedInById,
+        stay_qr_token: stayQrToken,
+      },
+    });
+    await rest(`rooms?id=eq.${fx.roomId}`, {
+      method: "PATCH",
+      body: { status: "occupied" },
+    });
+
+    await page.goto(`/c/${fx.shortCode}`, { waitUntil: "networkidle" });
+    const sessionUrl = page.url();
+    expect(sessionUrl).toContain(`/s/st_${stayQrToken}`);
+    await expect(page.getByText(`ROOM ${fx.roomLabel}`)).toBeVisible();
+
+    const alertsBefore = await rest<Array<{ id: string }>>(
+      `alerts?room_id=eq.${fx.roomId}&select=id`,
+    );
+    const nudgesBefore = await rest<Array<{ id: string }>>(
+      `desk_nudges?room_id=eq.${fx.roomId}&select=id`,
+    );
+
+    // Check out the stay
+    await rest(`stays?id=eq.${stay!.id}`, {
+      method: "PATCH",
+      body: { status: "checked_out", checked_out_at: new Date().toISOString() },
+    });
+    await rest(`rooms?id=eq.${fx.roomId}`, {
+      method: "PATCH",
+      body: { status: "cleaning" },
+    });
+
+    // Reload the exact /s/st_... link twice — must show calm ended screen & 0 new alerts/nudges
+    await page.goto(sessionUrl, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("stale-session-view")).toBeVisible();
+    await expect(
+      page.getByText(`Your stay in Room ${fx.roomLabel} has ended`),
+    ).toBeVisible();
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByTestId("stale-session-view")).toBeVisible();
+
+    const alertsAfter = await rest<Array<{ id: string }>>(
+      `alerts?room_id=eq.${fx.roomId}&select=id`,
+    );
+    const nudgesAfter = await rest<Array<{ id: string }>>(
+      `desk_nudges?room_id=eq.${fx.roomId}&select=id`,
+    );
+    expect(alertsAfter.length).toBe(alertsBefore.length);
+    expect(nudgesAfter.length).toBe(nudgesBefore.length);
   });
 });

@@ -6,11 +6,16 @@ import { Check, Copy, MessageCircle } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
 import { buildRoomLinkWhatsAppUrl } from "../lib/desk-helpers";
 import { useI18n } from "../lib/i18n";
-import { buildQrSvgPathData, buildRoomShareUrl } from "../lib/qr-pdf";
+import {
+  buildQrSvgPathData,
+  buildRoomShareUrl,
+  buildStaySessionShareUrl,
+} from "../lib/qr-pdf";
 
 interface RoomQrCardProps {
   roomLabel: string;
   shortCode: string;
+  staySessionToken?: string | null;
   hotelName: string;
   guestName: string;
   guestPhoneE164: string;
@@ -20,6 +25,7 @@ interface RoomQrCardProps {
 export function RoomQrCard({
   roomLabel,
   shortCode,
+  staySessionToken,
   hotelName,
   guestName,
   guestPhoneE164,
@@ -28,7 +34,13 @@ export function RoomQrCard({
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
-  const roomUrl = useMemo(() => buildRoomShareUrl(shortCode), [shortCode]);
+  const roomUrl = useMemo(
+    () =>
+      staySessionToken
+        ? buildStaySessionShareUrl(staySessionToken)
+        : buildRoomShareUrl(shortCode),
+    [shortCode, staySessionToken],
+  );
   const qr = useMemo(() => buildQrSvgPathData(roomUrl), [roomUrl]);
   const waUrl = useMemo(
     () =>

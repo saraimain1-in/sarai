@@ -620,24 +620,22 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             {initialData.hotel_name.toUpperCase()} · {tGuest(lang, "room.sessionEnded")}
           </p>
           <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
-            {tGuest(lang, "room.staleTitle")}
+            {tGuest(lang, "room.staleTitleRoom", { room: initialData.room_label })}
           </h1>
-          <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-6">
+          <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
             {tGuest(lang, "room.staleBody")}
           </p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em]"
-          >
-            {tGuest(lang, "room.reloadBtn")}
-          </button>
+          <div className="border border-[#222226] bg-[#0A0A0A] p-3.5 mb-5">
+            <p className="text-[12px] leading-[1.45] text-[#D4D4D8]">
+              {tGuest(lang, "room.staleScanAgainHint")}
+            </p>
+          </div>
           {initialData.reception_phone ? (
             <a
               href={`tel:${initialData.reception_phone}`}
-              className="mt-2.5 inline-flex items-center justify-center w-full h-11 border border-[#222226] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
+              className="inline-flex items-center justify-center w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[12px] font-bold uppercase tracking-[0.12em]"
             >
-              {tGuest(lang, "room.callReception")}
+              {tGuest(lang, "room.callReception")} →
             </a>
           ) : null}
         </section>

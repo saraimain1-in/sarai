@@ -36,7 +36,7 @@ import {
 } from "../lib/desk-helpers";
 import type { OfflineExecuteResult } from "../lib/offline-queue/useOfflineSync";
 import type { OfflineMutationType } from "../lib/offline-queue/types";
-import { buildRoomShareUrl } from "../lib/qr-pdf";
+import { buildRoomShareUrl, buildStaySessionShareUrl } from "../lib/qr-pdf";
 import { formatRoomStatusDisplay } from "../lib/room-presets";
 import type { SigStroke } from "../lib/signature-png";
 import {
@@ -693,15 +693,23 @@ export function RoomOperationalDrawer({
         },
       });
 
+      const syncedResult =
+        outcome.mode === "synced" && outcome.data && typeof outcome.data === "object"
+          ? (outcome.data as { stay_session_token?: string | null })
+          : null;
+      const roomShareUrl = syncedResult?.stay_session_token
+        ? buildStaySessionShareUrl(syncedResult.stay_session_token)
+        : detail?.room.short_code
+          ? buildRoomShareUrl(detail.room.short_code)
+          : null;
+
       const waUrl = buildWelcomeWhatsAppUrl({
         phoneE164,
         hotelName: detail?.hotel_meta.name ?? "Our Hotel",
         roomLabel,
         guestName: cleanName,
         wifiSsid: detail?.hotel_meta.wifi_ssid,
-        roomUrl: detail?.room.short_code
-          ? buildRoomShareUrl(detail.room.short_code)
-          : null,
+        roomUrl: roomShareUrl,
         tariff: tariffNum,
         advancePaid: advNum,
       });
@@ -1215,6 +1223,7 @@ export function RoomOperationalDrawer({
                 <RoomQrCard
                   roomLabel={roomLabel}
                   shortCode={detail.room.short_code}
+                  staySessionToken={stay.stay_session_token ?? null}
                   hotelName={detail.hotel_meta.name}
                   guestName={stay.guest_name}
                   guestPhoneE164={stay.guest_phone_e164}

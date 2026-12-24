@@ -45,6 +45,7 @@ export interface SelfCheckinStatusDto {
   room_label: string;
   room_short_code: string | null;
   room_qr_session_version: number | null;
+  stay_session_token?: string | null;
   rejection_reason: string | null;
 }
 
