@@ -41,6 +41,10 @@ export const GUEST_I18N = {
     "lang.toggle": "हिं",
     "lang.a11y": "Switch to Hindi",
 
+    // Top Navigation Tabs
+    "tab.menu": "MENU",
+    "tab.orders": "ORDERS",
+
     // Room QR Shell
     "room.headerEyebrow": "ROOM {{room}} · IN-ROOM DESK",
     "room.liveOpen": "LIVE OPEN",
@@ -96,6 +100,9 @@ export const GUEST_I18N = {
     "menu.all": "ALL",
     "menu.moreItems": "More Items",
     "menu.vegOnly": "VEG ONLY",
+    "menu.searchPlaceholder": "Search chai, maggi, paratha...",
+    "menu.clearSearch": "CLEAR SEARCH",
+    "menu.emptySearch": "No menu items match \"{{query}}\".",
     "menu.hintLive": "TAP + ADD TO ORDER",
     "menu.hintMorning": "MORNING PRE-ORDER MENU",
     "menu.hintViewOnly": "VIEW ONLY · CALL RECEPTION",
@@ -137,6 +144,9 @@ export const GUEST_I18N = {
     // Order Tracker
     "tracker.eyebrow": "LIVE ORDER TRACKER",
     "tracker.title": "Your Requests ({{count}})",
+    "tracker.emptyTitle": "NO ORDERS YET",
+    "tracker.emptySub": "Your food orders, room-service requests, and waiter calls will appear here live.",
+    "tracker.browseMenu": "BROWSE MENU →",
     "tracker.refresh": "REFRESH",
     "tracker.syncing": "SYNCING...",
     "tracker.waiterCall": "WAITER CALL",
@@ -257,6 +267,10 @@ export const GUEST_I18N = {
     "lang.toggle": "EN",
     "lang.a11y": "Switch to English",
 
+    // Top Navigation Tabs
+    "tab.menu": "मेन्यू",
+    "tab.orders": "ऑर्डर",
+
     // Room QR Shell
     "room.headerEyebrow": "कमरा {{room}} · रूम सर्विस",
     "room.liveOpen": "चालू है",
@@ -312,6 +326,9 @@ export const GUEST_I18N = {
     "menu.all": "सभी",
     "menu.moreItems": "अन्य आइटम",
     "menu.vegOnly": "सिर्फ वेज",
+    "menu.searchPlaceholder": "चाय, मैगी, पराठा खोजें...",
+    "menu.clearSearch": "खोज हटाएं",
+    "menu.emptySearch": "\"{{query}}\" से मेल खाने वाला कोई आइटम नहीं मिला।",
     "menu.hintLive": "ऑर्डर के लिए + जोड़ें दबाएं",
     "menu.hintMorning": "सुबह का प्री-ऑर्डर मेन्यू",
     "menu.hintViewOnly": "केवल देखें · रिसेप्शन कॉल करें",
@@ -353,6 +370,9 @@ export const GUEST_I18N = {
     // Order Tracker
     "tracker.eyebrow": "लाइव ऑर्डर स्टेटस",
     "tracker.title": "आपके अनुरोध ({{count}})",
+    "tracker.emptyTitle": "अभी कोई ऑर्डर नहीं",
+    "tracker.emptySub": "आपके खाने के ऑर्डर, रूम सर्विस और वेटर कॉल यहाँ लाइव दिखेंगे।",
+    "tracker.browseMenu": "मेन्यू देखें →",
     "tracker.refresh": "रिफ्रेश",
     "tracker.syncing": "अपडेट...",
     "tracker.waiterCall": "वेटर कॉल",

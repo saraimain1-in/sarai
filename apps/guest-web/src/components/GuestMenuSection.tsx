@@ -31,14 +31,26 @@ export function GuestMenuSection({
   onRemove,
 }: GuestMenuSectionProps) {
   const [vegOnly, setVegOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [activeCatId, setActiveCatId] = useState<string>("all");
   const [jumpOpen, setJumpOpen] = useState(false);
   const pillScrollRef = useRef<HTMLDivElement | null>(null);
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
   const grouped = useMemo(() => {
-    const filtered = vegOnly ? items.filter((it) => it.dietary === "veg") : items;
     const catMap = new Map<string, GuestMenuCategoryDto>();
     for (const c of categories) catMap.set(c.id, c);
+
+    const filtered = items.filter((it) => {
+      if (vegOnly && it.dietary !== "veg") return false;
+      if (normalizedQuery) {
+        const catName = it.category_id ? (catMap.get(it.category_id)?.name ?? "") : "";
+        const haystack = `${it.name} ${it.description ?? ""} ${catName}`.toLowerCase();
+        if (!haystack.includes(normalizedQuery)) return false;
+      }
+      return true;
+    });
 
     const groups: Array<{ id: string; name: string; items: GuestMenuItemDto[] }> = [];
     const byCat = new Map<string, GuestMenuItemDto[]>();
@@ -63,7 +75,7 @@ export function GuestMenuSection({
     }
 
     return groups;
-  }, [categories, items, lang, vegOnly]);
+  }, [categories, items, lang, normalizedQuery, vegOnly]);
 
   const totalCartItems = useMemo(
     () => Object.values(cart).reduce((sum, n) => sum + (n > 0 ? n : 0), 0),
@@ -89,8 +101,30 @@ export function GuestMenuSection({
 
   return (
     <section className="bg-white text-[#0D0D0D] pb-28">
-      {/* Sticky Category Bar */}
+      {/* Sticky Search + Category Bar */}
       <div className="sticky top-0 z-20 bg-white border-b border-[#EBEBEB] px-3 py-2.5">
+        <div className="relative mb-2">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            data-testid="guest-menu-search-input"
+            placeholder={tGuest(lang, "menu.searchPlaceholder")}
+            aria-label={tGuest(lang, "menu.searchPlaceholder")}
+            className="w-full h-9 pl-3 pr-9 border border-[#0D0D0D] bg-white text-[13px] text-[#0D0D0D] placeholder:text-[#71717A] focus:outline-none"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              aria-label={tGuest(lang, "menu.clearSearch")}
+              onClick={() => setSearchQuery("")}
+              className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center font-mono-tabular text-[14px] font-bold text-[#0D0D0D]"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -177,17 +211,28 @@ export function GuestMenuSection({
             {tGuest(lang, "menu.emptyTitle")}
           </p>
           <p className="text-[13px] text-[#71717A]">
-            {vegOnly
-              ? tGuest(lang, "menu.emptyVeg")
-              : tGuest(lang, "menu.emptyNone")}
+            {normalizedQuery
+              ? tGuest(lang, "menu.emptySearch", { query: searchQuery.trim() })
+              : vegOnly
+                ? tGuest(lang, "menu.emptyVeg")
+                : tGuest(lang, "menu.emptyNone")}
           </p>
+          {normalizedQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="mt-3 h-9 px-3.5 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
+            >
+              {tGuest(lang, "menu.clearSearch")}
+            </button>
+          ) : null}
         </div>
       ) : (
         grouped.map((group) => (
           <div
             key={group.id}
             id={`menu-cat-${group.id}`}
-            className="scroll-mt-[84px] border-b-8 border-[#F4F4F5]"
+            className="scroll-mt-[126px] border-b-8 border-[#F4F4F5]"
           >
             <div className="px-4 pt-4 pb-2 flex items-center justify-between border-b border-[#EBEBEB]">
               <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#0D0D0D]">

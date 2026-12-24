@@ -22,6 +22,7 @@ interface GuestOrderTrackerProps {
   nowMs: number;
   onRefresh: () => void;
   onNudge: (orderId: string) => void;
+  onBrowseMenu?: () => void;
 }
 
 const STEPS = [
@@ -54,8 +55,33 @@ export function GuestOrderTracker({
   nowMs,
   onRefresh,
   onNudge,
+  onBrowseMenu,
 }: GuestOrderTrackerProps) {
-  if (orders.length === 0) return null;
+  if (orders.length === 0) {
+    return (
+      <section
+        data-testid="guest-order-tracker-empty"
+        className="bg-white px-4 py-14 text-center pb-28"
+      >
+        <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.16em] text-[#52525B] mb-1.5">
+          {tGuest(lang, "tracker.emptyTitle")}
+        </p>
+        <p className="text-[13px] text-[#71717A] leading-[1.45] max-w-[290px] mx-auto mb-5">
+          {tGuest(lang, "tracker.emptySub")}
+        </p>
+        {onBrowseMenu ? (
+          <button
+            type="button"
+            onClick={onBrowseMenu}
+            className="h-10 px-5 bg-[#0A0A0A] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
+          >
+            {tGuest(lang, "tracker.browseMenu")}
+          </button>
+        ) : null}
+        <PostOrderAdSlot sponsor={sponsor} qrToken={qrToken} />
+      </section>
+    );
+  }
 
   return (
     <section

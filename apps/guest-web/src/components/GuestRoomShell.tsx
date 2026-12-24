@@ -41,6 +41,7 @@ interface ApiErrorPayload {
 
 export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDto }) {
   const [lang, setLang] = useState<GuestLang>("en");
+  const [activeTab, setActiveTab] = useState<"menu" | "orders">("menu");
   const [session, setSession] = useState<CachedGuestSession | null>(null);
   const [sessionHydrated, setSessionHydrated] = useState(false);
   const [staleSession, setStaleSession] = useState(false);
@@ -334,6 +335,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         setWaiterNote("");
         setPendingAction(null);
         setGateError(null);
+        setActiveTab("orders");
         showToast("Waiter alerted — Front Desk notified.");
         void pollOrderStatuses(nextIds);
       } catch {
@@ -471,6 +473,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         });
         setPendingAction(null);
         setGateError(null);
+        setActiveTab("orders");
         showToast(
           acceptingLiveOrders
             ? "Order sent — tracking live below."
@@ -830,33 +833,83 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           </div>
         ) : null}
 
-        <GuestOrderTracker
-          lang={lang}
-          orders={trackedOrders}
-          sponsor={sponsor}
-          qrToken={initialData.qr_token}
-          refreshing={refreshingOrders}
-          nudgingOrderId={nudgingOrderId}
-          nudgeFeedback={nudgeFeedback}
-          nowMs={nowMs}
-          onRefresh={() => {
-            if (session?.trackedOrderIds.length) {
-              void pollOrderStatuses(session.trackedOrderIds);
-            }
-          }}
-          onNudge={(orderId) => void handleNudgeOrder(orderId)}
-        />
+        {/* Sharp 0px Guest Navigation Tabs: MENU / ORDERS */}
+        <nav
+          aria-label="Guest desk sections"
+          className="grid grid-cols-2 border-b border-[#0A0A0A] bg-white"
+        >
+          <button
+            type="button"
+            data-testid="guest-tab-menu"
+            onClick={() => setActiveTab("menu")}
+            className={`h-11 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] border-b-2 transition-colors ${
+              activeTab === "menu"
+                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
+                : "bg-white text-[#52525B] border-transparent"
+            }`}
+          >
+            {tGuest(lang, "tab.menu")}
+          </button>
+          <button
+            type="button"
+            data-testid="guest-tab-orders"
+            onClick={() => {
+              setActiveTab("orders");
+              if (session?.trackedOrderIds.length) {
+                void pollOrderStatuses(session.trackedOrderIds);
+              }
+            }}
+            className={`h-11 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] border-b-2 flex items-center justify-center gap-1.5 transition-colors ${
+              activeTab === "orders"
+                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
+                : "bg-white text-[#52525B] border-transparent"
+            }`}
+          >
+            <span>{tGuest(lang, "tab.orders")}</span>
+            {trackedOrders.length > 0 ? (
+              <span
+                className={`px-1.5 py-0.5 text-[9px] font-bold ${
+                  activeTab === "orders"
+                    ? "bg-white text-[#0A0A0A]"
+                    : "bg-[#0A0A0A] text-white"
+                }`}
+              >
+                {trackedOrders.length}
+              </span>
+            ) : null}
+          </button>
+        </nav>
 
-        <GuestMenuSection
-          lang={lang}
-          categories={initialData.categories}
-          items={initialData.items}
-          cart={cart}
-          acceptingLiveOrders={acceptingLiveOrders}
-          morningSlotsAvailable={initialData.morning_slots.length > 0}
-          onAdd={handleAddCartItem}
-          onRemove={handleRemoveCartItem}
-        />
+        {activeTab === "orders" ? (
+          <GuestOrderTracker
+            lang={lang}
+            orders={trackedOrders}
+            sponsor={sponsor}
+            qrToken={initialData.qr_token}
+            refreshing={refreshingOrders}
+            nudgingOrderId={nudgingOrderId}
+            nudgeFeedback={nudgeFeedback}
+            nowMs={nowMs}
+            onRefresh={() => {
+              if (session?.trackedOrderIds.length) {
+                void pollOrderStatuses(session.trackedOrderIds);
+              }
+            }}
+            onNudge={(orderId) => void handleNudgeOrder(orderId)}
+            onBrowseMenu={() => setActiveTab("menu")}
+          />
+        ) : (
+          <GuestMenuSection
+            lang={lang}
+            categories={initialData.categories}
+            items={initialData.items}
+            cart={cart}
+            acceptingLiveOrders={acceptingLiveOrders}
+            morningSlotsAvailable={initialData.morning_slots.length > 0}
+            onAdd={handleAddCartItem}
+            onRemove={handleRemoveCartItem}
+          />
+        )}
 
         <GuestCartDrawer
           lang={lang}

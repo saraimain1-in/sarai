@@ -377,12 +377,20 @@ test.describe.serial("Step 3 Guest Wall QR Webapp E2E (390x844 mobile)", () => {
     // Wait for Wi-Fi session hydration so no re-prompt happens
     await expect(page.getByTestId("wifi-password-revealed")).toHaveText(WIFI_SECRET);
 
-    // Call Waiter (no identity gate re-prompt!)
+    // Call Waiter (no identity gate re-prompt!) — auto-switches to Orders tab
     await page.getByTestId("call-waiter-btn").click();
     await page.getByRole("button", { name: "Water Bottle" }).click();
     await page.getByTestId("confirm-waiter-call-btn").click();
     await expect(page.getByTestId("guest-order-tracker")).toBeVisible();
     await expect(page.getByText("WAITER CALL")).toBeVisible();
+
+    // Switch back to Menu tab and test searchable menu filtering
+    await page.getByTestId("guest-tab-menu").click();
+    const searchInput = page.getByTestId("guest-menu-search-input");
+    await searchInput.fill("Chai");
+    await expect(page.getByTestId(`menu-item-${fx.chaiId}`)).toBeVisible();
+    await expect(page.getByTestId(`menu-item-${fx.maggiId}`)).toHaveCount(0);
+    await searchInput.fill("");
 
     // Floating MENU jump button
     await page.getByTestId("floating-menu-jump-btn").click();
@@ -506,6 +514,7 @@ test.describe.serial("Step 3 Guest Wall QR Webapp E2E (390x844 mobile)", () => {
       },
     );
     await page.goto(`/c/${fx.shortCode}`);
+    await page.getByTestId("guest-tab-orders").click();
     const nudgeBtn = page.getByTestId(`nudge-btn-${waiterOrderId}`);
     await expect(nudgeBtn).toBeVisible();
     await nudgeBtn.click();
