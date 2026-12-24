@@ -40,9 +40,9 @@ import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
 import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import {
-  OrderItemOosModal,
-  type AdjustableOrderItem,
-} from "../../components/OrderItemOosModal";
+  OrderActionsModal,
+  type OrderActionsTarget,
+} from "../../components/OrderActionsModal";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
@@ -85,11 +85,7 @@ export default function FrontDeskHomeScreen() {
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [checkinQrOpen, setCheckinQrOpen] = useState(false);
   const [delayModalOpen, setDelayModalOpen] = useState(false);
-  const [oosTarget, setOosTarget] = useState<{
-    orderId: string;
-    roomLabel: string;
-    items: AdjustableOrderItem[];
-  } | null>(null);
+  const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -399,7 +395,7 @@ export default function FrontDeskHomeScreen() {
                 >
                   {(payload?.kitchen_delay_minutes ?? 0) > 0
                     ? `+${payload?.kitchen_delay_minutes ?? 0}M`
-                    : `${payload?.base_prep_minutes ?? 20}M`}
+                    : t("delay.pillIdle")}
                 </Text>
               </Pressable>
               <LanguageToggle variant="dark" />
@@ -766,8 +762,8 @@ export default function FrontDeskHomeScreen() {
                   <Text style={styles.orderSub}>
                     {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
                     {ord.total_amount > 0 ? ` · ₹${ord.total_amount}` : ""}
-                    {ord.delivery_mode === "live"
-                      ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes ?? 20 })}`
+                    {ord.delivery_mode === "live" && ord.eta_minutes != null
+                      ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
                       : ""}
                   </Text>
                   {ord.is_held ? (
@@ -788,26 +784,28 @@ export default function FrontDeskHomeScreen() {
                   {ord.note ? <Text style={styles.orderNote}>{ord.note}</Text> : null}
                 </View>
                 <View style={{ gap: 6 }}>
-                  {ord.items.length > 0 ? (
-                    <Pressable
-                      onPress={() =>
-                        setOosTarget({
-                          orderId: ord.id,
-                          roomLabel: ord.room_label,
-                          items: ord.items,
-                        })
-                      }
-                      style={styles.oosMiniBtn}
-                    >
-                      <Text style={styles.oosMiniBtnText}>{t("kds.itemOos")}</Text>
-                    </Pressable>
-                  ) : null}
                   <Pressable
                     onPress={() => void handleMarkOrderDelivered(ord.id)}
                     style={styles.doneBtn}
                   >
                     <Check size={13} color="#FFFFFF" />
                     <Text style={styles.doneBtnText}>{t("desk.done")}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() =>
+                      setMoreOrderTarget({
+                        orderId: ord.id,
+                        roomLabel: ord.room_label,
+                        status: ord.status,
+                        deliveryMode: ord.delivery_mode,
+                        etaMinutes: ord.eta_minutes ?? null,
+                        isHeld: Boolean(ord.is_held),
+                        items: ord.items,
+                      })
+                    }
+                    style={styles.oosMiniBtn}
+                  >
+                    <Text style={styles.oosMiniBtnText}>{t("common.more")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -877,14 +875,12 @@ export default function FrontDeskHomeScreen() {
         onClose={() => setDelayModalOpen(false)}
       />
 
-      <OrderItemOosModal
-        visible={Boolean(oosTarget)}
+      <OrderActionsModal
+        visible={Boolean(moreOrderTarget)}
         hotelId={hotelId}
-        orderId={oosTarget?.orderId ?? null}
-        roomLabel={oosTarget?.roomLabel ?? ""}
-        items={oosTarget?.items ?? []}
-        onAdjusted={loadDesk}
-        onClose={() => setOosTarget(null)}
+        order={moreOrderTarget}
+        onUpdated={loadDesk}
+        onClose={() => setMoreOrderTarget(null)}
       />
     </SafeAreaView>
   );

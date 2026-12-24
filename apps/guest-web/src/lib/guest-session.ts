@@ -72,7 +72,7 @@ export interface GuestOrderStatusItemDto {
   status: GuestOrderStatus;
   scheduled_slot: string | null;
   total_amount: number;
-  eta_minutes?: number;
+  eta_minutes?: number | null;
   estimated_ready_at?: string | null;
   is_held?: boolean;
   removed_items?: RemovedOrderItemDto[];
@@ -304,7 +304,7 @@ export function computeNudgeCountdown(
   createdAtIso: string,
   lastNudgedAtIso: string | null,
   nowMs: number,
-  etaMinutes = 20,
+  etaMinutes?: number | null,
 ): {
   elapsedMinutes: number;
   eligible: boolean;
@@ -312,7 +312,7 @@ export function computeNudgeCountdown(
   inCooldown: boolean;
   minutesUntilNextNudge: number;
 } {
-  const thresholdMinutes = Math.max(20, Math.round(etaMinutes));
+  const thresholdMinutes = Math.max(20, Math.round(etaMinutes ?? 20));
   const createdMs = Date.parse(createdAtIso);
   const elapsedMs = Number.isNaN(createdMs) ? 0 : Math.max(0, nowMs - createdMs);
   const elapsedMinutes = Math.floor(elapsedMs / 60_000);

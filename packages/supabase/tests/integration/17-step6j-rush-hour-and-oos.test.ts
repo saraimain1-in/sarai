@@ -106,10 +106,10 @@ describe("17 — Step 6J Rush-Hour Delay, Order Hold, Approx. ETA & Per-Item OOS
     return { hotelId, room, maggi, pakora, quilt };
   }
 
-  it("T6J-01: set_kitchen_busy_delay bumps active live orders, boosts new order ETA, shifts nudge window, and resets cleanly", async () => {
+  it("T6J-01: normal order starts with NULL ETA; set_order_eta sets/clears ETA; set_kitchen_busy_delay bumps active live orders, boosts new order ETA, shifts nudge window, and resets cleanly", async () => {
     const fx = await seedHotelWithMenu("T01");
 
-    // Place order #1 before busy delay (expects base_prep_minutes = 20)
+    // Place order #1 before busy delay -> opt-in ETA starts NULL (no scary fake 20m!)
     const ord1 = await env.anon.rpc("handle_qr_action", {
       p_qr_token: fx.room.qr_token,
       p_qr_session_version: fx.room.qr_session_version,
@@ -121,7 +121,27 @@ describe("17 — Step 6J Rush-Hour Delay, Order Hold, Approx. ETA & Per-Item OOS
     });
     expect(ord1.error).toBeNull();
     const order1Id = ord1.data.order_id as string;
-    expect(ord1.data.eta_minutes).toBe(20);
+    expect(ord1.data.eta_minutes).toBeNull();
+
+    // Staff manually sets 35 min ETA on order #1 via set_order_eta
+    const setEtaRes = await env.frontDeskA.client.rpc("set_order_eta", {
+      p_hotel_id: fx.hotelId,
+      p_order_id: order1Id,
+      p_eta_minutes: 35,
+    });
+    expect(setEtaRes.error).toBeNull();
+    expect(setEtaRes.data.eta_minutes).toBe(35);
+    expect(setEtaRes.data.estimated_ready_at).toBeTruthy();
+
+    // Clearing ETA back to NULL removes ETA from guest tracker
+    const clearEtaRes = await env.frontDeskA.client.rpc("set_order_eta", {
+      p_hotel_id: fx.hotelId,
+      p_order_id: order1Id,
+      p_eta_minutes: null as unknown as number,
+    });
+    expect(clearEtaRes.error).toBeNull();
+    expect(clearEtaRes.data.eta_minutes).toBeNull();
+    expect(clearEtaRes.data.estimated_ready_at).toBeNull();
 
     // Owner/Kitchen sets +30 min busy delay with apply_to_active_orders = true
     const delayRes = await env.kitchenA.client.rpc("set_kitchen_busy_delay", {
@@ -266,6 +286,14 @@ describe("17 — Step 6J Rush-Hour Delay, Order Hold, Approx. ETA & Per-Item OOS
       p_is_held: true,
     });
     expect(holdDenied.error?.code).toBe("42501");
+
+    // Kitchen tries to set ETA on room_service order -> 42501
+    const etaDenied = await env.kitchenA.client.rpc("set_order_eta", {
+      p_hotel_id: fx.hotelId,
+      p_order_id: rmOrderId,
+      p_eta_minutes: 20,
+    });
+    expect(etaDenied.error?.code).toBe("42501");
 
     // Kitchen resumes kitchen order -> succeeds
     const resumeOk = await env.kitchenA.client.rpc("toggle_order_hold", {

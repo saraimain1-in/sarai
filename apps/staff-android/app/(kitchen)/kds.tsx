@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChevronDown, ChevronUp, Clock, Lock, LogOut, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Clock, Lock, LogOut, Volume2, VolumeX } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
@@ -21,9 +21,9 @@ import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModa
 import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import {
-  OrderItemOosModal,
-  type AdjustableOrderItem,
-} from "../../components/OrderItemOosModal";
+  OrderActionsModal,
+  type OrderActionsTarget,
+} from "../../components/OrderActionsModal";
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
@@ -46,11 +46,7 @@ export default function KitchenKdsScreen() {
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [alertQuickOpen, setAlertQuickOpen] = useState(false);
   const [delayModalOpen, setDelayModalOpen] = useState(false);
-  const [oosTarget, setOosTarget] = useState<{
-    orderId: string;
-    roomLabel: string;
-    items: AdjustableOrderItem[];
-  } | null>(null);
+  const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -164,25 +160,6 @@ export default function KitchenKdsScreen() {
     },
   });
 
-  const handleToggleHold = async (orderId: string, nextHeld: boolean) => {
-    if (!hotelId) return;
-    setUpdatingId(orderId);
-    try {
-      const { error: rpcErr } = await supabase.rpc("toggle_order_hold", {
-        p_hotel_id: hotelId,
-        p_order_id: orderId,
-        p_is_held: nextHeld,
-      });
-      if (rpcErr) {
-        setError(rpcErr.message);
-        return;
-      }
-      await loadKds();
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
   const handleAdvanceStatus = async (
     orderId: string,
     nextStatus: "preparing" | "ready" | "delivered",
@@ -252,7 +229,7 @@ export default function KitchenKdsScreen() {
               >
                 {(payload?.kitchen_delay_minutes ?? 0) > 0
                   ? t("delay.pillBusy", { mins: payload?.kitchen_delay_minutes ?? 0 })
-                  : t("delay.pillNormal", { mins: payload?.base_prep_minutes ?? 20 })}
+                  : t("delay.pillIdle")}
               </Text>
             </Pressable>
             <LanguageToggle variant="dark" />
@@ -349,7 +326,10 @@ export default function KitchenKdsScreen() {
                       {late ? " · LATE" : ""}
                     </Text>
                     <Text style={styles.statusTag}>
-                      {ord.status.toUpperCase()} · {t("kds.etaTag", { mins: ord.eta_minutes ?? 20 })}
+                      {ord.status.toUpperCase()}
+                      {ord.eta_minutes != null
+                        ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
+                        : ""}
                     </Text>
                   </View>
                 </View>
@@ -399,52 +379,34 @@ export default function KitchenKdsScreen() {
                 <View style={styles.secondaryActionsRow}>
                   <Pressable
                     disabled={updatingId === ord.id}
-                    onPress={() => void handleToggleHold(ord.id, !ord.is_held)}
+                    onPress={() => void handleAdvanceStatus(ord.id, nextAction.status)}
                     style={[
-                      styles.secondaryBtn,
-                      ord.is_held && styles.secondaryBtnActive,
+                      styles.actionBtn,
+                      { flex: 1 },
+                      ord.status === "new" && styles.actionBtnNew,
+                      updatingId === ord.id && { opacity: 0.6 },
                     ]}
                   >
-                    {ord.is_held ? (
-                      <Play size={11} color="#92400E" />
-                    ) : (
-                      <Pause size={11} color={SARAI_COLORS.inkPrimary} />
-                    )}
-                    <Text
-                      style={[
-                        styles.secondaryBtnText,
-                        ord.is_held && { color: "#92400E" },
-                      ]}
-                    >
-                      {ord.is_held ? t("kds.resume") : t("kds.hold")}
-                    </Text>
+                    <Text style={styles.actionBtnText}>{nextAction.label}</Text>
                   </Pressable>
                   <Pressable
                     disabled={updatingId === ord.id}
                     onPress={() =>
-                      setOosTarget({
+                      setMoreOrderTarget({
                         orderId: ord.id,
                         roomLabel: ord.room_label,
+                        status: ord.status,
+                        deliveryMode: ord.delivery_mode,
+                        etaMinutes: ord.eta_minutes ?? null,
+                        isHeld: Boolean(ord.is_held),
                         items: ord.items,
                       })
                     }
-                    style={styles.secondaryBtn}
+                    style={[styles.secondaryBtn, { flex: 0, paddingHorizontal: 14 }]}
                   >
-                    <Text style={styles.secondaryBtnText}>{t("kds.itemOos")}</Text>
+                    <Text style={styles.secondaryBtnText}>{t("common.more")}</Text>
                   </Pressable>
                 </View>
-
-                <Pressable
-                  disabled={updatingId === ord.id}
-                  onPress={() => void handleAdvanceStatus(ord.id, nextAction.status)}
-                  style={[
-                    styles.actionBtn,
-                    ord.status === "new" && styles.actionBtnNew,
-                    updatingId === ord.id && { opacity: 0.6 },
-                  ]}
-                >
-                  <Text style={styles.actionBtnText}>{nextAction.label}</Text>
-                </Pressable>
               </View>
             );
           })
@@ -508,14 +470,12 @@ export default function KitchenKdsScreen() {
         onClose={() => setDelayModalOpen(false)}
       />
 
-      <OrderItemOosModal
-        visible={Boolean(oosTarget)}
+      <OrderActionsModal
+        visible={Boolean(moreOrderTarget)}
         hotelId={hotelId}
-        orderId={oosTarget?.orderId ?? null}
-        roomLabel={oosTarget?.roomLabel ?? ""}
-        items={oosTarget?.items ?? []}
-        onAdjusted={loadKds}
-        onClose={() => setOosTarget(null)}
+        order={moreOrderTarget}
+        onUpdated={loadKds}
+        onClose={() => setMoreOrderTarget(null)}
       />
     </SafeAreaView>
   );

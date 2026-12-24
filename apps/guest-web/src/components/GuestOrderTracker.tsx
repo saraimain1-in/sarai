@@ -84,17 +84,18 @@ export function GuestOrderTracker({
       <div className="space-y-3">
         {orders.map((order) => {
           const stepIdx = getStepIndex(order.status);
-          const etaMins = order.eta_minutes ?? 20;
+          const etaMins = order.eta_minutes ?? null;
           const countdown = computeNudgeCountdown(
             order.created_at,
             order.last_nudged_at,
             nowMs,
             etaMins,
           );
-          const showEta =
+          const showLiveActive =
             order.delivery_mode === "live" &&
             (order.status === "new" || order.status === "preparing");
-          const showNudgeSection = showEta;
+          const showEta = showLiveActive && etaMins != null;
+          const showNudgeSection = showLiveActive;
           const removedItems = order.removed_items ?? [];
           const canTriggerNudge = order.can_nudge && nudgingOrderId !== order.id;
 
@@ -114,7 +115,7 @@ export function GuestOrderTracker({
                       {formatMorningSlotLabel(order.scheduled_slot)}
                     </span>
                   ) : null}
-                  {order.is_held && showEta ? (
+                  {order.is_held && showLiveActive ? (
                     <span className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
                       {tGuest(lang, "tracker.queuedBusy")}
                     </span>
@@ -125,7 +126,7 @@ export function GuestOrderTracker({
                 </span>
               </div>
 
-              {showEta ? (
+              {showEta && etaMins != null ? (
                 <div className="mb-2 border border-[#D97706] bg-[#FFFBEB] px-2.5 py-1.5">
                   <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] text-[#92400E]">
                     {tGuest(lang, "tracker.approxEta", {

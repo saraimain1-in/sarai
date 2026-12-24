@@ -470,6 +470,7 @@ export const STAFF_I18N = {
     "ring.viewAllOrders": "SILENCE & VIEW ALL ORDERS →",
 
     // Kitchen Busy Delay Modal (Step 6J)
+    "delay.pillIdle": "BUSY",
     "delay.pillNormal": "WAIT: {{mins}}M",
     "delay.pillBusy": "+{{mins}}M BUSY",
     "delay.eyebrow": "RUSH-HOUR CONTROL",
@@ -508,6 +509,24 @@ export const STAFF_I18N = {
     "kds.itemOos": "ITEM OOS",
     "kds.etaTag": "ETA {{mins}}M",
     "kds.removedPrefix": "REMOVED:",
+
+    // Unified Order Actions Modal (Step 6J.1)
+    "common.more": "MORE",
+    "orderModal.eyebrow": "ORDER OPTIONS · RM {{room}}",
+    "orderModal.title": "Order Options",
+    "orderModal.tabTime": "EST. TIME",
+    "orderModal.tabAdjust": "ADJUST / OOS",
+    "orderModal.timeSub": "Optional: give the guest an approx. delivery time for this order. Leave blank to show no time.",
+    "orderModal.clearTime": "NO TIME",
+    "orderModal.customEtaLabel": "CUSTOM MINUTES (5–240)",
+    "orderModal.noTimeShown": "No time shown to guest",
+    "orderModal.saveTimeBtn": "SET {{mins}} MIN EST. →",
+    "orderModal.clearTimeBtn": "CLEAR EST. TIME →",
+    "orderModal.holdOrder": "HOLD / QUEUE ORDER",
+    "orderModal.resumeOrder": "RESUME ORDER",
+    "orderModal.etaInvalid": "Enter minutes between 5 and 240, or tap No Time.",
+    "orderModal.etaSaveError": "Could not update order time.",
+    "orderModal.holdError": "Could not update hold state.",
 
     // Action Queue Cards
     "queue.alertEyebrow": "ALERT",
@@ -1095,6 +1114,7 @@ export const STAFF_I18N = {
     "ring.viewAllOrders": "बंद करें और सभी ऑर्डर देखें →",
 
     // Kitchen Busy Delay Modal (Step 6J)
+    "delay.pillIdle": "व्यस्त",
     "delay.pillNormal": "समय: {{mins}}M",
     "delay.pillBusy": "+{{mins}}M व्यस्त",
     "delay.eyebrow": "रश-आवर नियंत्रण",
@@ -1133,6 +1153,24 @@ export const STAFF_I18N = {
     "kds.itemOos": "आइटम समाप्त",
     "kds.etaTag": "समय {{mins}}M",
     "kds.removedPrefix": "हटाया गया:",
+
+    // Unified Order Actions Modal (Step 6J.1)
+    "common.more": "अधिक",
+    "orderModal.eyebrow": "ऑर्डर विकल्प · कमरा {{room}}",
+    "orderModal.title": "ऑर्डर विकल्प",
+    "orderModal.tabTime": "समय दें",
+    "orderModal.tabAdjust": "आइटम सुधार",
+    "orderModal.timeSub": "वैकल्पिक: इस ऑर्डर का अनुमानित समय दें। खाली छोड़ने पर मेहमान को कोई समय नहीं दिखेगा।",
+    "orderModal.clearTime": "समय नहीं",
+    "orderModal.customEtaLabel": "कस्टम मिनट (5–240)",
+    "orderModal.noTimeShown": "मेहमान को कोई समय नहीं दिखेगा",
+    "orderModal.saveTimeBtn": "{{mins}} मिनट समय सेट करें →",
+    "orderModal.clearTimeBtn": "अनुमानित समय हटाएं →",
+    "orderModal.holdOrder": "होल्ड / कतार में रखें",
+    "orderModal.resumeOrder": "ऑर्डर फिर शुरू करें",
+    "orderModal.etaInvalid": "5 से 240 के बीच मिनट डालें या 'समय नहीं' चुनें।",
+    "orderModal.etaSaveError": "ऑर्डर समय अपडेट नहीं हो सका।",
+    "orderModal.holdError": "होल्ड स्थिति अपडेट नहीं हो सकी।",
 
     // Action Queue Cards
     "queue.alertEyebrow": "अलर्ट",

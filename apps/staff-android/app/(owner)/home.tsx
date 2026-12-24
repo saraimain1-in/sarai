@@ -389,7 +389,7 @@ export default function OwnerHomeScreen() {
                 >
                   {(payload?.kitchen_delay_minutes ?? 0) > 0
                     ? `+${payload?.kitchen_delay_minutes ?? 0}M`
-                    : `${payload?.base_prep_minutes ?? 20}M`}
+                    : t("delay.pillIdle")}
                 </Text>
               </Pressable>
               <Pressable

@@ -401,14 +401,14 @@ isOneToOne: true
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at": string | null,"eta_minutes": number,"hotel_id": string,"id": string,"idempotency_key": string | null,"is_held": boolean,"items": NonNullable<Json>,"last_nudged_at": string | null,"moved_from_room_label": string | null,"note": string | null,"nudge_count": number,"removed_items": NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
+                    "created_at": string,"delivery_mode": Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at": string | null,"eta_minutes": number | null,"hotel_id": string,"id": string,"idempotency_key": string | null,"is_held": boolean,"items": NonNullable<Json>,"last_nudged_at": string | null,"moved_from_room_label": string | null,"note": string | null,"nudge_count": number,"removed_items": NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot": string | null,"status": Database["public"]['Enums']["order_status"],"stay_id": string | null,"total_amount": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number,"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department": Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id": string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind": string,"room_id": string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number,"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
+                    "created_at"?: string,"delivery_mode"?: Database["public"]['Enums']["delivery_mode"],"department"?: Database["public"]['Enums']["order_department"],"estimated_ready_at"?: string | null,"eta_minutes"?: number | null,"hotel_id"?: string,"id"?: string,"idempotency_key"?: string | null,"is_held"?: boolean,"items"?: NonNullable<Json>,"last_nudged_at"?: string | null,"moved_from_room_label"?: string | null,"note"?: string | null,"nudge_count"?: number,"removed_items"?: NonNullable<Json>,"request_kind"?: string,"room_id"?: string,"scheduled_slot"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stay_id"?: string | null,"total_amount"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1005,6 +1005,9 @@ isOneToOne: false
                            },
 "set_kitchen_busy_delay":
 { Args: { "p_apply_to_active_orders"?: boolean,"p_delay_minutes": number,"p_duration_minutes"?: number,"p_hotel_id": string }; Returns: Json
+                           },
+"set_order_eta":
+{ Args: { "p_eta_minutes"?: number,"p_hotel_id": string,"p_order_id": string }; Returns: Json
                            },
 "set_room_status":
 { Args: { "p_hotel_id": string,"p_room_id": string,"p_status": Database["public"]['Enums']["room_status"] }; Returns: Json
