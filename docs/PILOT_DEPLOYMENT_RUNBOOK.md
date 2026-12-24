@@ -38,9 +38,23 @@ This runbook takes **Sarai Desk** from local Docker verification to the live pil
      ('dispatch_cron_secret', '<SAME random-32-byte-hex>')
    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
    ```
-6. **Phone Auth Cutover (No Dev OTP in Prod!):**
-   - **Day 1 Pilot (fast start):** In Supabase Dashboard → Auth → Providers → Phone, add only your 3–5 pilot phone numbers under *Test Phone Numbers* with temporary pilot codes. Do **not** leave `123456` enabled for real accounts.
-   - **Scale / Public Hotels:** Configure Supabase Auth **Send SMS Hook** calling MSG91, Fast2SMS, or Meta WhatsApp Cloud API. Because `apps/staff-android/lib/auth-otp.ts` uses native `supabase.auth.signInWithOtp`, zero app/RLS changes are needed.
+6. **Phone Auth Cutover (No Dev OTP in Prod — Founder Telegram OTP Hook):**
+   - In **Supabase Dashboard → Authentication → Providers → Phone**, turn **Enable Phone provider** ON (do **not** leave `123456` enabled for real accounts).
+   - In **Supabase Dashboard → Authentication → Hooks → Send SMS Hook**, click **Generate secret** and copy the `v1,whsec_...` value.
+   - Set the three Edge Function secrets and deploy `send-sms-hook`:
+     ```bash
+     supabase secrets set \
+       SEND_SMS_HOOK_SECRET='v1,whsec_<copied-from-dashboard>' \
+       TELEGRAM_BOT_TOKEN='<your-bot-token>' \
+       FOUNDER_TELEGRAM_CHAT_ID='<your-personal-telegram-chat-id>'
+
+     supabase functions deploy send-sms-hook --no-verify-jwt
+     ```
+     *(Note: `send-sms-hook` verifies Supabase's Standard Webhooks HMAC-SHA256 signature on every request and enforces `+91`-only Indian mobile numbers.)*
+   - Back in **Auth → Hooks → Send SMS Hook**, set the HTTPS URL to:
+     `https://<PROJECT_REF>.supabase.co/functions/v1/send-sms-hook`
+     and save. Now every login generates a real random 5-minute OTP and pings your Telegram (`🔐 Sarai Desk Login OTP`) so you can share it directly over call/WhatsApp with verified owners or nearby hotels.
+   - **Scale / Automated Delivery Later:** Swap the single Telegram `fetch()` inside `packages/supabase/supabase/functions/send-sms-hook/index.ts` for **Meta WhatsApp Cloud API** or **MSG91** with **zero Android APK update**.
 7. **Backup & Restore Drill:**
    - Set GitHub Actions secrets for `.github/workflows/nightly-db-backup.yml` using Supabase's **Session/Transaction Pooler** connection string.
    - Trigger one manual backup run and test restoring it to a scratch database once before Week 2.
