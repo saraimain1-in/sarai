@@ -95,3 +95,53 @@ export function assertNoUnconsentedPhonesInPayload(
     }
   }
 }
+
+export function buildGoogleMapsPinUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  let str = String(value);
+  // Neutralize CSV formula injection prefixes (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replaceAll('"', '""')}"`;
+  }
+  return str;
+}
+
+export interface OptedInTravelerCsvRow {
+  guest_name: string | null;
+  raw_phone_e164: string;
+  corridor_stay_count: number;
+  opt_in_hotel_name: string | null;
+  opt_in_recorded_at: string | null;
+  last_seen_at: string;
+}
+
+export function buildOptedInTravelersCsv(rows: OptedInTravelerCsvRow[]): string {
+  const header = [
+    "Traveler Name",
+    "WhatsApp E164",
+    "Corridor Stays",
+    "Opt-In Property",
+    "Opt-In Recorded (ISO)",
+    "Last Seen (ISO)",
+  ].join(",");
+
+  const body = rows.map((row) =>
+    [
+      escapeCsvCell(row.guest_name ?? "Guest"),
+      escapeCsvCell(row.raw_phone_e164),
+      escapeCsvCell(row.corridor_stay_count),
+      escapeCsvCell(row.opt_in_hotel_name ?? "Corridor Property"),
+      escapeCsvCell(row.opt_in_recorded_at ?? ""),
+      escapeCsvCell(row.last_seen_at),
+    ].join(","),
+  );
+
+  return [header, ...body].join("\n");
+}

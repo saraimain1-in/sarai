@@ -7,6 +7,7 @@ import type {
   FounderHotelMap,
   FounderMapHotelRow,
 } from "@sarai/shared";
+import { buildGoogleMapsPinUrl, buildVendorWhatsAppUrl } from "@/lib/founder-helpers";
 
 const DynamicLeafletHotelMap = dynamic(
   () => import("./LeafletHotelMap").then((m) => m.LeafletHotelMap),
@@ -251,6 +252,39 @@ export function HotelMapPanel({ data }: { data: FounderHotelMap }) {
                   </div>
                 ) : null}
               </dl>
+
+              <div className="pt-2 border-t border-[#E4E4E7] flex flex-col gap-2">
+                {selectedHotel.latitude !== null && selectedHotel.longitude !== null ? (
+                  <a
+                    href={buildGoogleMapsPinUrl(selectedHotel.latitude, selectedHotel.longitude)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-9 px-3 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] inline-flex items-center justify-center hover:bg-[#0A0A0A] hover:text-white"
+                  >
+                    OPEN GOOGLE MAPS →
+                  </a>
+                ) : null}
+                {selectedHotel.owner_phones.length > 0 ? (() => {
+                  try {
+                    const waUrl = buildVendorWhatsAppUrl(
+                      selectedHotel.owner_phones[0]!,
+                      `Hi ${selectedHotel.owner_names[0] ?? ""}, reaching out from Sarai Desk regarding ${selectedHotel.name}.`,
+                    );
+                    return (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-9 px-3 bg-[#15803D] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] inline-flex items-center justify-center hover:bg-[#166534]"
+                      >
+                        WHATSAPP OWNER →
+                      </a>
+                    );
+                  } catch {
+                    return null;
+                  }
+                })() : null}
+              </div>
             </div>
           ) : (
             <div className="p-4 text-[12px] text-[#52525B]">

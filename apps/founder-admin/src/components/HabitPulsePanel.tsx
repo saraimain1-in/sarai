@@ -8,16 +8,21 @@ type PulseFilter = "all" | "at_risk" | "healthy";
 
 export function HabitPulsePanel({ data }: { data: FounderHabitPulse }) {
   const [filter, setFilter] = useState<PulseFilter>("all");
+  const [search, setSearch] = useState("");
 
   const filteredHotels = useMemo(() => {
-    if (filter === "at_risk") {
-      return data.hotels.filter((h) => h.is_at_risk_3d);
-    }
-    if (filter === "healthy") {
-      return data.hotels.filter((h) => !h.is_at_risk_3d);
-    }
-    return data.hotels;
-  }, [data.hotels, filter]);
+    const q = search.trim().toLowerCase();
+    return data.hotels.filter((h) => {
+      if (filter === "at_risk" && !h.is_at_risk_3d) return false;
+      if (filter === "healthy" && h.is_at_risk_3d) return false;
+      if (!q) return true;
+      return (
+        h.name.toLowerCase().includes(q) ||
+        h.city.toLowerCase().includes(q) ||
+        h.corridor_zone.toLowerCase().includes(q)
+      );
+    });
+  }, [data.hotels, filter, search]);
 
   return (
     <section className="space-y-6">
@@ -31,27 +36,36 @@ export function HabitPulsePanel({ data }: { data: FounderHabitPulse }) {
           </h2>
         </div>
 
-        <div className="flex gap-1.5">
-          {(
-            [
-              { id: "all", label: `ALL (${data.summary.total_hotels})` },
-              { id: "at_risk", label: `AT RISK 3D+ (${data.summary.at_risk_3d_count})` },
-              { id: "healthy", label: `HEALTHY (${data.summary.healthy_count})` },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setFilter(pill.id)}
-              className={`h-9 px-3.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
-                filter === pill.id
-                  ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                  : "bg-white text-[#0D0D0D] border-[#D4D4D8]"
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search hotel, city, corridor..."
+            className="h-9 px-3 border border-[#0A0A0A] bg-white text-[12px] text-[#0D0D0D] w-[220px]"
+          />
+          <div className="flex gap-1.5">
+            {(
+              [
+                { id: "all", label: `ALL (${data.summary.total_hotels})` },
+                { id: "at_risk", label: `AT RISK 3D+ (${data.summary.at_risk_3d_count})` },
+                { id: "healthy", label: `HEALTHY (${data.summary.healthy_count})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilter(pill.id)}
+                className={`h-9 px-3.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
+                  filter === pill.id
+                    ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
+                    : "bg-white text-[#0D0D0D] border-[#D4D4D8]"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

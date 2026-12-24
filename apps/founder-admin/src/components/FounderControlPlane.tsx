@@ -45,13 +45,21 @@ export function FounderControlPlane({
       {/* PITCH-BLACK TOP STAGE */}
       <header className="max-w-[1280px] w-full mx-auto px-6 pt-6 pb-5">
         <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-          <div>
-            <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA]">
-              SARAI DESK // FOUNDER CONTROL PLANE · LOCAL ONLY (127.0.0.1:3001)
-            </p>
-            <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-white mt-1">
-              Corridor Operations &amp; Ad Studio
-            </h1>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/sarai-logo.png"
+              alt="Sarai Desk"
+              className="w-9 h-9 border border-[#222226] shrink-0"
+            />
+            <div>
+              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA]">
+                SARAI DESK // FOUNDER CONTROL PLANE · LOCAL ONLY (127.0.0.1:3001)
+              </p>
+              <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-white mt-0.5">
+                Corridor Operations &amp; Ad Studio
+              </h1>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -140,33 +148,40 @@ export function FounderControlPlane({
           </div>
         </div>
 
-        {/* 4 Sharp 0px Tabs */}
+        {/* 5 Sharp 0px Tabs */}
         <nav className="flex flex-wrap gap-2">
           {(
             [
-              { id: "ad_studio", label: "AD STUDIO" },
-              { id: "habit_pulse", label: "HABIT PULSE" },
+              { id: "ad_studio", label: "AD STUDIO", dot: false },
+              { id: "habit_pulse", label: "HABIT PULSE", dot: false },
               {
                 id: "hotel_map",
                 label:
                   data.hotel_map.summary.duplicate_clusters_count > 0
                     ? `HOTEL MAP (${data.hotel_map.summary.duplicate_clusters_count} DUP)`
                     : "HOTEL MAP",
+                dot: data.hotel_map.summary.duplicate_clusters_count > 0,
               },
-              { id: "proof", label: "INTERCOM & TRIPWIRES" },
-              { id: "dpdp_pool", label: "DPDP TRAVELER POOL" },
+              { id: "proof", label: "INTERCOM & TRIPWIRES", dot: false },
+              { id: "dpdp_pool", label: "DPDP TRAVELER POOL", dot: false },
             ] as const
           ).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`h-10 px-4 border font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] ${
+              className={`h-10 px-4 border font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] inline-flex items-center gap-2 ${
                 tab === item.id
                   ? "bg-white text-[#0A0A0A] border-white"
                   : "bg-[#121214] text-[#D4D4D8] border-[#222226] hover:border-white"
               }`}
             >
+              {item.dot ? (
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-2 h-2 bg-[#DC2626]"
+                />
+              ) : null}
               {item.label}
             </button>
           ))}

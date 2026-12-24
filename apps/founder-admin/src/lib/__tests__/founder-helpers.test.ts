@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   assertNoUnconsentedPhonesInPayload,
+  buildGoogleMapsPinUrl,
+  buildOptedInTravelersCsv,
   buildVendorWhatsAppUrl,
   classifyHotelHealth,
+  escapeCsvCell,
   formatCtr,
   isAllowedLocalHost,
 } from "../founder-helpers";
@@ -56,5 +59,37 @@ describe("founder-helpers", () => {
         ["+919866998877"],
       ),
     ).toThrow(/DPDP PRIVACY VIOLATION/);
+  });
+
+  it("builds valid Google Maps pin URLs", () => {
+    expect(buildGoogleMapsPinUrl(30.4271, 78.2412)).toBe(
+      "https://www.google.com/maps/search/?api=1&query=30.4271%2C78.2412",
+    );
+  });
+
+  it("neutralizes CSV formula injection and builds opted-in traveler CSV", () => {
+    expect(escapeCsvCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
+    expect(escapeCsvCell("+919876543210")).toBe("'+919876543210");
+    expect(escapeCsvCell("-100")).toBe("'-100");
+    expect(escapeCsvCell("@cmd")).toBe("'@cmd");
+    expect(escapeCsvCell('Hotel "Midway", Dhanaulti')).toBe('"Hotel ""Midway"", Dhanaulti"');
+    expect(escapeCsvCell(null)).toBe("");
+
+    const csv = buildOptedInTravelersCsv([
+      {
+        guest_name: "Aarav, Guest",
+        raw_phone_e164: "+919876543210",
+        corridor_stay_count: 2,
+        opt_in_hotel_name: "Hotel Midway",
+        opt_in_recorded_at: "2026-12-20T10:00:00Z",
+        last_seen_at: "2026-12-22T12:00:00Z",
+      },
+    ]);
+    const lines = csv.split("\n");
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toContain("Traveler Name,WhatsApp E164");
+    expect(lines[1]).toBe(
+      '"Aarav, Guest",\'+919876543210,2,Hotel Midway,2026-12-20T10:00:00Z,2026-12-22T12:00:00Z',
+    );
   });
 });

@@ -1,13 +1,27 @@
 "use client";
 
 import type { FounderDpdpTravelerPool } from "@sarai/shared";
-import { formatIstTimestamp } from "@/lib/founder-helpers";
+import { buildOptedInTravelersCsv, formatIstTimestamp } from "@/lib/founder-helpers";
 
 export function DpdpTravelerPoolPanel({
   data,
 }: {
   data: FounderDpdpTravelerPool;
 }) {
+  const handleExportCsv = () => {
+    if (data.opted_in_travelers.length === 0) return;
+    const csv = buildOptedInTravelersCsv(data.opted_in_travelers);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sarai-dpdp-opted-in-travelers.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section className="space-y-6">
       <div className="border-b border-[#EBEBEB] pb-4">
@@ -81,9 +95,19 @@ export function DpdpTravelerPoolPanel({
 
       {/* Strictly Opted-In Travelers Preview */}
       <div>
-        <h3 className="text-[16px] font-extrabold text-[#0D0D0D] mb-3">
-          Explicitly Opted-In Travelers ({data.opted_in_travelers.length} shown · max 50)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h3 className="text-[16px] font-extrabold text-[#0D0D0D]">
+            Explicitly Opted-In Travelers ({data.opted_in_travelers.length} shown · max 50)
+          </h3>
+          <button
+            type="button"
+            disabled={data.opted_in_travelers.length === 0}
+            onClick={handleExportCsv}
+            className="h-9 px-4 bg-[#0A0A0A] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] hover:bg-[#27272A] disabled:opacity-40"
+          >
+            EXPORT OPTED-IN CSV →
+          </button>
+        </div>
         <div className="overflow-x-auto border border-[#EBEBEB]">
           <table className="w-full text-left border-collapse">
             <thead>

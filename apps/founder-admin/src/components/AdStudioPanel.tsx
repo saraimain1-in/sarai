@@ -24,6 +24,8 @@ interface CampaignFormState {
   cta_url: string;
   vendor_whatsapp: string;
   vendor_message: string;
+  starts_at: string | null;
+  ends_at_date: string;
   is_active: boolean;
 }
 
@@ -38,6 +40,8 @@ const EMPTY_FORM: CampaignFormState = {
   cta_url: "",
   vendor_whatsapp: "",
   vendor_message: "Hi, I saw your offer on Sarai Desk. Please share rates.",
+  starts_at: null,
+  ends_at_date: "",
   is_active: true,
 };
 
@@ -53,6 +57,7 @@ export function AdStudioPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const applyWhatsAppBuilder = () => {
     setError(null);
@@ -77,6 +82,8 @@ export function AdStudioPanel({
       cta_url: row.cta_url,
       vendor_whatsapp: row.vendor_whatsapp ?? "",
       vendor_message: "Hi, I saw your offer on Sarai Desk. Please share rates.",
+      starts_at: row.starts_at,
+      ends_at_date: row.ends_at ? row.ends_at.slice(0, 10) : "",
       is_active: row.is_active,
     });
     setFormOpen(true);
@@ -105,6 +112,10 @@ export function AdStudioPanel({
           cta_label: form.cta_label,
           cta_url: form.cta_url,
           vendor_whatsapp: form.vendor_whatsapp.trim() || null,
+          starts_at: form.starts_at ?? undefined,
+          ends_at: form.ends_at_date
+            ? `${form.ends_at_date}T23:59:59.000Z`
+            : null,
           is_active: form.is_active,
         }),
       });
@@ -155,6 +166,7 @@ export function AdStudioPanel({
         const json = (await res.json()) as { error?: { message?: string } };
         throw new Error(json.error?.message ?? "Could not delete campaign.");
       }
+      setConfirmDeleteId(null);
       await onMutated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed.");
@@ -379,18 +391,32 @@ export function AdStudioPanel({
             </div>
           </div>
 
-          <label className="block">
-            <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
-              DESTINATION CTA URL (HTTP/HTTPS)
-            </span>
-            <input
-              value={form.cta_url}
-              onChange={(e) => setForm((p) => ({ ...p, cta_url: e.target.value }))}
-              placeholder="https://wa.me/919876543210?text=..."
-              required
-              className="mt-1 w-full h-10 px-3 border border-[#0D0D0D] bg-white text-[12px] text-[#0D0D0D] font-mono-tabular"
-            />
-          </label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
+                DESTINATION CTA URL (HTTP/HTTPS)
+              </span>
+              <input
+                value={form.cta_url}
+                onChange={(e) => setForm((p) => ({ ...p, cta_url: e.target.value }))}
+                placeholder="https://wa.me/919876543210?text=..."
+                required
+                className="mt-1 w-full h-10 px-3 border border-[#0D0D0D] bg-white text-[12px] text-[#0D0D0D] font-mono-tabular"
+              />
+            </label>
+
+            <label className="block">
+              <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
+                END DATE (OPTIONAL · LEAVE BLANK FOR OPEN-ENDED)
+              </span>
+              <input
+                type="date"
+                value={form.ends_at_date}
+                onChange={(e) => setForm((p) => ({ ...p, ends_at_date: e.target.value }))}
+                className="mt-1 w-full h-10 px-3 border border-[#0D0D0D] bg-white text-[12px] text-[#0D0D0D] font-mono-tabular"
+              />
+            </label>
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <label className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#0D0D0D]">
@@ -552,14 +578,35 @@ export function AdStudioPanel({
                       >
                         EDIT
                       </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDelete(row)}
-                        className="h-8 px-2.5 border border-[#991B1B] bg-white font-mono-tabular text-[10px] font-bold uppercase text-[#991B1B] hover:bg-[#991B1B] hover:text-white"
-                      >
-                        DEL
-                      </button>
+                      {confirmDeleteId === row.id ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDelete(row)}
+                            className="h-8 px-2.5 border border-[#991B1B] bg-[#991B1B] font-mono-tabular text-[10px] font-bold uppercase text-white hover:bg-[#7F1D1D]"
+                          >
+                            CONFIRM?
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="h-8 px-2.5 border border-[#D4D4D8] bg-white font-mono-tabular text-[10px] font-bold uppercase text-[#52525B]"
+                          >
+                            CANCEL
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(row.id)}
+                          className="h-8 px-2.5 border border-[#991B1B] bg-white font-mono-tabular text-[10px] font-bold uppercase text-[#991B1B] hover:bg-[#991B1B] hover:text-white"
+                        >
+                          DEL
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

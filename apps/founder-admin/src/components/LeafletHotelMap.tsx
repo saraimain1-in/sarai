@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { FounderMapHotelRow } from "@sarai/shared";
@@ -34,6 +34,23 @@ export function LeafletHotelMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const fittedIdsKeyRef = useRef<string>("");
+  const lastPannedIdRef = useRef<string | null>(null);
+
+  const fitVisibleHotels = useCallback((rows: FounderMapHotelRow[]) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const mapped = rows.filter(
+      (h): h is FounderMapHotelRow & { latitude: number; longitude: number } =>
+        h.latitude !== null && h.longitude !== null,
+    );
+    if (mapped.length === 1) {
+      map.setView([mapped[0]!.latitude, mapped[0]!.longitude], 14);
+    } else if (mapped.length > 1) {
+      const bounds: Array<[number, number]> = mapped.map((h) => [h.latitude, h.longitude]);
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+    }
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -58,9 +75,12 @@ export function LeafletHotelMap({
       map.remove();
       mapRef.current = null;
       markersLayerRef.current = null;
+      fittedIdsKeyRef.current = "";
+      lastPannedIdRef.current = null;
     };
   }, []);
 
+  // Render markers and auto-fit ONLY when the set of visible mapped hotel IDs changes
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -72,9 +92,7 @@ export function LeafletHotelMap({
         h.latitude !== null && h.longitude !== null,
     );
 
-    const bounds: Array<[number, number]> = [];
     for (const hotel of mapped) {
-      bounds.push([hotel.latitude, hotel.longitude]);
       const marker = L.marker([hotel.latitude, hotel.longitude], {
         icon: createSharpMarkerIcon(hotel, hotel.hotel_id === selectedHotelId),
       });
@@ -86,16 +104,37 @@ export function LeafletHotelMap({
       marker.addTo(layer);
     }
 
-    if (bounds.length === 1) {
-      map.setView(bounds[0]!, 14);
-    } else if (bounds.length > 1) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+    const idsKey = mapped
+      .map((h) => h.hotel_id)
+      .sort()
+      .join(",");
+    if (idsKey && idsKey !== fittedIdsKeyRef.current) {
+      fitVisibleHotels(mapped);
+      fittedIdsKeyRef.current = idsKey;
     }
-  }, [hotels, onSelectHotel, selectedHotelId]);
+  }, [fitVisibleHotels, hotels, onSelectHotel, selectedHotelId]);
+
+  // Gently pan (without resetting zoom) when selectedHotelId changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedHotelId || selectedHotelId === lastPannedIdRef.current) return;
+    const selected = hotels.find((h) => h.hotel_id === selectedHotelId);
+    if (selected && selected.latitude !== null && selected.longitude !== null) {
+      map.panTo([selected.latitude, selected.longitude], { animate: true });
+      lastPannedIdRef.current = selectedHotelId;
+    }
+  }, [hotels, selectedHotelId]);
 
   return (
     <div className="relative w-full h-[460px] border-2 border-[#0A0A0A] bg-[#F4F4F5]">
       <div ref={containerRef} className="w-full h-full z-0" />
+      <button
+        type="button"
+        onClick={() => fitVisibleHotels(hotels)}
+        className="absolute top-3 right-3 z-[400] h-8 px-3 bg-[#0A0A0A] text-white border border-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] hover:bg-white hover:text-[#0A0A0A]"
+      >
+        FIT ALL
+      </button>
       <div className="absolute bottom-3 left-3 z-[400] bg-white border border-[#0A0A0A] px-3 py-2 flex flex-wrap gap-3 font-mono-tabular text-[10px] font-bold uppercase tracking-[0.06em]">
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-2.5 h-2.5 bg-[#15803D]" /> HEALTHY
