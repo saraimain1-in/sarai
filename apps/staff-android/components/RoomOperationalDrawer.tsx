@@ -309,7 +309,7 @@ export function RoomOperationalDrawer({
   >({});
 
   // Occupied tabs
-  const [occTab, setOccTab] = useState<"orders" | "shift" | "amend" | "checkout">("orders");
+  const [occTab, setOccTab] = useState<"orders" | "book" | "shift" | "amend" | "checkout">("orders");
   const [targetRoomId, setTargetRoomId] = useState<string | null>(null);
   const [shiftReason, setShiftReason] = useState<string>(SHIFT_REASONS[0]);
   const [amendTariff, setAmendTariff] = useState("");
@@ -1004,6 +1004,11 @@ export function RoomOperationalDrawer({
           ? `Offline — Booking for ${cleanName} queued.`
           : `Booking saved for Room ${roomLabel} (${bookingArrivalDate}).`,
       );
+      setGuestName("");
+      setGuestPhone("");
+      setAdvancePaid("0");
+      setAdvanceMode("unpaid");
+      setNights(1);
       await onMutated();
       if (outcome.mode === "synced") await loadDetail();
     } catch (err) {
@@ -1535,26 +1540,356 @@ export function RoomOperationalDrawer({
               </View>
 
               <View style={styles.tabRow}>
-                {(["orders", "shift", "amend", "checkout"] as const).map((tabId) => (
+                {(["orders", "book", "shift", "amend", "checkout"] as const).map((tabId) => (
                   <Pressable
                     key={tabId}
                     onPress={() => {
                       setOccTab(tabId);
                       setServerError(null);
+                      if (tabId === "book" && stay) {
+                        const todayIst = addDaysToIstDate(0);
+                        const minArrival =
+                          stay.planned_checkout_date >= todayIst
+                            ? stay.planned_checkout_date
+                            : addDaysToIstDate(1);
+                        setBookingArrivalDate(minArrival);
+                        setBookingArrivalTime("14:00");
+                        setNights(1);
+                        setGuestName("");
+                        setGuestPhone("");
+                        setAdvancePaid("0");
+                        setAdvanceMode("unpaid");
+                        setTariff(
+                          String(activeSeasonFloor || stay.nightly_tariff || 2000),
+                        );
+                        setBookingErrors({});
+                      }
                     }}
                     style={[styles.tabPill, occTab === tabId && styles.tabPillActive]}
                   >
                     <Text
+                      numberOfLines={1}
                       style={[
                         styles.tabPillText,
                         occTab === tabId && styles.tabPillTextActive,
                       ]}
                     >
-                      {tabId.toUpperCase()}
+                      {tabId === "book" ? t("drawer.tabBook") : tabId.toUpperCase()}
                     </Text>
                   </Pressable>
                 ))}
               </View>
+
+              {occTab === "book" ? (
+                <View style={styles.sectionBox}>
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: "#FDE68A",
+                      backgroundColor: "#FFFBEB",
+                      padding: 10,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: "JetBrainsMono_700Bold",
+                        fontSize: 9,
+                        letterSpacing: 1,
+                        color: "#92400E",
+                        marginBottom: 2,
+                      }}
+                    >
+                      {t("drawer.futureBookingEyebrow", { room: roomLabel })}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: "PlusJakartaSans_500Medium",
+                        fontSize: 11.5,
+                        color: SARAI_COLORS.inkPrimary,
+                      }}
+                    >
+                      {t("drawer.futureBookingHint", {
+                        room: roomLabel,
+                        date: stay.planned_checkout_date,
+                      })}
+                    </Text>
+                  </View>
+
+                  {(() => {
+                    const roomBookings = (detail?.upcoming_bookings ?? []).filter(
+                      (b) => b.room_id === roomId,
+                    );
+                    if (roomBookings.length === 0) return null;
+                    return (
+                      <View style={{ marginBottom: 10, gap: 6 }}>
+                        <Text style={styles.label}>
+                          {t("drawer.upcomingOnRoom", {
+                            room: roomLabel,
+                            count: roomBookings.length,
+                          })}
+                        </Text>
+                        {roomBookings.map((b) => (
+                          <View
+                            key={b.id}
+                            style={{
+                              borderWidth: 1,
+                              borderColor: SARAI_COLORS.dividerLight,
+                              backgroundColor: "#FAFAFA",
+                              padding: 9,
+                              flexDirection: "row",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={{
+                                  fontFamily: "PlusJakartaSans_700Bold",
+                                  fontSize: 12,
+                                  color: SARAI_COLORS.inkPrimary,
+                                }}
+                              >
+                                {b.guest_name}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontFamily: "JetBrainsMono_500Medium",
+                                  fontSize: 10,
+                                  color: SARAI_COLORS.inkSecondary,
+                                }}
+                              >
+                                {b.check_in_date} → {b.planned_checkout_date}
+                              </Text>
+                            </View>
+                            <Text
+                              style={{
+                                fontFamily: "JetBrainsMono_700Bold",
+                                fontSize: 10.5,
+                                color: SARAI_COLORS.inkPrimary,
+                              }}
+                            >
+                              ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
+
+                  <Text
+                    style={[
+                      styles.label,
+                      bookingErrors.guestName && styles.labelError,
+                    ]}
+                  >
+                    {t("drawer.guestName")}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      bookingErrors.guestName && styles.inputError,
+                    ]}
+                    value={guestName}
+                    onChangeText={(v) => {
+                      setGuestName(v);
+                      clearBookingError("guestName");
+                    }}
+                    placeholder="Full name"
+                    placeholderTextColor="#A1A1AA"
+                  />
+                  {bookingErrors.guestName ? (
+                    <Text style={styles.fieldErrText}>{bookingErrors.guestName}</Text>
+                  ) : null}
+
+                  <Text
+                    style={[
+                      styles.label,
+                      bookingErrors.guestPhone && styles.labelError,
+                    ]}
+                  >
+                    {t("drawer.phone")}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      bookingErrors.guestPhone && styles.inputError,
+                    ]}
+                    value={guestPhone}
+                    onChangeText={(v) => {
+                      setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                      clearBookingError("guestPhone");
+                    }}
+                    placeholder="9876543210"
+                    placeholderTextColor="#A1A1AA"
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                  />
+                  {bookingErrors.guestPhone ? (
+                    <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
+                  ) : null}
+
+                  <View style={styles.twoCol}>
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          bookingErrors.bookingArrivalDate && styles.labelError,
+                        ]}
+                      >
+                        ARRIVAL DATE
+                      </Text>
+                      <Pressable
+                        onPress={() =>
+                          setDtPicker({
+                            kind: "bookingArrival",
+                            mode: "date",
+                            title: "ARRIVAL DATE",
+                            value: bookingArrivalDate || stay.planned_checkout_date,
+                            minDate:
+                              stay.planned_checkout_date >= addDaysToIstDate(0)
+                                ? stay.planned_checkout_date
+                                : addDaysToIstDate(0),
+                          })
+                        }
+                        style={[
+                          styles.dtPickerBtn,
+                          bookingErrors.bookingArrivalDate && styles.inputError,
+                        ]}
+                      >
+                        <CalendarDays
+                          size={13}
+                          color={
+                            bookingErrors.bookingArrivalDate
+                              ? "#DC2626"
+                              : SARAI_COLORS.inkPrimary
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.dtPickerBtnText,
+                            bookingErrors.bookingArrivalDate && { color: "#DC2626" },
+                          ]}
+                        >
+                          {bookingArrivalDate || stay.planned_checkout_date}
+                        </Text>
+                      </Pressable>
+                      {bookingErrors.bookingArrivalDate ? (
+                        <Text style={styles.fieldErrText}>
+                          {bookingErrors.bookingArrivalDate}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={{ width: 96 }}>
+                      <Text style={styles.label}>TIME</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={bookingArrivalTime}
+                        onChangeText={setBookingArrivalTime}
+                        placeholder="14:00"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.twoCol}>
+                    <View style={styles.colField}>
+                      <Text style={styles.label}>{t("drawer.nights")}</Text>
+                      <View style={styles.stepper}>
+                        <Pressable
+                          onPress={() => setNights((n) => Math.max(1, n - 1))}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepText}>−</Text>
+                        </Pressable>
+                        <Text style={styles.stepVal}>{nights}</Text>
+                        <Pressable
+                          onPress={() => setNights((n) => Math.min(30, n + 1))}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepText}>+</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                    <View style={styles.colField}>
+                      <Text
+                        style={[
+                          styles.label,
+                          bookingErrors.tariff && styles.labelError,
+                        ]}
+                      >
+                        {t("drawer.tariff")}
+                      </Text>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          bookingErrors.tariff && styles.inputError,
+                        ]}
+                        value={tariff}
+                        onChangeText={(v) => {
+                          setTariff(v);
+                          clearBookingError("tariff");
+                        }}
+                        keyboardType="numeric"
+                        placeholder="2000"
+                      />
+                      {bookingErrors.tariff ? (
+                        <Text style={styles.fieldErrText}>{bookingErrors.tariff}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <Text style={styles.label}>{t("drawer.advance")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={advancePaid}
+                    onChangeText={setAdvancePaid}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+
+                  <View style={styles.chipsWrap}>
+                    {PAYMENT_MODES.map((m) => (
+                      <Pressable
+                        key={m}
+                        onPress={() => setAdvanceMode(m)}
+                        style={[
+                          styles.chip,
+                          advanceMode === m && styles.chipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            advanceMode === m && styles.chipTextActive,
+                          ]}
+                        >
+                          {m.replace("_", " ").toUpperCase()}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+
+                  {serverError ? (
+                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                      <Text style={styles.errorText}>{serverError}</Text>
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    disabled={submitting}
+                    onPress={() => void handleCreateRoomBooking()}
+                    style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                  >
+                    {submitting ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>
+                        {t("drawer.saveBookingBtn", { room: roomLabel })}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              ) : null}
 
               {occTab === "orders" ? (
                 <View style={{ gap: 8 }}>
@@ -3853,6 +4188,66 @@ export function RoomOperationalDrawer({
                     sectionYRef.current = e.nativeEvent.layout.y;
                   }}
                 >
+                  {(() => {
+                    const roomBookings = (detail?.upcoming_bookings ?? []).filter(
+                      (b) => b.room_id === roomId,
+                    );
+                    if (roomBookings.length === 0) return null;
+                    return (
+                      <View style={{ marginBottom: 10, gap: 6 }}>
+                        <Text style={styles.label}>
+                          {t("drawer.upcomingOnRoom", {
+                            room: roomLabel,
+                            count: roomBookings.length,
+                          })}
+                        </Text>
+                        {roomBookings.map((b) => (
+                          <View
+                            key={b.id}
+                            style={{
+                              borderWidth: 1,
+                              borderColor: SARAI_COLORS.dividerLight,
+                              backgroundColor: "#FAFAFA",
+                              padding: 9,
+                              flexDirection: "row",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={{
+                                  fontFamily: "PlusJakartaSans_700Bold",
+                                  fontSize: 12,
+                                  color: SARAI_COLORS.inkPrimary,
+                                }}
+                              >
+                                {b.guest_name}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontFamily: "JetBrainsMono_500Medium",
+                                  fontSize: 10,
+                                  color: SARAI_COLORS.inkSecondary,
+                                }}
+                              >
+                                {b.check_in_date} → {b.planned_checkout_date}
+                              </Text>
+                            </View>
+                            <Text
+                              style={{
+                                fontFamily: "JetBrainsMono_700Bold",
+                                fontSize: 10.5,
+                                color: SARAI_COLORS.inkPrimary,
+                              }}
+                            >
+                              ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
                   <View
                     onLayout={(e) => {
                       fieldYRef.current.guestName = e.nativeEvent.layout.y;
@@ -4533,12 +4928,13 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: SARAI_COLORS.inkMutedOnDark,
   },
-  tabRow: { flexDirection: "row", gap: 6, marginBottom: 12 },
+  tabRow: { flexDirection: "row", gap: 4, marginBottom: 12 },
   tabPill: {
     flex: 1,
     borderWidth: 1,
     borderColor: SARAI_COLORS.dividerLight,
-    paddingVertical: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
     alignItems: "center",
     borderRadius: SARAI_RADIUS.none,
   },
@@ -4548,7 +4944,7 @@ const styles = StyleSheet.create({
   },
   tabPillText: {
     fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
+    fontSize: 9,
     color: SARAI_COLORS.inkPrimary,
   },
   tabPillTextActive: { color: "#FFFFFF" },

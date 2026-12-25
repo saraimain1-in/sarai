@@ -323,6 +323,10 @@ export const STAFF_I18N = {
     // Room Operational Drawer & Self Check-in Approval
     "drawer.tabCheckin": "CHECK-IN",
     "drawer.tabBooking": "+ BOOKING",
+    "drawer.tabBook": "BOOK",
+    "drawer.futureBookingEyebrow": "FUTURE BOOKING · ROOM {{room}}",
+    "drawer.futureBookingHint": "Room {{room}} is occupied until {{date}}. You can book it from {{date}} onwards.",
+    "drawer.upcomingOnRoom": "UPCOMING BOOKINGS ON ROOM {{room}} ({{count}})",
     "drawer.tabOrders": "ORDERS",
     "drawer.tabShift": "SHIFT",
     "drawer.tabAmend": "EDIT BILL",
@@ -1068,6 +1072,10 @@ export const STAFF_I18N = {
     // Room Operational Drawer & Self Check-in Approval
     "drawer.tabCheckin": "चेक-इन",
     "drawer.tabBooking": "+ बुकिंग",
+    "drawer.tabBook": "बुक",
+    "drawer.futureBookingEyebrow": "भविष्य बुकिंग · कमरा {{room}}",
+    "drawer.futureBookingHint": "कमरा {{room}} {{date}} तक बुक है। आप {{date}} से आगे की बुकिंग कर सकते हैं।",
+    "drawer.upcomingOnRoom": "कमरा {{room}} की आगामी बुकिंग ({{count}})",
     "drawer.tabOrders": "ऑर्डर",
     "drawer.tabShift": "कमरा बदलें",
     "drawer.tabAmend": "बिल बदलें",

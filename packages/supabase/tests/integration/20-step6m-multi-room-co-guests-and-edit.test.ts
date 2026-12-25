@@ -465,4 +465,92 @@ describe("Checkpoint 6M: Co-Guests, Multi-Room Group Check-In, Discounts & Audit
     });
     expect(denyClosed.error).not.toBeNull();
   });
+
+  it("T6M-06: create_booking blocks overlapping stays/bookings while allowing same-day turnover", async () => {
+    const plus1 = istDateOffset(1);
+    const plus2 = istDateOffset(2);
+    const plus3 = istDateOffset(3);
+    const plus4 = istDateOffset(4);
+    const plus5 = istDateOffset(5);
+    const plus6 = istDateOffset(6);
+
+    // Ensure Room 101 has an active stay today -> today+2
+    const existing = await env.pg.query<{ id: string }>(
+      `SELECT id FROM public.stays WHERE room_id = $1 AND status = 'active' LIMIT 1`,
+      [env.hotelA.rooms.r101.id],
+    );
+    if (existing.rows.length > 0) {
+      await env.frontDeskA.client.rpc("checkout_stay", {
+        p_hotel_id: env.hotelA.hotelId,
+        p_stay_id: existing.rows[0]!.id,
+        p_next_room_status: "vacant",
+        p_checkout_scope: "group",
+      });
+    }
+
+    const stay = await env.frontDeskA.client.rpc("create_checkin", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r101.id,
+      p_guest_name: "Current Guest 101",
+      p_guest_phone_e164: "+919855667788",
+      p_nightly_tariff: 2200,
+      p_planned_checkout_date: plus2,
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(stay.error).toBeNull();
+
+    // 1. Overlapping stay dates (today+1 -> today+3) MUST FAIL
+    const overlapStay = await env.frontDeskA.client.rpc("create_booking", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r101.id,
+      p_guest_name: "Overlap Stay Guest",
+      p_guest_phone_e164: "+919855667701",
+      p_check_in_date: plus1,
+      p_planned_checkout_date: plus3,
+      p_quoted_tariff: 2500,
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(overlapStay.error).not.toBeNull();
+    expect(overlapStay.error?.message).toContain("ROOM_DATES_CONFLICT_STAY");
+
+    // 2. Same-day turnover (today+2 -> today+4) MUST SUCCEED
+    const turnover = await env.frontDeskA.client.rpc("create_booking", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r101.id,
+      p_guest_name: "Turnover Guest",
+      p_guest_phone_e164: "+919855667702",
+      p_check_in_date: plus2,
+      p_planned_checkout_date: plus4,
+      p_quoted_tariff: 2600,
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(turnover.error).toBeNull();
+
+    // 3. Overlapping booking (today+3 -> today+5) MUST FAIL
+    const overlapBooking = await env.frontDeskA.client.rpc("create_booking", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r101.id,
+      p_guest_name: "Overlap Booking Guest",
+      p_guest_phone_e164: "+919855667703",
+      p_check_in_date: plus3,
+      p_planned_checkout_date: plus5,
+      p_quoted_tariff: 2700,
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(overlapBooking.error).not.toBeNull();
+    expect(overlapBooking.error?.message).toContain("ROOM_DATES_CONFLICT_BOOKING");
+
+    // 4. Back-to-back future booking (today+4 -> today+6) MUST SUCCEED
+    const backToBack = await env.frontDeskA.client.rpc("create_booking", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r101.id,
+      p_guest_name: "Future Guest",
+      p_guest_phone_e164: "+919855667704",
+      p_check_in_date: plus4,
+      p_planned_checkout_date: plus6,
+      p_quoted_tariff: 2800,
+      p_mutation_uuid: randomUUID(),
+    });
+    expect(backToBack.error).toBeNull();
+  });
 });
