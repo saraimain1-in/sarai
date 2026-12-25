@@ -369,7 +369,7 @@ export const guestRegisterOptionalSchema = z.strictObject({
   girls_count: z.number().int().min(0).max(20).optional(),
 });
 
-export const additionalGuestSchema = z.strictObject({
+export const additionalGuestSchema = z.object({
   id: z.uuid().optional(),
   sort_order: z.number().int().nonnegative().optional(),
   full_name: z.string().trim().min(1).max(120),
@@ -381,7 +381,7 @@ export const additionalGuestSchema = z.strictObject({
 
 export type AdditionalGuest = z.infer<typeof additionalGuestSchema>;
 
-export const availableRoomOptionSchema = z.strictObject({
+export const availableRoomOptionSchema = z.object({
   id: z.uuid(),
   label: z.string(),
   tier: z.string(),
@@ -392,7 +392,7 @@ export const availableRoomOptionSchema = z.strictObject({
 
 export type AvailableRoomOption = z.infer<typeof availableRoomOptionSchema>;
 
-export const groupBillingRoomSchema = z.strictObject({
+export const groupBillingRoomSchema = z.object({
   stay_id: z.uuid(),
   room_id: z.uuid(),
   room_label: z.string(),
@@ -411,13 +411,13 @@ export const groupBillingRoomSchema = z.strictObject({
   room_total: z.number(),
   orders: z
     .array(
-      z.strictObject({
+      z.object({
         id: z.uuid(),
         status: orderStatusSchema,
         total_amount: z.number().nonnegative(),
         created_at: z.iso.datetime(),
         items: z.array(
-          z.strictObject({
+          z.object({
             name: z.string(),
             quantity: z.number().int().min(1),
             unit_price: z.number().nonnegative(),
@@ -428,7 +428,7 @@ export const groupBillingRoomSchema = z.strictObject({
     .default([]),
 });
 
-export const groupBillingSummarySchema = z.strictObject({
+export const groupBillingSummarySchema = z.object({
   stay_group_id: z.uuid(),
   total_rooms_count: z.number().int().min(2),
   active_rooms_count: z.number().int().nonnegative(),
@@ -445,7 +445,7 @@ export const groupBillingSummarySchema = z.strictObject({
 
 export type GroupBillingSummary = z.infer<typeof groupBillingSummarySchema>;
 
-export const pendingSelfCheckinSummarySchema = z.strictObject({
+export const pendingSelfCheckinSummarySchema = z.object({
   id: z.uuid(),
   room_id: z.uuid(),
   room_label: z.string(),
@@ -454,7 +454,7 @@ export const pendingSelfCheckinSummarySchema = z.strictObject({
   created_at: z.iso.datetime(),
 });
 
-export const pendingSelfCheckinDetailSchema = z.strictObject({
+export const pendingSelfCheckinDetailSchema = z.object({
   id: z.uuid(),
   room_id: z.uuid(),
   booking_id: z.uuid().nullable(),
@@ -482,7 +482,7 @@ export const pendingSelfCheckinDetailSchema = z.strictObject({
   created_at: z.iso.datetime(),
 });
 
-export const ownerCheckinRecordSchema = z.strictObject({
+export const ownerCheckinRecordSchema = z.object({
   stay_id: z.uuid(),
   room_id: z.uuid(),
   room_label: z.string(),
@@ -523,7 +523,7 @@ export const ownerCheckinRecordSchema = z.strictObject({
   checked_in_by_name: z.string(),
 });
 
-export const ownerCheckinRecordsResponseSchema = z.strictObject({
+export const ownerCheckinRecordsResponseSchema = z.object({
   hotel_id: z.uuid(),
   records: z.array(ownerCheckinRecordSchema),
 });
@@ -767,7 +767,7 @@ export const addHotelRoomInputSchema = z.strictObject({
 });
 export type AddHotelRoomInput = z.infer<typeof addHotelRoomInputSchema>;
 
-export const ownerHomePayloadSchema = z.strictObject({
+export const ownerHomePayloadSchema = z.object({
   role: z.literal("owner"),
   hotel_id: z.uuid(),
   checkin_short_code: z.string().nullable().default(null),
@@ -777,14 +777,14 @@ export const ownerHomePayloadSchema = z.strictObject({
   base_prep_minutes: z.number().int().min(5).max(120).default(20),
   kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
   kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
-  snapshot: z.strictObject({
+  snapshot: z.object({
     logged_revenue_today: z.number().nonnegative(),
     occupied_rooms: z.number().int().nonnegative(),
     total_rooms: z.number().int().nonnegative(),
     active_kitchen_orders: z.number().int().nonnegative(),
     active_room_service_orders: z.number().int().nonnegative(),
   }),
-  setup_counts: z.strictObject({
+  setup_counts: z.object({
     menu_items_count: z.number().int().nonnegative(),
     non_owner_staff_count: z.number().int().nonnegative(),
   }),
@@ -795,8 +795,8 @@ export const ownerHomePayloadSchema = z.strictObject({
   sponsor_card: sponsorCardSchema.nullable(),
 });
 
-export const roomOperationalDetailSchema = z.strictObject({
-  room: z.strictObject({
+export const roomOperationalDetailSchema = z.object({
+  room: z.object({
     id: z.uuid(),
     label: z.string(),
     tier: z.string(),
@@ -807,14 +807,14 @@ export const roomOperationalDetailSchema = z.strictObject({
     short_code: z.string().nullable(),
   }),
   active_season: seasonModeSchema,
-  hotel_meta: z.strictObject({
+  hotel_meta: z.object({
     name: z.string(),
     wifi_ssid: z.string().nullable(),
     upi_vpa: z.string().nullable(),
     reception_phone: z.string().nullable(),
   }),
   active_stay: z
-    .strictObject({
+    .object({
       id: z.uuid(),
       guest_name: z.string(),
       guest_phone_e164: z.string(),
@@ -852,7 +852,7 @@ export const roomOperationalDetailSchema = z.strictObject({
     .nullable(),
   pending_self_checkin: pendingSelfCheckinDetailSchema.nullable().default(null),
   room_orders: z.array(
-    z.strictObject({
+    z.object({
       id: z.uuid(),
       department: orderDepartmentSchema,
       delivery_mode: deliveryModeSchema,
@@ -887,7 +887,7 @@ export const roomOperationalDetailSchema = z.strictObject({
     .default([]),
   available_rooms: z.array(availableRoomOptionSchema).optional().default([]),
   billing_summary: z
-    .strictObject({
+    .object({
       nights: z.number().int().min(1),
       room_tariff_total: z.number().nonnegative(),
       delivered_orders_count: z.number().int().nonnegative(),
@@ -904,7 +904,7 @@ export const roomOperationalDetailSchema = z.strictObject({
     .default(null),
   group_billing_summary: groupBillingSummarySchema.nullable().optional().default(null),
   upcoming_bookings: z.array(
-    z.strictObject({
+    z.object({
       id: z.uuid(),
       room_id: z.uuid().nullable(),
       guest_name: z.string(),
@@ -918,6 +918,8 @@ export const roomOperationalDetailSchema = z.strictObject({
       status: bookingStatusSchema,
     }),
   ),
+  // Security boundary: room operational detail must never leak Owner alerts
+  alerts: z.never().optional(),
 });
 
 export const frontDeskHomePayloadSchema = z.strictObject({

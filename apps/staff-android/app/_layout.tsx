@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
+import * as Updates from "expo-updates";
 import {
   JetBrainsMono_400Regular,
   JetBrainsMono_500Medium,
@@ -81,6 +82,53 @@ function AlarmTakeoverWatcher() {
   return null;
 }
 
+function OtaAutoUpdateWatcher() {
+  const checkingRef = useRef(false);
+  const lastCheckRef = useRef(0);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || __DEV__ || !Updates.isEnabled) {
+      return;
+    }
+
+    const maybeUpdate = async () => {
+      const now = Date.now();
+      if (checkingRef.current || now - lastCheckRef.current < 5 * 60_000) {
+        return;
+      }
+      if (isAlarmRinging()) {
+        return;
+      }
+      checkingRef.current = true;
+      lastCheckRef.current = now;
+      try {
+        const check = await Updates.checkForUpdateAsync();
+        if (!check.isAvailable || isAlarmRinging()) return;
+        await Updates.fetchUpdateAsync();
+        if (!isAlarmRinging()) {
+          await Updates.reloadAsync();
+        }
+      } catch {
+        // Ignore transient network errors on weak hill-station 4G
+      } finally {
+        checkingRef.current = false;
+      }
+    };
+
+    void maybeUpdate();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") {
+        void maybeUpdate();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
+
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
@@ -109,6 +157,7 @@ export default function RootLayout() {
           <View style={styles.mobileShell}>
             <AuthSessionGuard />
             <AlarmTakeoverWatcher />
+            <OtaAutoUpdateWatcher />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="(auth)/welcome" />
