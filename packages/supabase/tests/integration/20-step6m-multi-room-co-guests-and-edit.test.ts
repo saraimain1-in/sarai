@@ -369,4 +369,100 @@ describe("Checkpoint 6M: Co-Guests, Multi-Room Group Check-In, Discounts & Audit
     });
     expect(crossDeny.error).not.toBeNull();
   });
+
+  it("T6M-05: add_rooms_to_stay_group converts single stay into group, copies co-guests, keeps advance on primary, fires floor alert & logs", async () => {
+    const stayRow = await env.pg.query<{ id: string }>(
+      `SELECT id FROM public.stays WHERE room_id = $1 AND status = 'active' LIMIT 1`,
+      [env.hotelA.rooms.r103.id],
+    );
+    const primaryStayId = stayRow.rows[0]!.id;
+
+    // Kitchen and cross-hotel Front Desk MUST be denied
+    const kitDeny = await env.kitchenA.client.rpc("add_rooms_to_stay_group", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: primaryStayId,
+      p_rooms: [{ room_id: env.hotelA.rooms.r102.id, nightly_tariff: 2000 }],
+    });
+    expect(kitDeny.error).not.toBeNull();
+
+    const crossDeny = await env.frontDeskB.client.rpc("add_rooms_to_stay_group", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: primaryStayId,
+      p_rooms: [{ room_id: env.hotelA.rooms.r102.id, nightly_tariff: 2000 }],
+    });
+    expect(crossDeny.error).not.toBeNull();
+
+    // Front Desk adds Room 102 (below floor ₹750) to Room 103's existing stay
+    const added = await env.frontDeskA.client.rpc("add_rooms_to_stay_group", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: primaryStayId,
+      p_rooms: [{ room_id: env.hotelA.rooms.r102.id, nightly_tariff: 750 }],
+    });
+    expect(added.error).toBeNull();
+    expect(added.data.stay_group_id).toBeTruthy();
+    expect(added.data.total_rooms_count).toBe(2);
+    const addedStayId = added.data.added_stays[0].stay_id as string;
+
+    // Primary keeps advance_paid = 1000 & is_group_primary = true; added room has advance = 0 & co-guest copied
+    const grpRows = await env.pg.query<{
+      id: string;
+      advance_paid: string;
+      is_group_primary: boolean;
+      co_cnt: string;
+    }>(
+      `SELECT s.id, s.advance_paid::text, s.is_group_primary,
+              (SELECT count(*)::text FROM public.stay_additional_guests sag WHERE sag.stay_id = s.id) AS co_cnt
+       FROM public.stays s
+       WHERE s.stay_group_id = $1
+       ORDER BY s.is_group_primary DESC`,
+      [added.data.stay_group_id],
+    );
+    expect(grpRows.rows).toHaveLength(2);
+    expect(grpRows.rows[0]!.id).toBe(primaryStayId);
+    expect(Number(grpRows.rows[0]!.advance_paid)).toBe(1000);
+    expect(grpRows.rows[0]!.is_group_primary).toBe(true);
+    expect(Number(grpRows.rows[1]!.advance_paid)).toBe(0);
+    expect(grpRows.rows[1]!.is_group_primary).toBe(false);
+    expect(Number(grpRows.rows[1]!.co_cnt)).toBe(Number(grpRows.rows[0]!.co_cnt));
+
+    // Below-floor crimson alert fired for Room 102
+    const floorAlert = await env.pg.query<{ severity: string }>(
+      `SELECT severity::text FROM public.alerts WHERE stay_id = $1 AND alert_type = 'below_floor_tariff' LIMIT 1`,
+      [addedStayId],
+    );
+    expect(floorAlert.rows).toHaveLength(1);
+    expect(floorAlert.rows[0]!.severity).toBe("crimson");
+
+    // Immutable rooms_added_to_group log written
+    const log = await env.pg.query<{ event_type: string; actor_role: string }>(
+      `SELECT event_type, actor_role::text FROM public.hotel_activity_logs WHERE stay_id = $1 AND event_type = 'rooms_added_to_group' LIMIT 1`,
+      [primaryStayId],
+    );
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0]!.actor_role).toBe("front_desk");
+
+    // Group billing summary reflects both rooms (2800 + 750 - 1000 = 2550)
+    const detail = await env.frontDeskA.client.rpc("get_room_operational_detail", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_room_id: env.hotelA.rooms.r103.id,
+    });
+    expect(detail.error).toBeNull();
+    expect(detail.data.group_billing_summary.total_rooms_count).toBe(2);
+    expect(detail.data.group_billing_summary.combined_advance_paid).toBe(1000);
+    expect(detail.data.group_billing_summary.estimated_group_balance_due).toBe(2550);
+
+    // Checked-out stays MUST be rejected
+    await env.frontDeskA.client.rpc("checkout_stay", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: primaryStayId,
+      p_next_room_status: "vacant",
+      p_checkout_scope: "group",
+    });
+    const denyClosed = await env.frontDeskA.client.rpc("add_rooms_to_stay_group", {
+      p_hotel_id: env.hotelA.hotelId,
+      p_stay_id: primaryStayId,
+      p_rooms: [{ room_id: env.hotelA.rooms.r102.id, nightly_tariff: 2000 }],
+    });
+    expect(denyClosed.error).not.toBeNull();
+  });
 });

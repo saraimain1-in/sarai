@@ -25,6 +25,7 @@ import {
   EditCheckinRecordModal,
   type EditCheckinRecordInitial,
 } from "./EditCheckinRecordModal";
+import { AddRoomsToGroupModal } from "./AddRoomsToGroupModal";
 
 type DatePreset = "all" | "today" | "7d" | "custom";
 
@@ -61,6 +62,12 @@ export function OwnerCheckinRecordsTab({
   const isOwner = role === "owner";
 
   const [editingRecord, setEditingRecord] = useState<EditCheckinRecordInitial | null>(null);
+  const [addRoomTarget, setAddRoomTarget] = useState<{
+    stay_id: string;
+    room_id: string;
+    room_label: string;
+    guest_name: string;
+  } | null>(null);
 
   const [search, setSearch] = useState("");
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
@@ -366,6 +373,21 @@ export function OwnerCheckinRecordsTab({
               >
                 <Text style={styles.editBtnText}>{t("m6.editBtnShort")}</Text>
               </Pressable>
+              {rec.status === "active" ? (
+                <Pressable
+                  onPress={() =>
+                    setAddRoomTarget({
+                      stay_id: rec.stay_id,
+                      room_id: rec.room_id,
+                      room_label: rec.room_label,
+                      guest_name: rec.guest_name,
+                    })
+                  }
+                  style={styles.addRoomShortBtn}
+                >
+                  <Text style={styles.addRoomShortText}>{t("m6.addRoomShort")}</Text>
+                </Pressable>
+              ) : null}
               <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
                 {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
               </Text>
@@ -532,6 +554,19 @@ export function OwnerCheckinRecordsTab({
               return next;
             });
           }
+          await loadRecords();
+        }}
+      />
+
+      <AddRoomsToGroupModal
+        visible={addRoomTarget !== null}
+        hotelId={hotelId}
+        stayId={addRoomTarget?.stay_id ?? null}
+        roomId={addRoomTarget?.room_id ?? null}
+        roomLabel={addRoomTarget?.room_label ?? ""}
+        guestName={addRoomTarget?.guest_name ?? ""}
+        onClose={() => setAddRoomTarget(null)}
+        onAdded={async () => {
           await loadRecords();
         }}
       />
@@ -894,6 +929,18 @@ const styles = StyleSheet.create({
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 8.5,
     color: SARAI_COLORS.inkPrimary,
+  },
+  addRoomShortBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_COLORS.canvasDark,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  addRoomShortText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    color: "#FFFFFF",
   },
   noteBox: {
     borderWidth: 1,

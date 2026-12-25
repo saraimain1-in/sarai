@@ -56,6 +56,7 @@ import { useI18n } from "../lib/i18n";
 import { ManualOrderModal } from "./ManualOrderModal";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { EditCheckinRecordModal } from "./EditCheckinRecordModal";
+import { AddRoomsToGroupModal } from "./AddRoomsToGroupModal";
 import {
   OrderActionsModal,
   type OrderActionsTarget,
@@ -212,6 +213,7 @@ export function RoomOperationalDrawer({
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
   const [editRecordOpen, setEditRecordOpen] = useState(false);
+  const [addRoomModalOpen, setAddRoomModalOpen] = useState(false);
   const [directStaffNote, setDirectStaffNote] = useState("");
   const [extraRooms, setExtraRooms] = useState<
     Array<{ room_id: string; room_label: string; tariff: string }>
@@ -1513,6 +1515,23 @@ export function RoomOperationalDrawer({
                     {t("m6.editRecordBtn")}
                   </Text>
                 </Pressable>
+                {(detail?.available_rooms?.length ?? 0) > 0 ? (
+                  <Pressable
+                    onPress={() => setAddRoomModalOpen(true)}
+                    style={{
+                      marginTop: 6,
+                      borderWidth: 1,
+                      borderColor: SARAI_COLORS.canvasDark,
+                      backgroundColor: SARAI_COLORS.canvasDark,
+                      paddingVertical: 8,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: "#FFFFFF" }}>
+                      {t("m6.addRoomToGroupBtn")}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
 
               <View style={styles.tabRow}>
@@ -4324,6 +4343,22 @@ export function RoomOperationalDrawer({
           }
           onClose={() => setEditRecordOpen(false)}
           onSaved={async () => {
+            await onMutated();
+            await loadDetail();
+          }}
+        />
+
+        <AddRoomsToGroupModal
+          visible={addRoomModalOpen && Boolean(stay)}
+          hotelId={hotelId}
+          stayId={stay?.id ?? null}
+          roomId={roomId}
+          roomLabel={roomLabel}
+          guestName={stay?.guest_name ?? ""}
+          availableRooms={detail?.available_rooms ?? []}
+          activeSeason={detail?.active_season ?? "off_season"}
+          onClose={() => setAddRoomModalOpen(false)}
+          onAdded={async () => {
             await onMutated();
             await loadDetail();
           }}

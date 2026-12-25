@@ -742,6 +742,13 @@ export const STAFF_I18N = {
     "m6.registerEyebrow": "CHECK-IN REGISTER",
     "m6.registerTitle": "Guest Register",
     "m6.registerSubtitle": "View & edit guest details, IDs, co-guests, and internal notes. All edits are logged.",
+    "m6.addRoomToGroupBtn": "+ ADD ROOM TO GROUP",
+    "m6.addRoomShort": "+ ROOM",
+    "m6.addRoomModalEyebrow": "ADD TO EXISTING STAY GROUP",
+    "m6.addRoomModalTitle": "Add Room(s) for {{name}}",
+    "m6.addRoomModalSub": "Reuses guest IDs, signature & co-guests. Combined advance stays on primary room; each room has its own rate.",
+    "m6.noVacantRooms": "No vacant or cleaning rooms available to add right now.",
+    "m6.addRoomsSubmit": "ADD {{count}} ROOM(S) TO GROUP →",
   },
   hi: {
     // Common
@@ -1480,6 +1487,13 @@ export const STAFF_I18N = {
     "m6.registerEyebrow": "चेक-इन रजिस्टर",
     "m6.registerTitle": "अतिथि रजिस्टर",
     "m6.registerSubtitle": "अतिथि विवरण, आईडी, सह-अतिथि और आंतरिक नोट देखें व संपादित करें।",
+    "m6.addRoomToGroupBtn": "+ ग्रुप में कमरा जोड़ें",
+    "m6.addRoomShort": "+ कमरा",
+    "m6.addRoomModalEyebrow": "मौजूदा स्टे ग्रुप में जोड़ें",
+    "m6.addRoomModalTitle": "{{name}} के लिए कमरा जोड़ें",
+    "m6.addRoomModalSub": "अतिथि की आईडी, हस्ताक्षर और सह-अतिथि स्वतः जुड़ जाएंगे। एडवांस मुख्य कमरे पर ही रहेगा; हर कमरे का अलग किराया रखें।",
+    "m6.noVacantRooms": "अभी जोड़ने के लिए कोई खाली कमरा उपलब्ध नहीं है।",
+    "m6.addRoomsSubmit": "{{count}} कमरा ग्रुप में जोड़ें →",
   },
 } as const;
 

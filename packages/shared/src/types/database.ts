@@ -910,6 +910,9 @@ isOneToOne: false
 "add_hotel_room":
 { Args: { "p_floor_rate_off_season"?: number,"p_floor_rate_peak_season"?: number,"p_hotel_id": string,"p_label": string,"p_tier"?: string }; Returns: Json
                            },
+"add_rooms_to_stay_group":
+{ Args: { "p_hotel_id": string,"p_rooms": Json,"p_stay_id": string }; Returns: Json
+                           },
 "adjust_order_items":
 { Args: { "p_hotel_id": string,"p_mark_menu_item_oos"?: boolean,"p_order_id": string,"p_reason"?: string,"p_remove_item_ref": string,"p_remove_quantity"?: number,"p_substitute_menu_item_id"?: string }; Returns: Json
                            },
