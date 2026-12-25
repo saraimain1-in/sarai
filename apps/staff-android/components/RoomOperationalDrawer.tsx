@@ -117,6 +117,20 @@ const SHIFT_REASONS = [
 const PAYMENT_MODES = ["unpaid", "upi", "cash", "ota_prepaid"] as const;
 type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+interface DirectCoGuestDraft {
+  localId: string;
+  fullName: string;
+  idType: KycIdType;
+  idFrontPath: string | null;
+  idBackPath: string | null;
+  idFrontPreview: string | null;
+  idBackPreview: string | null;
+  signaturePath: string | null;
+  sigPreviewUri: string | null;
+  sigStrokes: SigStroke[];
+  sigDirty: boolean;
+}
+
 const ERROR_CODE_TO_KEY: Record<StaffValidationErrorCode, string> = {
   errName: "drawer.errName",
   errFather: "drawer.errFather",
@@ -203,6 +217,16 @@ export function RoomOperationalDrawer({
     Array<{ room_id: string; room_label: string; tariff: string }>
   >([]);
   const [showAddExtraRoom, setShowAddExtraRoom] = useState(false);
+
+  // Additional co-guests for direct staff check-in (e.g. unmarried couples / groups)
+  const [directCoGuests, setDirectCoGuests] = useState<DirectCoGuestDraft[]>([]);
+  const directCoSigRefs = useRef<Record<string, StaffSignaturePadHandle | null>>({});
+  const directCoCounter = useRef(0);
+  const [coPhotoPrompt, setCoPhotoPrompt] = useState<{
+    localId: string;
+    side: "front" | "back";
+  } | null>(null);
+  const [uploadingCoKyc, setUploadingCoKyc] = useState(false);
 
   // Checkout adjustment & group billing UI state
   const [adjMode, setAdjMode] = useState<"none" | "discount" | "extra">("none");
@@ -418,6 +442,13 @@ export function RoomOperationalDrawer({
     setGirlsCount(0);
     setDtPicker(null);
     setPhotoPromptSide(null);
+    setCoPhotoPrompt(null);
+    setDirectCoGuests([]);
+    directCoSigRefs.current = {};
+    directCoCounter.current = 0;
+    setDirectStaffNote("");
+    setExtraRooms([]);
+    setShowAddExtraRoom(false);
     setRegAddress("");
     setRegCheckinLocal(win.checkinLocal);
     setRegCheckoutLocal(win.checkoutLocal);
@@ -508,6 +539,70 @@ export function RoomOperationalDrawer({
     }
   };
 
+  const handleAddDirectCoGuest = () => {
+    if (directCoGuests.length >= 10) return;
+    directCoCounter.current += 1;
+    const localId = `g${directCoCounter.current}`;
+    setDirectCoGuests((prev) => [
+      ...prev,
+      {
+        localId,
+        fullName: "",
+        idType: "aadhaar",
+        idFrontPath: null,
+        idBackPath: null,
+        idFrontPreview: null,
+        idBackPreview: null,
+        signaturePath: null,
+        sigPreviewUri: null,
+        sigStrokes: [],
+        sigDirty: false,
+      },
+    ]);
+  };
+
+  const handleRemoveDirectCoGuest = (localId: string) => {
+    setDirectCoGuests((prev) => prev.filter((g) => g.localId !== localId));
+    delete directCoSigRefs.current[localId];
+  };
+
+  const updateDirectCoGuest = (localId: string, patch: Partial<DirectCoGuestDraft>) => {
+    setDirectCoGuests((prev) =>
+      prev.map((g) => (g.localId === localId ? { ...g, ...patch } : g)),
+    );
+  };
+
+  const handleUploadCoGuestKyc = async (
+    localId: string,
+    side: "front" | "back",
+    picked: PickedPhotoAsset,
+  ) => {
+    if (!hotelId) return;
+    setServerError(null);
+    setUploadingCoKyc(true);
+    try {
+      const blob = picked.blob ?? (await (await fetch(picked.uri)).blob());
+      const mime = picked.mimeType || blob.type || "image/jpeg";
+      const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
+      const ts = Date.now().toString(36);
+      const objectPath = `${hotelId}/${submissionId}/id-${side}-${localId}${ts}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("guest-kyc")
+        .upload(objectPath, blob, { contentType: mime, upsert: true });
+      if (upErr) throw new Error(upErr.message);
+      updateDirectCoGuest(
+        localId,
+        side === "front"
+          ? { idFrontPath: objectPath, idFrontPreview: picked.uri }
+          : { idBackPath: objectPath, idBackPreview: picked.uri },
+      );
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Could not upload co-guest ID photo.");
+    } finally {
+      setUploadingCoKyc(false);
+    }
+  };
+
   const handleProceedToReview = async () => {
     if (!hotelId || !roomId) return;
     setServerError(null);
@@ -582,6 +677,47 @@ export function RoomOperationalDrawer({
         setRegSignaturePath(sigPath);
         setSigPreviewUri(exported.dataUri);
         setSigDirty(false);
+      }
+
+      // Validate & upload any additional co-guest signatures
+      for (let i = 0; i < directCoGuests.length; i += 1) {
+        const g = directCoGuests[i];
+        if (!g || !g.fullName.trim()) {
+          setServerError(`Enter full name for Guest #${i + 2}.`);
+          return;
+        }
+      }
+
+      if (directCoGuests.length > 0) {
+        const updatedCoGuests = [...directCoGuests];
+        for (let i = 0; i < updatedCoGuests.length; i += 1) {
+          const g = updatedCoGuests[i];
+          if (!g) continue;
+          if ((g.sigDirty || !g.signaturePath) && g.sigStrokes.length > 0) {
+            const exported = await directCoSigRefs.current[g.localId]?.exportSignature();
+            if (exported) {
+              const ts = Date.now().toString(36);
+              const sigPath = `${hotelId}/${submissionId}/signature-${g.localId}${ts}.png`;
+              const { error: upErr } = await supabase.storage
+                .from("guest-kyc")
+                .upload(sigPath, exported.blob ?? exported.bytes, {
+                  contentType: "image/png",
+                  upsert: true,
+                });
+              if (upErr) {
+                setServerError(`Guest #${i + 2} signature upload failed: ${upErr.message}`);
+                return;
+              }
+              updatedCoGuests[i] = {
+                ...g,
+                signaturePath: sigPath,
+                sigPreviewUri: exported.dataUri,
+                sigDirty: false,
+              };
+            }
+          }
+        }
+        setDirectCoGuests(updatedCoGuests);
       }
 
       setCheckinStep("review");
@@ -691,6 +827,13 @@ export function RoomOperationalDrawer({
             ? { return_code: returnCodeInput.trim().toUpperCase() }
             : {}),
           register_data: registerData,
+          additional_guests: directCoGuests.map((g) => ({
+            full_name: g.fullName.trim(),
+            id_type: g.idType,
+            id_front_path: g.idFrontPath,
+            id_back_path: g.idBackPath,
+            signature_path: g.signaturePath,
+          })),
         },
         onlineRun: async (mutationUuid, clientRecordedAt) => {
           const { data, error: rpcErr } = await supabase.rpc("create_checkin", {
@@ -716,6 +859,13 @@ export function RoomOperationalDrawer({
               nightly_tariff: Number.parseFloat(er.tariff) || tariffNum,
             })) as unknown as Json,
             p_staff_note: directStaffNote.trim() || undefined,
+            p_additional_guests: directCoGuests.map((g) => ({
+              full_name: g.fullName.trim(),
+              id_type: g.idType,
+              id_front_path: g.idFrontPath,
+              id_back_path: g.idBackPath,
+              signature_path: g.signaturePath,
+            })) as unknown as Json,
           });
           if (rpcErr) throw new Error(rpcErr.message);
           return data;
@@ -2501,6 +2651,73 @@ export function RoomOperationalDrawer({
                       ) : null}
                     </View>
 
+                    {directCoGuests.length > 0 ? (
+                      <View style={{ marginTop: 10, gap: 8 }}>
+                        <Text style={styles.label}>
+                          {t("m6.coGuestsTitle", { count: directCoGuests.length })}
+                        </Text>
+                        {directCoGuests.map((cg, idx) => (
+                          <View
+                            key={cg.localId}
+                            style={{
+                              borderWidth: 1,
+                              borderColor: "#D4D4D8",
+                              backgroundColor: "#FAFAFA",
+                              padding: 8,
+                              gap: 6,
+                            }}
+                          >
+                            <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary }}>
+                              #{idx + 2} · {cg.fullName.trim()} ({cg.idType.toUpperCase().replace("_", " ")})
+                            </Text>
+                            {cg.idFrontPreview || cg.idBackPreview || cg.sigPreviewUri ? (
+                              <View style={styles.reviewThumbsRow}>
+                                {cg.idFrontPreview ? (
+                                  <Pressable
+                                    onPress={() => setZoomUri(cg.idFrontPreview)}
+                                    style={styles.reviewThumb}
+                                  >
+                                    <Image
+                                      source={{ uri: cg.idFrontPreview }}
+                                      style={styles.reviewThumbImg}
+                                      resizeMode="cover"
+                                    />
+                                    <Text style={styles.reviewThumbLbl}>{t("records.idFront")}</Text>
+                                  </Pressable>
+                                ) : null}
+                                {cg.idBackPreview ? (
+                                  <Pressable
+                                    onPress={() => setZoomUri(cg.idBackPreview)}
+                                    style={styles.reviewThumb}
+                                  >
+                                    <Image
+                                      source={{ uri: cg.idBackPreview }}
+                                      style={styles.reviewThumbImg}
+                                      resizeMode="cover"
+                                    />
+                                    <Text style={styles.reviewThumbLbl}>{t("records.idBack")}</Text>
+                                  </Pressable>
+                                ) : null}
+                                {cg.sigPreviewUri ? (
+                                  <Pressable
+                                    onPress={() => setZoomUri(cg.sigPreviewUri)}
+                                    style={styles.reviewThumb}
+                                  >
+                                    <Image
+                                      source={{ uri: cg.sigPreviewUri }}
+                                      style={styles.reviewThumbImg}
+                                      resizeMode="contain"
+                                    />
+                                    <Text style={styles.reviewThumbLbl}>{t("records.signature")}</Text>
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                            ) : null}
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
                     {serverError ? (
                       <View style={[styles.errorBox, { marginTop: 10 }]}>
                         <Text style={styles.errorText}>{serverError}</Text>
@@ -3118,6 +3335,216 @@ export function RoomOperationalDrawer({
                       hasError={Boolean(checkinErrors.signature)}
                       errorText={checkinErrors.signature}
                     />
+                  </View>
+
+                  {/* Additional Co-Guests (Unmarried Couples / Groups) */}
+                  <View style={{ marginTop: 12, gap: 10 }}>
+                    {directCoGuests.map((cg, idx) => (
+                      <View
+                        key={cg.localId}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: SARAI_COLORS.canvasDark,
+                          backgroundColor: "#FAFAFA",
+                          padding: 12,
+                          gap: 8,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            borderBottomWidth: 1,
+                            borderBottomColor: "#E4E4E7",
+                            paddingBottom: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: "JetBrainsMono_700Bold",
+                              fontSize: 10,
+                              letterSpacing: 1.1,
+                              color: SARAI_COLORS.inkPrimary,
+                            }}
+                          >
+                            {t("m6.guestNum", { num: idx + 2 })}
+                          </Text>
+                          <Pressable onPress={() => handleRemoveDirectCoGuest(cg.localId)}>
+                            <Text
+                              style={{
+                                fontFamily: "JetBrainsMono_700Bold",
+                                fontSize: 9,
+                                color: SARAI_COLORS.crimsonAccent,
+                              }}
+                            >
+                              {t("m6.removeGuest")}
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        <View>
+                          <Text style={styles.label}>{t("m6.coGuestName")}</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={cg.fullName}
+                            onChangeText={(txt) =>
+                              updateDirectCoGuest(cg.localId, { fullName: txt })
+                            }
+                            placeholder="Full Name"
+                            placeholderTextColor="#A1A1AA"
+                          />
+                        </View>
+
+                        <View>
+                          <Text style={styles.label}>{t("records.idType")}</Text>
+                          <View style={styles.chipsWrap}>
+                            {REGISTER_ID_TYPES.map((opt) => (
+                              <Pressable
+                                key={opt.value}
+                                onPress={() =>
+                                  updateDirectCoGuest(cg.localId, { idType: opt.value })
+                                }
+                                style={[
+                                  styles.chip,
+                                  cg.idType === opt.value && styles.chipActive,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.chipText,
+                                    cg.idType === opt.value && styles.chipTextActive,
+                                  ]}
+                                >
+                                  {opt.label}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </View>
+
+                        <View style={styles.twoCol}>
+                          <Pressable
+                            disabled={uploadingCoKyc}
+                            onPress={() =>
+                              setCoPhotoPrompt({ localId: cg.localId, side: "front" })
+                            }
+                            style={[
+                              styles.colField,
+                              {
+                                borderWidth: 1,
+                                borderColor: SARAI_COLORS.canvasDark,
+                                backgroundColor: "#FFFFFF",
+                                padding: 8,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                minHeight: 54,
+                              },
+                            ]}
+                          >
+                            {cg.idFrontPreview ? (
+                              <Image
+                                source={{ uri: cg.idFrontPreview }}
+                                style={{ width: "100%", height: 52, marginBottom: 4 }}
+                                resizeMode="cover"
+                              />
+                            ) : null}
+                            <Text
+                              style={{
+                                fontFamily: "JetBrainsMono_700Bold",
+                                fontSize: 9,
+                                color: SARAI_COLORS.inkPrimary,
+                              }}
+                            >
+                              {cg.idFrontPath ? `✓ ${t("records.idFront")}` : t("records.idFront")}
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            disabled={uploadingCoKyc}
+                            onPress={() =>
+                              setCoPhotoPrompt({ localId: cg.localId, side: "back" })
+                            }
+                            style={[
+                              styles.colField,
+                              {
+                                borderWidth: 1,
+                                borderColor: SARAI_COLORS.canvasDark,
+                                backgroundColor: "#FFFFFF",
+                                padding: 8,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                minHeight: 54,
+                              },
+                            ]}
+                          >
+                            {cg.idBackPreview ? (
+                              <Image
+                                source={{ uri: cg.idBackPreview }}
+                                style={{ width: "100%", height: 52, marginBottom: 4 }}
+                                resizeMode="cover"
+                              />
+                            ) : null}
+                            <Text
+                              style={{
+                                fontFamily: "JetBrainsMono_700Bold",
+                                fontSize: 9,
+                                color: SARAI_COLORS.inkPrimary,
+                              }}
+                            >
+                              {cg.idBackPath ? `✓ ${t("records.idBack")}` : t("records.idBack")}
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        <StaffSignaturePad
+                          ref={(el) => {
+                            directCoSigRefs.current[cg.localId] = el;
+                          }}
+                          strokes={cg.sigStrokes}
+                          onChangeStrokes={(next) =>
+                            updateDirectCoGuest(cg.localId, {
+                              sigStrokes: next,
+                              sigDirty: next.length > 0,
+                            })
+                          }
+                          label={t("drawer.signatureLabel")}
+                          clearLabel={t("drawer.signatureClear")}
+                          hint={t("drawer.signatureHint")}
+                        />
+                      </View>
+                    ))}
+
+                    <Text
+                      style={{
+                        fontFamily: "JetBrainsMono_500Medium",
+                        fontSize: 9.5,
+                        color: SARAI_COLORS.inkSecondary,
+                      }}
+                    >
+                      {t("m6.coGuestHint")}
+                    </Text>
+                    <Pressable
+                      onPress={handleAddDirectCoGuest}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: SARAI_COLORS.canvasDark,
+                        backgroundColor: "#FFFFFF",
+                        paddingVertical: 11,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: "JetBrainsMono_700Bold",
+                          fontSize: 10.5,
+                          letterSpacing: 1,
+                          color: SARAI_COLORS.inkPrimary,
+                        }}
+                      >
+                        {t("m6.addGuestBtn")}
+                      </Text>
+                    </Pressable>
                   </View>
 
                   <Text style={styles.sectionDivider}>
@@ -3810,24 +4237,37 @@ export function RoomOperationalDrawer({
         />
 
         <PhotoSourceModal
-          visible={photoPromptSide !== null}
+          visible={photoPromptSide !== null || coPhotoPrompt !== null}
           title={
-            photoPromptSide === "back"
+            (coPhotoPrompt?.side ?? photoPromptSide) === "back"
               ? t("photo.titleBack")
               : t("photo.titleFront")
           }
           onPickAsset={(picked) => {
-            const side = photoPromptSide ?? "front";
-            void handleUploadStaffKyc(side, picked);
+            if (coPhotoPrompt) {
+              void handleUploadCoGuestKyc(
+                coPhotoPrompt.localId,
+                coPhotoPrompt.side,
+                picked,
+              );
+            } else {
+              const side = photoPromptSide ?? "front";
+              void handleUploadStaffKyc(side, picked);
+            }
           }}
           onError={(errMsg) => {
-            if (photoPromptSide === "back") {
+            if (coPhotoPrompt) {
+              setServerError(errMsg);
+            } else if (photoPromptSide === "back") {
               setCheckinErrors((p) => ({ ...p, idBackPath: errMsg }));
             } else {
               setCheckinErrors((p) => ({ ...p, idFrontPath: errMsg }));
             }
           }}
-          onClose={() => setPhotoPromptSide(null)}
+          onClose={() => {
+            setPhotoPromptSide(null);
+            setCoPhotoPrompt(null);
+          }}
         />
         <ManualOrderModal
           visible={manualOrderOpen}
