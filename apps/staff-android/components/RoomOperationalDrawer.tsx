@@ -2831,9 +2831,9 @@ export function RoomOperationalDrawer({
                     await loadDetail();
                   }}
                 />
-              ) : null}
-
-              {detail?.room.status === "maintenance" ? (
+              ) : (
+                <>
+                  {detail?.room.status === "maintenance" ? (
                 <View style={styles.dnbBanner}>
                   <Text style={styles.dnbBannerTitle}>{t("drawer.dnbTitle")}</Text>
                   <Text style={styles.dnbBannerBody}>{t("drawer.dnbBody")}</Text>
@@ -4525,6 +4525,8 @@ export function RoomOperationalDrawer({
                     )}
                   </Pressable>
                 </View>
+              )}
+                </>
               )}
             </>
           ) : null}
