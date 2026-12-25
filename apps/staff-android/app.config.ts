@@ -21,11 +21,11 @@ const config: ExpoConfig = {
     enabled: true,
     url: "https://u.expo.dev/619dfa4b-b341-457c-b21f-289d1b7de7e6",
     checkAutomatically: "ON_LOAD",
-    fallbackToCacheTimeout: 0,
+    fallbackToCacheTimeout: 15000,
   },
   android: {
     package: "com.saraidesk.staff",
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: {
       foregroundImage: "./assets/images/sarai-logo.png",
       backgroundColor: "#0A0A0A",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -267,6 +269,10 @@ export default function OwnerSettingsScreen() {
             <LogOut size={14} color={SARAI_COLORS.crimsonBg} />
             <Text style={styles.signOutText}>{t("common.signOut")}</Text>
           </Pressable>
+
+          <Text style={styles.buildMeta}>
+            {`v0.1.0 (b2) · ${Platform.OS === "web" ? "web" : (Updates.channel ?? "local")} · OTA: ${Platform.OS === "web" ? "n/a" : (Updates.updateId?.slice(0, 8) ?? "embedded")}`}
+          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -419,5 +425,12 @@ const styles = StyleSheet.create({
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 11,
     color: SARAI_COLORS.crimsonBg,
+  },
+  buildMeta: {
+    fontFamily: "JetBrainsMono_500Medium",
+    fontSize: 9.5,
+    color: "#71717A",
+    textAlign: "center",
+    marginTop: 14,
   },
 });
