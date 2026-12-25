@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { CalendarPlus, LayoutGrid, PackageCheck } from "lucide-react-native";
+import { BookUser, CalendarPlus, LayoutGrid, PackageCheck } from "lucide-react-native";
 import { SARAI_COLORS } from "@sarai/shared";
 import { useI18n } from "../../lib/i18n";
 
@@ -43,6 +43,13 @@ export default function FrontDeskTabsLayout() {
         options={{
           title: t("tab.bookings"),
           tabBarIcon: ({ color }) => <CalendarPlus size={18} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="register"
+        options={{
+          title: t("tab.register"),
+          tabBarIcon: ({ color }) => <BookUser size={18} color={color} />,
         }}
       />
       <Tabs.Screen

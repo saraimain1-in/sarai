@@ -35,6 +35,20 @@ interface GuestSelfCheckinShellProps {
   hotel: HotelCheckinQrDto;
 }
 
+interface CoGuestDraft {
+  localId: string;
+  fullName: string;
+  idType: KycIdType;
+  idFrontPath: string | null;
+  idBackPath: string | null;
+  idFrontPreview: string | null;
+  idBackPreview: string | null;
+  uploadingFront: boolean;
+  uploadingBack: boolean;
+  hasSignatureStroke: boolean;
+  error: string | null;
+}
+
 export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
   const [lang, setLang] = useState<GuestLang>("en");
   const [step, setStep] = useState<CheckinStep>("select_room");
@@ -73,6 +87,47 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
   const [hasSignatureStroke, setHasSignatureStroke] = useState(false);
   const sigRef = useRef<SignaturePadHandle | null>(null);
+
+  const [coGuests, setCoGuests] = useState<CoGuestDraft[]>([]);
+  const coSigRefs = useRef<Record<string, SignaturePadHandle | null>>({});
+  const coGuestCounter = useRef(0);
+  const [coPhotoPrompt, setCoPhotoPrompt] = useState<{
+    localId: string;
+    kind: "id-front" | "id-back";
+  } | null>(null);
+
+  const handleAddCoGuest = () => {
+    if (coGuests.length >= 10) return;
+    coGuestCounter.current += 1;
+    const localId = `g${coGuestCounter.current}`;
+    setCoGuests((prev) => [
+      ...prev,
+      {
+        localId,
+        fullName: "",
+        idType: "aadhaar",
+        idFrontPath: null,
+        idBackPath: null,
+        idFrontPreview: null,
+        idBackPreview: null,
+        uploadingFront: false,
+        uploadingBack: false,
+        hasSignatureStroke: false,
+        error: null,
+      },
+    ]);
+  };
+
+  const handleRemoveCoGuest = (localId: string) => {
+    setCoGuests((prev) => prev.filter((g) => g.localId !== localId));
+    delete coSigRefs.current[localId];
+  };
+
+  const updateCoGuest = (localId: string, patch: Partial<CoGuestDraft>) => {
+    setCoGuests((prev) =>
+      prev.map((g) => (g.localId === localId ? { ...g, ...patch } : g)),
+    );
+  };
 
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -157,11 +212,13 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     kind: "id-front" | "id-back" | "signature",
     blob: Blob,
     filename: string,
+    slot?: string,
   ): Promise<string> => {
     const fd = new FormData();
     fd.append("hotel_code", hotel.checkin_short_code);
     fd.append("submission_id", submissionId);
     fd.append("kind", kind);
+    if (slot) fd.append("slot", slot);
     fd.append("file", blob, filename);
 
     const res = await fetch("/api/checkin/upload-kyc", {
@@ -212,6 +269,35 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     }
   };
 
+  const handlePickCoGuestIdFile = async (
+    localId: string,
+    kind: "id-front" | "id-back",
+    file: File | null,
+  ) => {
+    if (!file) return;
+    updateCoGuest(localId, {
+      error: null,
+      ...(kind === "id-front" ? { uploadingFront: true } : { uploadingBack: true }),
+    });
+    try {
+      const compressed = await compressImageFileToJpeg(file, 1200, 0.72);
+      const previewUrl = URL.createObjectURL(compressed);
+      const path = await uploadKycBlob(kind, compressed, `${localId}-${kind}.jpg`, localId);
+      updateCoGuest(
+        localId,
+        kind === "id-front"
+          ? { idFrontPath: path, idFrontPreview: previewUrl, uploadingFront: false }
+          : { idBackPath: path, idBackPreview: previewUrl, uploadingBack: false },
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not upload ID photo.";
+      updateCoGuest(localId, {
+        error: msg,
+        ...(kind === "id-front" ? { uploadingFront: false } : { uploadingBack: false }),
+      });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRoom) return;
@@ -258,6 +344,37 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       return;
     }
 
+    // Validate additional guests before uploading signatures
+    for (let i = 0; i < coGuests.length; i += 1) {
+      const g = coGuests[i];
+      if (!g) continue;
+      const num = i + 2;
+      if (!g.fullName.trim()) {
+        const msg = tGuest(lang, "sc.errCoGuestName", { num });
+        updateCoGuest(g.localId, { error: msg });
+        setServerError(msg);
+        return;
+      }
+      if (!g.idFrontPath) {
+        const msg = tGuest(lang, "sc.errCoGuestIdFront", { num });
+        updateCoGuest(g.localId, { error: msg });
+        setServerError(msg);
+        return;
+      }
+      if (isIdBackRequired(g.idType) && !g.idBackPath) {
+        const msg = tGuest(lang, "sc.errCoGuestIdBack", { num });
+        updateCoGuest(g.localId, { error: msg });
+        setServerError(msg);
+        return;
+      }
+      if (!g.hasSignatureStroke) {
+        const msg = tGuest(lang, "sc.errCoGuestSig", { num });
+        updateCoGuest(g.localId, { error: msg });
+        setServerError(msg);
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const sigBlob = await sigRef.current?.exportPngBlob();
@@ -267,6 +384,38 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
         return;
       }
       const signaturePath = await uploadKycBlob("signature", sigBlob, "signature.png");
+
+      const additionalGuestsPayload: Array<{
+        full_name: string;
+        id_type: KycIdType;
+        id_front_path: string;
+        id_back_path: string | null;
+        signature_path: string;
+      }> = [];
+      for (let i = 0; i < coGuests.length; i += 1) {
+        const g = coGuests[i];
+        if (!g) continue;
+        const coSigBlob = await coSigRefs.current[g.localId]?.exportPngBlob();
+        if (!coSigBlob) {
+          const msg = tGuest(lang, "sc.errCoGuestSig", { num: i + 2 });
+          updateCoGuest(g.localId, { error: msg });
+          setServerError(msg);
+          return;
+        }
+        const coSigPath = await uploadKycBlob(
+          "signature",
+          coSigBlob,
+          `${g.localId}-signature.png`,
+          g.localId,
+        );
+        additionalGuestsPayload.push({
+          full_name: g.fullName.trim(),
+          id_type: g.idType,
+          id_front_path: g.idFrontPath!,
+          id_back_path: g.idBackPath,
+          signature_path: coSigPath,
+        });
+      }
 
       const res = await fetch("/api/checkin/submit", {
         method: "POST",
@@ -295,6 +444,7 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
           vehicle_number: noVehicle ? null : vehicleNumber.trim().toUpperCase(),
           no_vehicle: noVehicle,
           signature_path: signaturePath,
+          additional_guests: additionalGuestsPayload,
         }),
       });
 
@@ -953,6 +1103,134 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
                 />
               </div>
 
+              {coGuests.length > 0 ? (
+                <div className="space-y-3 pt-1">
+                  {coGuests.map((g, idx) => {
+                    const num = idx + 2;
+                    return (
+                      <div
+                        key={g.localId}
+                        className="border border-[#0A0A0A] bg-[#FAFAFA] p-3.5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-2">
+                          <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A]">
+                            {tGuest(lang, "sc.coGuestTitle", { num })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCoGuest(g.localId)}
+                            className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] text-[#DC2626]"
+                          >
+                            {tGuest(lang, "sc.removeGuest")}
+                          </button>
+                        </div>
+
+                        <FieldLabel label={tGuest(lang, "sc.fullName")}>
+                          <input
+                            type="text"
+                            value={g.fullName}
+                            onChange={(e) =>
+                              updateCoGuest(g.localId, { fullName: e.target.value, error: null })
+                            }
+                            placeholder="Full Name"
+                            className={inputClassName(false)}
+                          />
+                        </FieldLabel>
+
+                        <div>
+                          <span className="block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] mb-1.5 text-[#52525B]">
+                            {tGuest(lang, "sc.idType")}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ID_TYPE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() =>
+                                  updateCoGuest(g.localId, { idType: opt.value, error: null })
+                                }
+                                className={`px-2.5 py-1.5 border font-mono-tabular text-[10px] font-bold uppercase ${
+                                  g.idType === opt.value
+                                    ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
+                                    : "bg-white text-[#52525B] border-[#D4D4D8]"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <UploadBox
+                            label={tGuest(lang, "sc.idFront")}
+                            uploadingLabel={tGuest(lang, "sc.uploading")}
+                            tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                            uploadedLabel={tGuest(lang, "sc.uploaded")}
+                            chooseLabel={tGuest(lang, "sc.choosePhoto")}
+                            uploading={g.uploadingFront}
+                            previewUrl={g.idFrontPreview}
+                            uploaded={Boolean(g.idFrontPath)}
+                            onOpenPicker={() =>
+                              setCoPhotoPrompt({ localId: g.localId, kind: "id-front" })
+                            }
+                          />
+                          <UploadBox
+                            label={
+                              isIdBackRequired(g.idType)
+                                ? tGuest(lang, "sc.idBackReq")
+                                : tGuest(lang, "sc.idBackOpt")
+                            }
+                            uploadingLabel={tGuest(lang, "sc.uploading")}
+                            tapCameraLabel={tGuest(lang, "sc.tapCamera")}
+                            uploadedLabel={tGuest(lang, "sc.uploaded")}
+                            chooseLabel={tGuest(lang, "sc.choosePhoto")}
+                            uploading={g.uploadingBack}
+                            previewUrl={g.idBackPreview}
+                            uploaded={Boolean(g.idBackPath)}
+                            onOpenPicker={() =>
+                              setCoPhotoPrompt({ localId: g.localId, kind: "id-back" })
+                            }
+                          />
+                        </div>
+
+                        <SignaturePad
+                          ref={(el) => {
+                            coSigRefs.current[g.localId] = el;
+                          }}
+                          onChangeStroke={(has) =>
+                            updateCoGuest(g.localId, {
+                              hasSignatureStroke: has,
+                              ...(has ? { error: null } : {}),
+                            })
+                          }
+                          label={tGuest(lang, "sc.signatureLabel")}
+                          clearLabel={tGuest(lang, "sc.signatureClear")}
+                          hint={tGuest(lang, "sc.signatureHint")}
+                        />
+
+                        {g.error ? (
+                          <p className="text-[11px] font-semibold text-[#DC2626]">{g.error}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              <div className="border-t border-[#EBEBEB] pt-3 space-y-2">
+                <p className="font-mono-tabular text-[10px] text-[#52525B] uppercase tracking-[0.06em]">
+                  {tGuest(lang, "sc.coGuestHint")}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleAddCoGuest}
+                  className="w-full h-11 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] hover:bg-[#F4F4F5]"
+                >
+                  {tGuest(lang, "sc.addAnotherGuest")}
+                </button>
+              </div>
+
               {serverError ? (
                 <div className="border border-[#DC2626] bg-[#FEF2F2] px-3.5 py-2.5">
                   <p className="text-[12px] font-semibold text-[#991B1B]">{serverError}</p>
@@ -961,7 +1239,12 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
 
               <button
                 type="submit"
-                disabled={submitting || uploadingFront || uploadingBack}
+                disabled={
+                  submitting ||
+                  uploadingFront ||
+                  uploadingBack ||
+                  coGuests.some((g) => g.uploadingFront || g.uploadingBack)
+                }
                 className="w-full h-13 bg-[#0A0A0A] text-white font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em] disabled:opacity-50"
               >
                 {submitting ? tGuest(lang, "sc.submittingBtn") : tGuest(lang, "sc.submitBtn")}
@@ -994,19 +1277,24 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       />
 
       <GuestPhotoSourceModal
-        open={photoPromptKind !== null}
+        open={photoPromptKind !== null || coPhotoPrompt !== null}
         title={
-          photoPromptKind === "id-back"
+          (coPhotoPrompt?.kind ?? photoPromptKind) === "id-back"
             ? tGuest(lang, "photo.titleBack")
             : tGuest(lang, "photo.titleFront")
         }
         lang={lang}
         onFileSelected={(file) => {
-          if (photoPromptKind) {
+          if (coPhotoPrompt) {
+            void handlePickCoGuestIdFile(coPhotoPrompt.localId, coPhotoPrompt.kind, file);
+          } else if (photoPromptKind) {
             void handlePickIdFile(photoPromptKind, file);
           }
         }}
-        onClose={() => setPhotoPromptKind(null)}
+        onClose={() => {
+          setPhotoPromptKind(null);
+          setCoPhotoPrompt(null);
+        }}
       />
     </main>
   );

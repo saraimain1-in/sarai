@@ -317,11 +317,23 @@ describe("12 — Step 6C Digital Guest Register, Private guest-kyc Storage, Hote
     expect(status.data.status).toBe("approved");
     expect(status.data.room_short_code).toBe(approve.data.room_short_code);
 
-    // AFTER approval, Front Desk loses signed URL access to historical KYC file, while Owner STILL has it!
+    // AFTER approval (Checkpoint 6M), Front Desk keeps own-hotel KYC access for the Check-In Register,
+    // while Kitchen and Hotel B Front Desk remain strictly denied.
     const deskAfterSign = await env.frontDeskA.client.storage
       .from("guest-kyc")
       .createSignedUrl(frontPath, 60);
-    expect(deskAfterSign.data?.signedUrl ?? null).toBeNull();
+    expect(deskAfterSign.error).toBeNull();
+    expect(deskAfterSign.data?.signedUrl).toBeTruthy();
+
+    const kitchenSign = await env.kitchenA.client.storage
+      .from("guest-kyc")
+      .createSignedUrl(frontPath, 60);
+    expect(kitchenSign.data?.signedUrl ?? null).toBeNull();
+
+    const crossDeskSign = await env.frontDeskB.client.storage
+      .from("guest-kyc")
+      .createSignedUrl(frontPath, 60);
+    expect(crossDeskSign.data?.signedUrl ?? null).toBeNull();
 
     const ownerSign = await env.ownerA1.client.storage
       .from("guest-kyc")

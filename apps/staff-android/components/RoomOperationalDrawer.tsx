@@ -55,6 +55,7 @@ import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { ManualOrderModal } from "./ManualOrderModal";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
+import { EditCheckinRecordModal } from "./EditCheckinRecordModal";
 import {
   OrderActionsModal,
   type OrderActionsTarget,
@@ -196,6 +197,21 @@ export function RoomOperationalDrawer({
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
+  const [editRecordOpen, setEditRecordOpen] = useState(false);
+  const [directStaffNote, setDirectStaffNote] = useState("");
+  const [extraRooms, setExtraRooms] = useState<
+    Array<{ room_id: string; room_label: string; tariff: string }>
+  >([]);
+  const [showAddExtraRoom, setShowAddExtraRoom] = useState(false);
+
+  // Checkout adjustment & group billing UI state
+  const [adjMode, setAdjMode] = useState<"none" | "discount" | "extra">("none");
+  const [adjAmount, setAdjAmount] = useState("");
+  const [adjReason, setAdjReason] = useState("");
+  const [groupBillExpanded, setGroupBillExpanded] = useState(false);
+  const [singleSettlementMode, setSingleSettlementMode] = useState<
+    "in_group" | "settled_separately"
+  >("in_group");
 
   // Vacant tabs
   const [vacantTab, setVacantTab] = useState<"checkin" | "booking">("checkin");
@@ -694,6 +710,11 @@ export function RoomOperationalDrawer({
             p_client_recorded_at: clientRecordedAt,
             p_mutation_uuid: mutationUuid,
             p_register_data: registerData as Json,
+            p_extra_rooms: extraRooms.map((er) => ({
+              room_id: er.room_id,
+              nightly_tariff: Number.parseFloat(er.tariff) || tariffNum,
+            })) as unknown as Json,
+            p_staff_note: directStaffNote.trim() || undefined,
           });
           if (rpcErr) throw new Error(rpcErr.message);
           return data;
@@ -1006,27 +1027,45 @@ export function RoomOperationalDrawer({
     }
   };
 
-  const handleCheckout = async () => {
+  const handleCheckout = async (scope: "single" | "group" = "single") => {
     if (!hotelId || !detail?.active_stay) return;
     const stay = detail.active_stay;
+    const rawAdj = Math.max(0, Number.parseFloat(adjAmount) || 0);
+    const signedAdj =
+      adjMode === "discount" ? -rawAdj : adjMode === "extra" ? rawAdj : 0;
+    if (signedAdj !== 0 && adjReason.trim().length < 3) {
+      setServerError(t("m6.adjReasonErr"));
+      return;
+    }
+
     const stayNights = computeStayNights(stay.checked_in_at, stay.planned_checkout_date);
     const ordersTotal = detail.room_orders
       .filter((o) => o.status !== "cancelled")
       .reduce((sum, o) => sum + o.total_amount, 0);
     const balanceDue = Math.max(
       0,
-      stay.nightly_tariff * stayNights + ordersTotal - stay.advance_paid,
+      (scope === "group" && detail.group_billing_summary
+        ? detail.group_billing_summary.estimated_group_balance_due
+        : stay.nightly_tariff * stayNights + ordersTotal - stay.advance_paid) +
+        signedAdj,
     );
 
     setSubmitting(true);
     setServerError(null);
     try {
-      const outcome = await executeOrQueue<{ return_code?: string }>({
+      const outcome = await executeOrQueue<{
+        return_code?: string;
+        checked_out_room_labels?: string[];
+      }>({
         type: "checkout_stay",
         payload: {
           hotel_id: hotelId,
           stay_id: stay.id,
           next_room_status: nextRoomStatus,
+          checkout_scope: scope,
+          group_settlement_mode: scope === "group" ? "in_group" : singleSettlementMode,
+          bill_adjustment_amount: signedAdj,
+          bill_adjustment_reason: signedAdj !== 0 ? adjReason.trim() : null,
         },
         onlineRun: async (mutationUuid, clientRecordedAt) => {
           const { data, error: rpcErr } = await supabase.rpc("checkout_stay", {
@@ -1035,23 +1074,38 @@ export function RoomOperationalDrawer({
             p_next_room_status: nextRoomStatus,
             p_client_recorded_at: clientRecordedAt,
             p_mutation_uuid: mutationUuid,
+            p_checkout_scope: scope,
+            p_group_settlement_mode: scope === "group" ? "in_group" : singleSettlementMode,
+            p_bill_adjustment_amount: signedAdj,
+            p_bill_adjustment_reason: signedAdj !== 0 ? adjReason.trim() : undefined,
           });
           if (rpcErr) throw new Error(rpcErr.message);
-          return data as unknown as { return_code?: string };
+          return data as unknown as {
+            return_code?: string;
+            checked_out_room_labels?: string[];
+          };
         },
       });
+
+      const checkedLabels =
+        outcome.mode === "synced" && outcome.data?.checked_out_room_labels?.length
+          ? outcome.data.checked_out_room_labels.join(", ")
+          : roomLabel;
 
       if (outcome.mode === "synced" && outcome.data?.return_code) {
         const waUrl = buildCheckoutReturnCodeWhatsAppUrl({
           phoneE164: stay.guest_phone_e164,
           hotelName: detail.hotel_meta.name,
-          roomLabel,
+          roomLabel: checkedLabels,
           guestName: stay.guest_name,
           returnCode: outcome.data.return_code,
           balanceDue,
         });
         setCheckoutReceipt({ returnCode: outcome.data.return_code, waUrl });
-        setNotice(`Checked out Room ${roomLabel}. Return Code ready below.`);
+        setNotice(`Checked out Room ${checkedLabels}. Return Code ready below.`);
+        setAdjMode("none");
+        setAdjAmount("");
+        setAdjReason("");
       } else {
         setNotice(`Offline — Checkout queued for Room ${roomLabel}.`);
       }
@@ -1268,7 +1322,46 @@ export function RoomOperationalDrawer({
                 <Text style={styles.checkoutLine}>
                   CHECKOUT: {stay.planned_checkout_date} · {stayNights} NIGHT
                   {stayNights === 1 ? "" : "S"} · ORDERS ₹{ordersTotal}
+                  {detail?.group_billing_summary
+                    ? ` · ${t("m6.groupBadge", { count: detail.group_billing_summary.total_rooms_count })}`
+                    : ""}
+                  {(stay.additional_guests?.length ?? 0) > 0
+                    ? ` · ${t("m6.coGuestCount", { count: stay.additional_guests.length })}`
+                    : ""}
                 </Text>
+                {stay.staff_note ? (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      borderWidth: 1,
+                      borderColor: "#FDE68A",
+                      backgroundColor: "#FFFBEB",
+                      padding: 8,
+                    }}
+                  >
+                    <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 8.5, color: "#92400E" }}>
+                      {t("m6.staffNoteLabel")}
+                    </Text>
+                    <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary, marginTop: 2 }}>
+                      {stay.staff_note}
+                    </Text>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={() => setEditRecordOpen(true)}
+                  style={{
+                    marginTop: 8,
+                    borderWidth: 1,
+                    borderColor: SARAI_COLORS.canvasDark,
+                    backgroundColor: "#FFFFFF",
+                    paddingVertical: 8,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
+                    {t("m6.editRecordBtn")}
+                  </Text>
+                </Pressable>
               </View>
 
               <View style={styles.tabRow}>
@@ -1755,7 +1848,141 @@ export function RoomOperationalDrawer({
 
               {occTab === "checkout" ? (
                 <View style={styles.sectionBox}>
-                  {detail?.billing_summary ? (
+                  {detail?.group_billing_summary ? (
+                    <View
+                      style={{
+                        borderWidth: 2,
+                        borderColor: SARAI_COLORS.inkPrimary,
+                        backgroundColor: "#FFFFFF",
+                        padding: 12,
+                        marginBottom: 14,
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                        <Text style={[styles.label, { marginBottom: 0 }]}>
+                          {t("m6.cumulativeBillTitle", { count: detail.group_billing_summary.total_rooms_count })}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 8, color: SARAI_COLORS.inkSecondary }}>
+                          {t("bill.nonGst")}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          {t("m6.combinedTariff")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{detail.group_billing_summary.combined_room_tariff_total}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          {t("m6.combinedOrders")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{detail.group_billing_summary.combined_delivered_orders_total}
+                        </Text>
+                      </View>
+                      {detail.group_billing_summary.combined_adjustments_total !== 0 ? (
+                        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                          <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                            {t("m6.combinedAdj")}
+                          </Text>
+                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: detail.group_billing_summary.combined_adjustments_total < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary }}>
+                            {detail.group_billing_summary.combined_adjustments_total < 0 ? "−" : "+"}₹{Math.abs(detail.group_billing_summary.combined_adjustments_total)}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {detail.group_billing_summary.separately_settled_total > 0 ? (
+                        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                          <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                            {t("m6.separatelySettled")}
+                          </Text>
+                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
+                            −₹{detail.group_billing_summary.separately_settled_total}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                          {t("m6.combinedAdvance")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
+                          −₹{detail.group_billing_summary.combined_advance_paid}
+                        </Text>
+                      </View>
+                      <View style={{ borderTopWidth: 1, borderTopColor: SARAI_COLORS.inkPrimary, paddingTop: 8, marginTop: 2, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: SARAI_COLORS.inkPrimary }}>
+                          {t("m6.groupBalanceDue")}
+                        </Text>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 18, color: SARAI_COLORS.inkPrimary }}>
+                          ₹{Math.max(0, detail.group_billing_summary.estimated_group_balance_due + (adjMode === "discount" ? -(Number.parseFloat(adjAmount) || 0) : adjMode === "extra" ? (Number.parseFloat(adjAmount) || 0) : 0))}
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        onPress={() => setGroupBillExpanded((p) => !p)}
+                        style={{
+                          marginTop: 6,
+                          borderWidth: 1,
+                          borderColor: SARAI_COLORS.canvasDark,
+                          backgroundColor: "#FAFAFA",
+                          paddingVertical: 8,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
+                          {groupBillExpanded ? t("m6.roomWiseHide") : t("m6.roomWiseShow")}
+                        </Text>
+                      </Pressable>
+
+                      {groupBillExpanded ? (
+                        <View style={{ marginTop: 6, gap: 8 }}>
+                          {detail.group_billing_summary.rooms.map((rm) => (
+                            <View
+                              key={rm.stay_id}
+                              style={{
+                                borderWidth: 1,
+                                borderColor: "#D4D4D8",
+                                backgroundColor: "#FAFAFA",
+                                padding: 8,
+                                gap: 3,
+                              }}
+                            >
+                              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                                <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary }}>
+                                  RM {rm.room_label} {rm.is_group_primary ? "(PRIMARY)" : ""}
+                                </Text>
+                                <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: rm.status === "checked_out" ? "#166534" : SARAI_COLORS.inkSecondary }}>
+                                  {rm.status === "checked_out"
+                                    ? rm.group_settlement_mode === "settled_separately"
+                                      ? "CHECKED OUT · PAID"
+                                      : "CHECKED OUT · ON GROUP"
+                                    : "IN-HOUSE"}
+                                </Text>
+                              </View>
+                              <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
+                                {rm.nights} night(s) × ₹{rm.nightly_tariff} = ₹{rm.room_tariff_total}
+                              </Text>
+                              {rm.orders.map((ord) => (
+                                <Text key={ord.id} style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 9.5, color: SARAI_COLORS.inkSecondary }}>
+                                  • {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} — ₹{ord.total_amount} ({ord.status})
+                                </Text>
+                              ))}
+                              {rm.bill_adjustment_amount !== 0 ? (
+                                <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 9.5, color: rm.bill_adjustment_amount < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary }}>
+                                  Adj: {rm.bill_adjustment_amount < 0 ? "−" : "+"}₹{Math.abs(rm.bill_adjustment_amount)} ({rm.bill_adjustment_reason})
+                                </Text>
+                              ) : null}
+                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary, marginTop: 2 }}>
+                                Room Subtotal: ₹{rm.room_total}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : detail?.billing_summary ? (
                     <View
                       style={{
                         borderWidth: 1,
@@ -1821,11 +2048,59 @@ export function RoomOperationalDrawer({
                           {t("bill.balanceDue")}
                         </Text>
                         <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 18, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{detail.billing_summary.estimated_balance_due}
+                          ₹{Math.max(0, detail.billing_summary.estimated_balance_due + (adjMode === "discount" ? -(Number.parseFloat(adjAmount) || 0) : adjMode === "extra" ? (Number.parseFloat(adjAmount) || 0) : 0))}
                         </Text>
                       </View>
                     </View>
                   ) : null}
+
+                  {/* Bill Adjustment / Discount Section */}
+                  <View style={{ borderWidth: 1, borderColor: "#D4D4D8", backgroundColor: "#FAFAFA", padding: 10, marginBottom: 14 }}>
+                    <Text style={styles.label}>{t("m6.adjSection")}</Text>
+                    <View style={styles.chipsWrap}>
+                      {(
+                        [
+                          { id: "none", label: t("m6.adjNone") },
+                          { id: "discount", label: t("m6.adjDiscount") },
+                          { id: "extra", label: t("m6.adjExtra") },
+                        ] as const
+                      ).map((opt) => (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => setAdjMode(opt.id)}
+                          style={[styles.chip, adjMode === opt.id && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, adjMode === opt.id && styles.chipTextActive]}>
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {adjMode !== "none" ? (
+                      <View style={{ marginTop: 8, gap: 8 }}>
+                        <Text style={styles.label}>{t("m6.adjAmountLabel")}</Text>
+                        <TextInput
+                          value={adjAmount}
+                          onChangeText={setAdjAmount}
+                          keyboardType="numeric"
+                          placeholder="0"
+                          style={styles.input}
+                        />
+                        <Text style={styles.label}>{t("m6.adjReasonLabel")}</Text>
+                        <TextInput
+                          value={adjReason}
+                          onChangeText={setAdjReason}
+                          placeholder={t("m6.adjReasonPlaceholder")}
+                          style={styles.input}
+                        />
+                        {adjMode === "discount" ? (
+                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.crimsonAccent }}>
+                            {t("m6.adjDiscountWarn")}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
 
                   <Text style={styles.label}>NEXT ROOM STATUS</Text>
                   <View style={styles.chipsWrap}>
@@ -1850,26 +2125,84 @@ export function RoomOperationalDrawer({
                     ))}
                   </View>
 
-                  <Text style={[styles.muted, { marginTop: 12 }]}>
-                    Generates a single-use direct-repeat Return Code for{" "}
-                    {stay.guest_name} (estimated balance ₹{balanceDue}).
-                  </Text>
+                  {detail?.group_billing_summary && detail.group_billing_summary.active_rooms_count > 1 ? (
+                    <View style={{ marginTop: 14, gap: 8 }}>
+                      <Pressable
+                        disabled={submitting}
+                        onPress={() => void handleCheckout("group")}
+                        style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                      >
+                        <Text style={styles.primaryBtnText}>
+                          {t("m6.checkoutAllBtn", {
+                            count: detail.group_billing_summary.active_rooms_count,
+                          })}
+                        </Text>
+                      </Pressable>
+
+                      <View style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", paddingTop: 10, gap: 6 }}>
+                        <Text style={styles.label}>
+                          {t("m6.settlementModeLabel", { room: roomLabel })}
+                        </Text>
+                        <Pressable
+                          onPress={() => setSingleSettlementMode("in_group")}
+                          style={[
+                            styles.chip,
+                            singleSettlementMode === "in_group" && styles.chipActive,
+                          ]}
+                        >
+                          <Text style={[styles.chipText, singleSettlementMode === "in_group" && styles.chipTextActive]}>
+                            {t("m6.settleInGroup")}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setSingleSettlementMode("settled_separately")}
+                          style={[
+                            styles.chip,
+                            singleSettlementMode === "settled_separately" && styles.chipActive,
+                          ]}
+                        >
+                          <Text style={[styles.chipText, singleSettlementMode === "settled_separately" && styles.chipTextActive]}>
+                            {t("m6.settleSeparately")}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={submitting}
+                          onPress={() => void handleCheckout("single")}
+                          style={[
+                            { borderColor: SARAI_COLORS.canvasDark, borderWidth: 1, paddingVertical: 12, alignItems: "center" },
+                            submitting && { opacity: 0.6 },
+                          ]}
+                        >
+                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10.5, color: SARAI_COLORS.inkPrimary }}>
+                            {t("m6.checkoutSingleBtn", { room: roomLabel })}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={[styles.muted, { marginTop: 12 }]}>
+                        Generates a single-use direct-repeat Return Code for{" "}
+                        {stay.guest_name} (estimated balance ₹{balanceDue}).
+                      </Text>
+
+                      <Pressable
+                        disabled={submitting}
+                        onPress={() => void handleCheckout("single")}
+                        style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                      >
+                        <Text style={styles.primaryBtnText}>
+                          {t("drawer.completeCheckout")}
+                        </Text>
+                      </Pressable>
+                    </>
+                  )}
 
                   {serverError ? (
                     <View style={[styles.errorBox, { marginTop: 10 }]}>
                       <Text style={styles.errorText}>{serverError}</Text>
                     </View>
                   ) : null}
-
-                  <Pressable
-                    disabled={submitting}
-                    onPress={() => void handleCheckout()}
-                    style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      {t("drawer.completeCheckout")}
-                    </Text>
-                  </Pressable>
                 </View>
               ) : null}
             </>
@@ -1882,6 +2215,8 @@ export function RoomOperationalDrawer({
                   request={detail.pending_self_checkin}
                   defaultTariff={activeSeasonFloor || 2000}
                   floorRate={activeSeasonFloor}
+                  activeSeason={detail.active_season}
+                  availableRooms={detail.available_rooms}
                   onProcessed={async () => {
                     setNotice(`Updated self check-in request for Room ${roomLabel}.`);
                     await onMutated();
@@ -2820,6 +3155,117 @@ export function RoomOperationalDrawer({
                     ) : null}
                   </View>
 
+                  {/* Internal Staff Note & Multi-Room Group Allocation */}
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.label}>
+                      {t("m6.staffNoteLabel")} · {t("m6.staffNotePrivate")}
+                    </Text>
+                    <TextInput
+                      style={[styles.input, { minHeight: 46 }]}
+                      value={directStaffNote}
+                      onChangeText={setDirectStaffNote}
+                      multiline
+                      placeholder={t("m6.staffNotePlaceholder")}
+                      placeholderTextColor="#A1A1AA"
+                    />
+                  </View>
+
+                  {extraRooms.map((er, idx) => (
+                    <View
+                      key={er.room_id}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: SARAI_COLORS.canvasDark,
+                        backgroundColor: "#FAFAFA",
+                        padding: 8,
+                        marginBottom: 8,
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10 }}>
+                          RM {er.room_label}
+                        </Text>
+                        <Pressable
+                          onPress={() =>
+                            setExtraRooms((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.crimsonAccent }}>
+                            {t("m6.removeRoom")}
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <Text style={styles.label}>
+                        {t("m6.roomTariffLabel", { room: er.room_label })}
+                      </Text>
+                      <TextInput
+                        style={styles.input}
+                        value={er.tariff}
+                        keyboardType="numeric"
+                        onChangeText={(val) =>
+                          setExtraRooms((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, tariff: val } : item)),
+                          )
+                        }
+                      />
+                    </View>
+                  ))}
+
+                  {(detail?.available_rooms ?? []).filter(
+                    (r) => r.id !== roomId && !extraRooms.some((er) => er.room_id === r.id),
+                  ).length > 0 ? (
+                    <View style={{ marginBottom: 12 }}>
+                      <Pressable
+                        onPress={() => setShowAddExtraRoom((p) => !p)}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: SARAI_COLORS.canvasDark,
+                          paddingVertical: 9,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
+                          {showAddExtraRoom ? t("common.close") : t("m6.addAnotherRoom")}
+                        </Text>
+                      </Pressable>
+                      {showAddExtraRoom ? (
+                        <View style={[styles.chipsWrap, { marginTop: 8 }]}>
+                          {(detail?.available_rooms ?? [])
+                            .filter(
+                              (r) =>
+                                r.id !== roomId && !extraRooms.some((er) => er.room_id === r.id),
+                            )
+                            .map((r) => {
+                              const fl =
+                                detail?.active_season === "peak_season"
+                                  ? r.floor_rate_peak_season
+                                  : r.floor_rate_off_season;
+                              return (
+                                <Pressable
+                                  key={r.id}
+                                  onPress={() => {
+                                    setExtraRooms((prev) => [
+                                      ...prev,
+                                      {
+                                        room_id: r.id,
+                                        room_label: r.label,
+                                        tariff: String(fl || Number.parseFloat(tariff) || 2000),
+                                      },
+                                    ]);
+                                    setShowAddExtraRoom(false);
+                                  }}
+                                  style={styles.chip}
+                                >
+                                  <Text style={styles.chipText}>RM {r.label}</Text>
+                                </Pressable>
+                              );
+                            })}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   {serverError ? (
                     <View style={styles.errorBox}>
                       <Text style={styles.errorText}>{serverError}</Text>
@@ -3301,6 +3747,42 @@ export function RoomOperationalDrawer({
             await loadDetail();
           }}
           onClose={() => setMoreOrderTarget(null)}
+        />
+
+        <EditCheckinRecordModal
+          visible={editRecordOpen && Boolean(stay)}
+          hotelId={hotelId}
+          record={
+            stay
+              ? {
+                  stay_id: stay.id,
+                  room_label: roomLabel,
+                  guest_name: stay.guest_name,
+                  guest_phone_e164: stay.guest_phone_e164,
+                  father_name: stay.father_name ?? null,
+                  nationality: stay.nationality ?? null,
+                  guest_address: stay.guest_address ?? null,
+                  coming_from: stay.coming_from ?? null,
+                  going_to: stay.going_to ?? null,
+                  vehicle_number: stay.vehicle_number ?? null,
+                  id_type: stay.id_type ?? null,
+                  id_front_path: stay.id_front_path ?? null,
+                  id_back_path: stay.id_back_path ?? null,
+                  signature_path: stay.signature_path ?? null,
+                  men_count: stay.men_count ?? 0,
+                  women_count: stay.women_count ?? 0,
+                  boys_count: stay.boys_count ?? 0,
+                  girls_count: stay.girls_count ?? 0,
+                  staff_note: stay.staff_note ?? null,
+                  additional_guests: stay.additional_guests ?? [],
+                }
+              : null
+          }
+          onClose={() => setEditRecordOpen(false)}
+          onSaved={async () => {
+            await onMutated();
+            await loadDetail();
+          }}
         />
       </SafeAreaView>
     </Modal>

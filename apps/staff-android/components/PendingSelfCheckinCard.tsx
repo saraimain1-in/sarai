@@ -13,6 +13,8 @@ import { X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
+  type AvailableRoomOption,
+  type Json,
   type PendingSelfCheckinDetail,
 } from "@sarai/shared";
 import { supabase } from "../lib/supabase";
@@ -27,6 +29,8 @@ export interface PendingSelfCheckinCardProps {
   request: PendingSelfCheckinDetail;
   defaultTariff: number;
   floorRate: number;
+  activeSeason?: "off_season" | "peak_season";
+  availableRooms?: AvailableRoomOption[];
   onProcessed: () => Promise<void> | void;
 }
 
@@ -44,9 +48,22 @@ export function PendingSelfCheckinCard({
   request,
   defaultTariff,
   floorRate,
+  activeSeason = "off_season",
+  availableRooms = [],
   onProcessed,
 }: PendingSelfCheckinCardProps) {
-  const [tariff, setTariff] = useState(String(defaultTariff || floorRate || 2000));
+  const [allocations, setAllocations] = useState<
+    Array<{ room_id: string; room_label: string; tariff: string; floor: number }>
+  >([
+    {
+      room_id: request.room_id,
+      room_label: roomLabel,
+      tariff: String(defaultTariff || floorRate || 2000),
+      floor: floorRate,
+    },
+  ]);
+  const [showRoomPickerIdx, setShowRoomPickerIdx] = useState<number | "add" | null>(null);
+  const [staffNote, setStaffNote] = useState("");
   const [advancePaid, setAdvancePaid] = useState("0");
   const [advanceMode, setAdvanceMode] = useState<PaymentMode>("unpaid");
   const demoSum =
@@ -63,11 +80,21 @@ export function PendingSelfCheckinCard({
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
   const [backUrl, setBackUrl] = useState<string | null>(null);
   const [sigUrl, setSigUrl] = useState<string | null>(null);
+  const [coMediaUrls, setCoMediaUrls] = useState<
+    Record<number, { front?: string | null; back?: string | null; sig?: string | null }>
+  >({});
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const { t } = useI18n();
 
   useEffect(() => {
-    setTariff(String(defaultTariff || floorRate || 2000));
+    setAllocations([
+      {
+        room_id: request.room_id,
+        room_label: roomLabel,
+        tariff: String(defaultTariff || floorRate || 2000),
+        floor: floorRate,
+      },
+    ]);
     const total =
       (request.men_count ?? 0) +
       (request.women_count ?? 0) +
@@ -81,7 +108,9 @@ export function PendingSelfCheckinCard({
     request.girls_count,
     request.id,
     request.men_count,
+    request.room_id,
     request.women_count,
+    roomLabel,
   ]);
 
   useEffect(() => {
@@ -94,38 +123,74 @@ export function PendingSelfCheckinCard({
           : Promise.resolve({ data: null }),
         supabase.storage.from("guest-kyc").createSignedUrl(request.signature_path, 300),
       ]);
+      const coGuests = request.additional_guests ?? [];
+      const coMap: Record<number, { front?: string | null; back?: string | null; sig?: string | null }> = {};
+      await Promise.all(
+        coGuests.map(async (g, idx) => {
+          const [cf, cb, cs] = await Promise.all([
+            g.id_front_path
+              ? supabase.storage.from("guest-kyc").createSignedUrl(g.id_front_path, 300)
+              : Promise.resolve({ data: null }),
+            g.id_back_path
+              ? supabase.storage.from("guest-kyc").createSignedUrl(g.id_back_path, 300)
+              : Promise.resolve({ data: null }),
+            g.signature_path
+              ? supabase.storage.from("guest-kyc").createSignedUrl(g.signature_path, 300)
+              : Promise.resolve({ data: null }),
+          ]);
+          coMap[idx] = {
+            front: cf.data?.signedUrl ?? null,
+            back: cb.data?.signedUrl ?? null,
+            sig: cs.data?.signedUrl ?? null,
+          };
+        }),
+      );
       if (!active) return;
       setFrontUrl(f.data?.signedUrl ?? null);
       setBackUrl(b.data?.signedUrl ?? null);
       setSigUrl(s.data?.signedUrl ?? null);
+      setCoMediaUrls(coMap);
     };
     void loadSigned();
     return () => {
       active = false;
     };
-  }, [request.id_back_path, request.id_front_path, request.signature_path]);
+  }, [request.additional_guests, request.id_back_path, request.id_front_path, request.signature_path]);
 
-  const parsedTariff = Number.parseFloat(tariff) || 0;
-  const isBelowFloor = floorRate > 0 && parsedTariff > 0 && parsedTariff < floorRate;
+  const parsedPrimaryTariff = Number.parseFloat(allocations[0]?.tariff ?? "0") || 0;
+  const pickableRooms = availableRooms.filter(
+    (r) => !allocations.some((a) => a.room_id === r.id),
+  );
+  const getRoomFloor = (r: AvailableRoomOption) =>
+    activeSeason === "peak_season" ? r.floor_rate_peak_season : r.floor_rate_off_season;
 
   const handleApprove = async () => {
     setError(null);
-    if (parsedTariff < 0) {
-      setError("Enter a valid nightly tariff.");
-      return;
+    for (const a of allocations) {
+      const val = Number.parseFloat(a.tariff);
+      if (!Number.isFinite(val) || val < 0) {
+        setError(`Enter a valid nightly tariff for Room ${a.room_label}.`);
+        return;
+      }
     }
     const advNum = Math.max(0, Number.parseFloat(advancePaid) || 0);
     const mode: PaymentMode = advNum > 0 && advanceMode === "unpaid" ? "cash" : advanceMode;
 
     setSubmitting(true);
     try {
+      const roomAllocs = allocations.map((a) => ({
+        room_id: a.room_id,
+        nightly_tariff: Number.parseFloat(a.tariff) || 0,
+      }));
       const { error: rpcErr } = await supabase.rpc("approve_self_checkin_request", {
         p_hotel_id: hotelId,
         p_request_id: request.id,
-        p_nightly_tariff: parsedTariff,
+        p_nightly_tariff: parsedPrimaryTariff,
         p_advance_paid: advNum,
         p_advance_payment_mode: mode,
         p_guest_count: guestCount,
+        p_room_allocations: roomAllocs as unknown as Json,
+        p_staff_note: staffNote.trim() || undefined,
       });
       if (rpcErr) throw new Error(rpcErr.message);
       await onProcessed();
@@ -210,34 +275,197 @@ export function PendingSelfCheckinCard({
           <MediaThumb label={t("records.signature")} uri={sigUrl} onPress={() => sigUrl && setZoomUri(sigUrl)} />
         </View>
 
+        {(request.additional_guests ?? []).length > 0 ? (
+          <View style={{ marginBottom: 10 }}>
+            <Text style={styles.k}>
+              {t("m6.coGuestsTitle", { count: request.additional_guests.length })}
+            </Text>
+            {request.additional_guests.map((cg, idx) => {
+              const cm = coMediaUrls[idx];
+              return (
+                <View key={`${cg.full_name}-${idx}`} style={styles.coGuestCard}>
+                  <Text style={styles.v}>
+                    #{idx + 2} · {cg.full_name} ({ID_LABELS[cg.id_type]})
+                  </Text>
+                  <View style={[styles.mediaRow, { marginBottom: 0 }]}>
+                    {cg.id_front_path ? (
+                      <MediaThumb
+                        label={t("records.idFront")}
+                        uri={cm?.front ?? null}
+                        onPress={() => cm?.front && setZoomUri(cm.front)}
+                      />
+                    ) : null}
+                    {cg.id_back_path ? (
+                      <MediaThumb
+                        label={t("records.idBack")}
+                        uri={cm?.back ?? null}
+                        onPress={() => cm?.back && setZoomUri(cm.back)}
+                      />
+                    ) : null}
+                    {cg.signature_path ? (
+                      <MediaThumb
+                        label={t("records.signature")}
+                        uri={cm?.sig ?? null}
+                        onPress={() => cm?.sig && setZoomUri(cm.sig)}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
         <View style={styles.divider} />
 
-        <View style={styles.inputRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.k}>{t("drawer.tariff")}</Text>
-            <TextInput
-              value={tariff}
-              onChangeText={setTariff}
-              keyboardType="numeric"
-              style={styles.input}
-            />
+        <Text style={styles.k}>{t("m6.roomsSection")}</Text>
+        {allocations.map((alloc, idx) => {
+          const val = Number.parseFloat(alloc.tariff) || 0;
+          const below = alloc.floor > 0 && val > 0 && val < alloc.floor;
+          return (
+            <View key={`${alloc.room_id}-${idx}`} style={styles.allocCard}>
+              <View style={styles.allocTop}>
+                <Text style={styles.vMono}>
+                  {idx === 0 ? `${t("m6.primaryRoom")}: ` : ""}RM {alloc.room_label}
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {availableRooms.length > 0 ? (
+                    <Pressable onPress={() => setShowRoomPickerIdx(idx)}>
+                      <Text style={styles.linkText}>{t("m6.changeRoom")}</Text>
+                    </Pressable>
+                  ) : null}
+                  {idx > 0 ? (
+                    <Pressable
+                      onPress={() =>
+                        setAllocations((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <Text style={[styles.linkText, { color: SARAI_COLORS.crimsonAccent }]}>
+                        {t("m6.removeRoom")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+              <Text style={styles.k}>
+                {t("m6.roomTariffLabel", { room: alloc.room_label })}
+              </Text>
+              <TextInput
+                value={alloc.tariff}
+                onChangeText={(txt) =>
+                  setAllocations((prev) =>
+                    prev.map((a, i) => (i === idx ? { ...a, tariff: txt } : a)),
+                  )
+                }
+                keyboardType="numeric"
+                style={styles.input}
+              />
+              {below ? (
+                <Text style={[styles.floorWarn, { marginTop: 4, marginBottom: 0 }]}>
+                  {t("drawer.floorWarn", { floor: alloc.floor })}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
+
+        {pickableRooms.length > 0 ? (
+          <Pressable
+            onPress={() => setShowRoomPickerIdx("add")}
+            style={styles.addRoomBtn}
+          >
+            <Text style={styles.addRoomText}>{t("m6.addAnotherRoom")}</Text>
+          </Pressable>
+        ) : null}
+
+        {showRoomPickerIdx !== null ? (
+          <View style={styles.pickerBox}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+              <Text style={styles.k}>
+                {showRoomPickerIdx === "add" ? t("m6.addAnotherRoom") : t("m6.changeRoom")}
+              </Text>
+              <Pressable onPress={() => setShowRoomPickerIdx(null)}>
+                <Text style={styles.linkText}>{t("common.close")}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.modeRow}>
+              {(showRoomPickerIdx === "add"
+                ? pickableRooms
+                : availableRooms.filter(
+                    (r) =>
+                      r.id === allocations[showRoomPickerIdx]?.room_id ||
+                      !allocations.some((a) => a.room_id === r.id),
+                  )
+              ).map((r) => {
+                const fl = getRoomFloor(r);
+                return (
+                  <Pressable
+                    key={r.id}
+                    onPress={() => {
+                      if (showRoomPickerIdx === "add") {
+                        setAllocations((prev) => [
+                          ...prev,
+                          {
+                            room_id: r.id,
+                            room_label: r.label,
+                            tariff: String(fl || defaultTariff || 2000),
+                            floor: fl,
+                          },
+                        ]);
+                      } else {
+                        setAllocations((prev) =>
+                          prev.map((a, i) =>
+                            i === showRoomPickerIdx
+                              ? {
+                                  room_id: r.id,
+                                  room_label: r.label,
+                                  tariff: String(fl || Number.parseFloat(a.tariff) || 2000),
+                                  floor: fl,
+                                }
+                              : a,
+                          ),
+                        );
+                      }
+                      setShowRoomPickerIdx(null);
+                    }}
+                    style={styles.modePill}
+                  >
+                    <Text style={styles.modeText}>RM {r.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.k}>{t("drawer.advance")}</Text>
-            <TextInput
-              value={advancePaid}
-              onChangeText={setAdvancePaid}
-              keyboardType="numeric"
-              style={styles.input}
-            />
-          </View>
+        ) : null}
+
+        <View style={{ marginBottom: 8 }}>
+          <Text style={styles.k}>
+            {allocations.length > 1 ? t("m6.combinedAdvance") : t("drawer.advance")}
+          </Text>
+          <TextInput
+            value={advancePaid}
+            onChangeText={setAdvancePaid}
+            keyboardType="numeric"
+            style={styles.input}
+          />
+          {allocations.length > 1 ? (
+            <Text style={styles.hintTiny}>{t("m6.combinedAdvanceHint")}</Text>
+          ) : null}
         </View>
 
-        {isBelowFloor ? (
-          <Text style={styles.floorWarn}>
-            {t("drawer.floorWarn", { floor: floorRate })}
+        <View style={{ marginBottom: 10 }}>
+          <Text style={styles.k}>
+            {t("m6.staffNoteLabel")} · {t("m6.staffNotePrivate")}
           </Text>
-        ) : null}
+          <TextInput
+            value={staffNote}
+            onChangeText={setStaffNote}
+            multiline
+            placeholder={t("m6.staffNotePlaceholder")}
+            placeholderTextColor="#A1A1AA"
+            style={[styles.input, { minHeight: 46 }]}
+          />
+        </View>
 
         <View style={styles.modeRow}>
           {PAYMENT_MODES.map((m) => (
@@ -439,6 +667,58 @@ const styles = StyleSheet.create({
   },
   divider: { height: 1, backgroundColor: "#FDE68A", marginVertical: 10 },
   inputRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  coGuestCard: {
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    marginTop: 4,
+  },
+  allocCard: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    marginBottom: 8,
+  },
+  allocTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  linkText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+    textDecorationLine: "underline",
+  },
+  addRoomBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 8,
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  addRoomText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9.5,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  pickerBox: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.amberAccent,
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    marginBottom: 8,
+  },
+  hintTiny: {
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 10,
+    color: SARAI_COLORS.inkSecondary,
+    marginTop: 3,
+  },
   input: {
     borderWidth: 1,
     borderColor: SARAI_COLORS.canvasDark,

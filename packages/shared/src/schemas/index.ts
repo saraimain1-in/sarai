@@ -369,6 +369,82 @@ export const guestRegisterOptionalSchema = z.strictObject({
   girls_count: z.number().int().min(0).max(20).optional(),
 });
 
+export const additionalGuestSchema = z.strictObject({
+  id: z.uuid().optional(),
+  sort_order: z.number().int().nonnegative().optional(),
+  full_name: z.string().trim().min(1).max(120),
+  id_type: kycIdTypeSchema,
+  id_front_path: z.string().nullable().optional(),
+  id_back_path: z.string().nullable().optional(),
+  signature_path: z.string().nullable().optional(),
+});
+
+export type AdditionalGuest = z.infer<typeof additionalGuestSchema>;
+
+export const availableRoomOptionSchema = z.strictObject({
+  id: z.uuid(),
+  label: z.string(),
+  tier: z.string(),
+  status: roomStatusSchema,
+  floor_rate_off_season: z.number().nonnegative(),
+  floor_rate_peak_season: z.number().nonnegative(),
+});
+
+export type AvailableRoomOption = z.infer<typeof availableRoomOptionSchema>;
+
+export const groupBillingRoomSchema = z.strictObject({
+  stay_id: z.uuid(),
+  room_id: z.uuid(),
+  room_label: z.string(),
+  status: stayStatusSchema,
+  is_group_primary: z.boolean(),
+  group_settlement_mode: z.enum(["in_group", "settled_separately"]),
+  nightly_tariff: z.number().nonnegative(),
+  nights: z.number().int().min(1),
+  room_tariff_total: z.number().nonnegative(),
+  delivered_orders_count: z.number().int().nonnegative(),
+  delivered_orders_total: z.number().nonnegative(),
+  pending_orders_count: z.number().int().nonnegative(),
+  pending_orders_total: z.number().nonnegative(),
+  bill_adjustment_amount: z.number().default(0),
+  bill_adjustment_reason: z.string().nullable().default(null),
+  room_total: z.number(),
+  orders: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        status: orderStatusSchema,
+        total_amount: z.number().nonnegative(),
+        created_at: z.iso.datetime(),
+        items: z.array(
+          z.strictObject({
+            name: z.string(),
+            quantity: z.number().int().min(1),
+            unit_price: z.number().nonnegative(),
+          }),
+        ),
+      }),
+    )
+    .default([]),
+});
+
+export const groupBillingSummarySchema = z.strictObject({
+  stay_group_id: z.uuid(),
+  total_rooms_count: z.number().int().min(2),
+  active_rooms_count: z.number().int().nonnegative(),
+  combined_room_tariff_total: z.number().nonnegative(),
+  combined_delivered_orders_total: z.number().nonnegative(),
+  combined_pending_orders_total: z.number().nonnegative(),
+  combined_adjustments_total: z.number().default(0),
+  combined_advance_paid: z.number().nonnegative(),
+  separately_settled_total: z.number().nonnegative().default(0),
+  contested_orders_count: z.number().int().nonnegative().default(0),
+  estimated_group_balance_due: z.number().nonnegative(),
+  rooms: z.array(groupBillingRoomSchema),
+});
+
+export type GroupBillingSummary = z.infer<typeof groupBillingSummarySchema>;
+
 export const pendingSelfCheckinSummarySchema = z.strictObject({
   id: z.uuid(),
   room_id: z.uuid(),
@@ -402,6 +478,7 @@ export const pendingSelfCheckinDetailSchema = z.strictObject({
   vehicle_number: z.string().nullable(),
   no_vehicle: z.boolean(),
   signature_path: z.string(),
+  additional_guests: z.array(additionalGuestSchema).default([]),
   created_at: z.iso.datetime(),
 });
 
@@ -409,6 +486,9 @@ export const ownerCheckinRecordSchema = z.strictObject({
   stay_id: z.uuid(),
   room_id: z.uuid(),
   room_label: z.string(),
+  stay_group_id: z.uuid().nullable().optional().default(null),
+  is_group_primary: z.boolean().optional().default(true),
+  group_rooms_count: z.number().int().min(1).optional().default(1),
   status: stayStatusSchema,
   guest_name: z.string(),
   father_name: z.string().nullable(),
@@ -432,9 +512,13 @@ export const ownerCheckinRecordSchema = z.strictObject({
   id_front_path: z.string().nullable(),
   id_back_path: z.string().nullable(),
   signature_path: z.string().nullable(),
-  nightly_tariff: z.number().nonnegative(),
-  advance_paid: z.number().nonnegative(),
-  advance_payment_mode: paymentModeSchema,
+  staff_note: z.string().nullable().optional().default(null),
+  additional_guests: z.array(additionalGuestSchema).optional().default([]),
+  nightly_tariff: z.number().nonnegative().nullable(),
+  advance_paid: z.number().nonnegative().nullable(),
+  advance_payment_mode: paymentModeSchema.nullable(),
+  bill_adjustment_amount: z.number().nullable().optional().default(null),
+  bill_adjustment_reason: z.string().nullable().optional().default(null),
   source: staySourceSchema,
   checked_in_by_name: z.string(),
 });
@@ -747,6 +831,23 @@ export const roomOperationalDetailSchema = z.strictObject({
       planned_checkout_date: z.iso.date(),
       is_backfilled: z.boolean(),
       stay_session_token: z.string().nullable().optional(),
+      father_name: z.string().nullable().optional().default(null),
+      nationality: z.string().nullable().optional().default(null),
+      guest_address: z.string().nullable().optional().default(null),
+      coming_from: z.string().nullable().optional().default(null),
+      going_to: z.string().nullable().optional().default(null),
+      vehicle_number: z.string().nullable().optional().default(null),
+      id_type: kycIdTypeSchema.nullable().optional().default(null),
+      id_front_path: z.string().nullable().optional().default(null),
+      id_back_path: z.string().nullable().optional().default(null),
+      signature_path: z.string().nullable().optional().default(null),
+      stay_group_id: z.uuid().nullable().optional().default(null),
+      is_group_primary: z.boolean().optional().default(true),
+      group_settlement_mode: z.enum(["in_group", "settled_separately"]).optional().default("in_group"),
+      staff_note: z.string().nullable().optional().default(null),
+      bill_adjustment_amount: z.number().optional().default(0),
+      bill_adjustment_reason: z.string().nullable().optional().default(null),
+      additional_guests: z.array(additionalGuestSchema).optional().default([]),
     })
     .nullable(),
   pending_self_checkin: pendingSelfCheckinDetailSchema.nullable().default(null),
@@ -784,6 +885,7 @@ export const roomOperationalDetailSchema = z.strictObject({
       }),
     )
     .default([]),
+  available_rooms: z.array(availableRoomOptionSchema).optional().default([]),
   billing_summary: z
     .strictObject({
       nights: z.number().int().min(1),
@@ -794,10 +896,13 @@ export const roomOperationalDetailSchema = z.strictObject({
       pending_orders_total: z.number().nonnegative(),
       contested_orders_count: z.number().int().nonnegative(),
       advance_paid: z.number().nonnegative(),
+      bill_adjustment_amount: z.number().optional().default(0),
+      bill_adjustment_reason: z.string().nullable().optional().default(null),
       estimated_balance_due: z.number().nonnegative(),
     })
     .nullable()
     .default(null),
+  group_billing_summary: groupBillingSummarySchema.nullable().optional().default(null),
   upcoming_bookings: z.array(
     z.strictObject({
       id: z.uuid(),

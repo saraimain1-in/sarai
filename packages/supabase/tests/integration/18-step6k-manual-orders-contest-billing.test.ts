@@ -317,6 +317,8 @@ describe("18 — Step 6K Manual Orders, Stay-Linked Guest Feed, Order Contest & 
       pending_orders_total: 120,
       contested_orders_count: 0,
       advance_paid: 1000,
+      bill_adjustment_amount: 0,
+      bill_adjustment_reason: null,
       estimated_balance_due: 3300, // 4000 + 300 - 1000
     });
   });

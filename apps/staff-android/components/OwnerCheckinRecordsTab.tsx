@@ -21,6 +21,10 @@ import { addDaysToIstDate } from "../lib/desk-helpers";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
+import {
+  EditCheckinRecordModal,
+  type EditCheckinRecordInitial,
+} from "./EditCheckinRecordModal";
 
 type DatePreset = "all" | "today" | "7d" | "custom";
 
@@ -46,10 +50,17 @@ const ID_LABELS: Record<NonNullable<OwnerCheckinRecord["id_type"]>, string> = {
 
 export interface OwnerCheckinRecordsTabProps {
   hotelId: string | null;
+  role?: "owner" | "front_desk";
 }
 
-export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps) {
+export function OwnerCheckinRecordsTab({
+  hotelId,
+  role = "owner",
+}: OwnerCheckinRecordsTabProps) {
   const { t } = useI18n();
+  const isOwner = role === "owner";
+
+  const [editingRecord, setEditingRecord] = useState<EditCheckinRecordInitial | null>(null);
 
   const [search, setSearch] = useState("");
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
@@ -64,7 +75,16 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
   const [error, setError] = useState<string | null>(null);
   const [expandedStayId, setExpandedStayId] = useState<string | null>(null);
   const [mediaByStay, setMediaByStay] = useState<
-    Record<string, { front?: string | null; back?: string | null; sig?: string | null; loading?: boolean }>
+    Record<
+      string,
+      {
+        front?: string | null;
+        back?: string | null;
+        sig?: string | null;
+        co?: Record<number, { front?: string | null; back?: string | null; sig?: string | null }>;
+        loading?: boolean;
+      }
+    >
   >({});
   const [zoomUri, setZoomUri] = useState<string | null>(null);
 
@@ -80,7 +100,7 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         const fromVal = (opts?.from !== undefined ? opts.from : fromDate).trim();
         const toVal = (opts?.to !== undefined ? opts.to : toDate).trim();
 
-        const { data, error: rpcErr } = await supabase.rpc("get_owner_checkin_records", {
+        const { data, error: rpcErr } = await supabase.rpc("get_checkin_register_records", {
           p_hotel_id: hotelId,
           p_search: qVal || undefined,
           p_limit: 100,
@@ -134,7 +154,14 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
     if (mediaByStay[rec.stay_id]?.front !== undefined || mediaByStay[rec.stay_id]?.loading) {
       return;
     }
-    if (!rec.id_front_path && !rec.id_back_path && !rec.signature_path) return;
+    if (
+      !rec.id_front_path &&
+      !rec.id_back_path &&
+      !rec.signature_path &&
+      (rec.additional_guests ?? []).length === 0
+    ) {
+      return;
+    }
 
     setMediaByStay((prev) => ({
       ...prev,
@@ -153,6 +180,28 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         : Promise.resolve({ data: null }),
     ]);
 
+    const coMap: Record<number, { front?: string | null; back?: string | null; sig?: string | null }> = {};
+    await Promise.all(
+      (rec.additional_guests ?? []).map(async (cg, idx) => {
+        const [cf, cb, cs] = await Promise.all([
+          cg.id_front_path
+            ? supabase.storage.from("guest-kyc").createSignedUrl(cg.id_front_path, 300)
+            : Promise.resolve({ data: null }),
+          cg.id_back_path
+            ? supabase.storage.from("guest-kyc").createSignedUrl(cg.id_back_path, 300)
+            : Promise.resolve({ data: null }),
+          cg.signature_path
+            ? supabase.storage.from("guest-kyc").createSignedUrl(cg.signature_path, 300)
+            : Promise.resolve({ data: null }),
+        ]);
+        coMap[idx] = {
+          front: cf.data?.signedUrl ?? null,
+          back: cb.data?.signedUrl ?? null,
+          sig: cs.data?.signedUrl ?? null,
+        };
+      }),
+    );
+
     setMediaByStay((prev) => ({
       ...prev,
       [rec.stay_id]: {
@@ -160,6 +209,7 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
         front: f.data?.signedUrl ?? null,
         back: b.data?.signedUrl ?? null,
         sig: s.data?.signedUrl ?? null,
+        co: coMap,
       },
     }));
   };
@@ -263,7 +313,10 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
       ) : null}
 
       {records.map((rec) => {
-        const hasMedia = Boolean(rec.id_front_path || rec.id_back_path || rec.signature_path);
+        const coGuests = rec.additional_guests ?? [];
+        const hasMedia = Boolean(
+          rec.id_front_path || rec.id_back_path || rec.signature_path || coGuests.length > 0,
+        );
         const expanded = expandedStayId === rec.stay_id;
         const media = mediaByStay[rec.stay_id];
         return (
@@ -274,8 +327,45 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.guestName}>{rec.guest_name}</Text>
-                <Text style={styles.guestPhone}>{rec.guest_phone_e164}</Text>
+                <Text style={styles.guestPhone}>
+                  {rec.guest_phone_e164}
+                  {(rec.group_rooms_count ?? 1) > 1
+                    ? ` · ${t("m6.groupBadge", { count: rec.group_rooms_count ?? 1 })}`
+                    : ""}
+                  {coGuests.length > 0
+                    ? ` · ${t("m6.coGuestCount", { count: coGuests.length })}`
+                    : ""}
+                </Text>
               </View>
+              <Pressable
+                onPress={() =>
+                  setEditingRecord({
+                    stay_id: rec.stay_id,
+                    room_label: rec.room_label,
+                    guest_name: rec.guest_name,
+                    guest_phone_e164: rec.guest_phone_e164,
+                    father_name: rec.father_name,
+                    nationality: rec.nationality,
+                    guest_address: rec.guest_address,
+                    coming_from: rec.coming_from,
+                    going_to: rec.going_to,
+                    vehicle_number: rec.vehicle_number,
+                    id_type: rec.id_type,
+                    id_front_path: rec.id_front_path,
+                    id_back_path: rec.id_back_path,
+                    signature_path: rec.signature_path,
+                    men_count: rec.men_count ?? 0,
+                    women_count: rec.women_count ?? 0,
+                    boys_count: rec.boys_count ?? 0,
+                    girls_count: rec.girls_count ?? 0,
+                    staff_note: rec.staff_note ?? null,
+                    additional_guests: coGuests,
+                  })
+                }
+                style={styles.editBtn}
+              >
+                <Text style={styles.editBtnText}>{t("m6.editBtnShort")}</Text>
+              </Pressable>
               <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
                 {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
               </Text>
@@ -314,9 +404,29 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 }
                 mono
               />
-              <Meta label={t("records.tariffAdv")} value={`₹${rec.nightly_tariff} · Adv ₹${rec.advance_paid}`} mono />
+              {isOwner && rec.nightly_tariff !== null ? (
+                <Meta
+                  label={t("records.tariffAdv")}
+                  value={`₹${rec.nightly_tariff} · Adv ₹${rec.advance_paid ?? 0}`}
+                  mono
+                />
+              ) : null}
+              {isOwner && (rec.bill_adjustment_amount ?? 0) !== 0 ? (
+                <Meta
+                  label="ADJ / DISC"
+                  value={`${(rec.bill_adjustment_amount ?? 0) < 0 ? "−" : "+"}₹${Math.abs(rec.bill_adjustment_amount ?? 0)}${rec.bill_adjustment_reason ? ` (${rec.bill_adjustment_reason})` : ""}`}
+                  mono
+                />
+              ) : null}
               <Meta label={t("records.loggedBy")} value={rec.checked_in_by_name} />
             </View>
+
+            {rec.staff_note ? (
+              <View style={styles.noteBox}>
+                <Text style={styles.k}>{t("m6.staffNoteLabel")}</Text>
+                <Text style={styles.v}>{rec.staff_note}</Text>
+              </View>
+            ) : null}
 
             {rec.guest_address ? (
               <View style={{ marginBottom: 8 }}>
@@ -338,16 +448,41 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
                 {media.loading ? (
                   <ActivityIndicator size="small" color={SARAI_COLORS.inkPrimary} />
                 ) : (
-                  <View style={styles.mediaRow}>
-                    {rec.id_front_path ? (
-                      <Thumb label={t("records.idFront")} uri={media.front ?? null} onPress={() => media.front && setZoomUri(media.front)} />
+                  <View style={{ gap: 8 }}>
+                    {rec.id_front_path || rec.id_back_path || rec.signature_path ? (
+                      <View style={styles.mediaRow}>
+                        {rec.id_front_path ? (
+                          <Thumb label={t("records.idFront")} uri={media.front ?? null} onPress={() => media.front && setZoomUri(media.front)} />
+                        ) : null}
+                        {rec.id_back_path ? (
+                          <Thumb label={t("records.idBack")} uri={media.back ?? null} onPress={() => media.back && setZoomUri(media.back)} />
+                        ) : null}
+                        {rec.signature_path ? (
+                          <Thumb label={t("records.signature")} uri={media.sig ?? null} onPress={() => media.sig && setZoomUri(media.sig)} />
+                        ) : null}
+                      </View>
                     ) : null}
-                    {rec.id_back_path ? (
-                      <Thumb label={t("records.idBack")} uri={media.back ?? null} onPress={() => media.back && setZoomUri(media.back)} />
-                    ) : null}
-                    {rec.signature_path ? (
-                      <Thumb label={t("records.signature")} uri={media.sig ?? null} onPress={() => media.sig && setZoomUri(media.sig)} />
-                    ) : null}
+                    {coGuests.map((cg, idx) => {
+                      const cm = media.co?.[idx];
+                      return (
+                        <View key={`${cg.full_name}-${idx}`} style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", paddingTop: 6 }}>
+                          <Text style={[styles.k, { marginBottom: 4 }]}>
+                            #{idx + 2} · {cg.full_name.toUpperCase()} ({ID_LABELS[cg.id_type]})
+                          </Text>
+                          <View style={styles.mediaRow}>
+                            {cg.id_front_path ? (
+                              <Thumb label={t("records.idFront")} uri={cm?.front ?? null} onPress={() => cm?.front && setZoomUri(cm.front)} />
+                            ) : null}
+                            {cg.id_back_path ? (
+                              <Thumb label={t("records.idBack")} uri={cm?.back ?? null} onPress={() => cm?.back && setZoomUri(cm.back)} />
+                            ) : null}
+                            {cg.signature_path ? (
+                              <Thumb label={t("records.signature")} uri={cm?.sig ?? null} onPress={() => cm?.sig && setZoomUri(cm.sig)} />
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -383,6 +518,23 @@ export function OwnerCheckinRecordsTab({ hotelId }: OwnerCheckinRecordsTabProps)
           {zoomUri ? <Image source={{ uri: zoomUri }} style={styles.zoomImg} resizeMode="contain" /> : null}
         </View>
       </Modal>
+
+      <EditCheckinRecordModal
+        visible={editingRecord !== null}
+        hotelId={hotelId}
+        record={editingRecord}
+        onClose={() => setEditingRecord(null)}
+        onSaved={async () => {
+          if (editingRecord) {
+            setMediaByStay((prev) => {
+              const next = { ...prev };
+              delete next[editingRecord.stay_id];
+              return next;
+            });
+          }
+          await loadRecords();
+        }}
+      />
     </ScrollView>
   );
 }
@@ -731,4 +883,23 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   zoomImg: { width: "100%", height: "75%" },
+  editBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  editBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 8.5,
+    color: SARAI_COLORS.inkPrimary,
+  },
+  noteBox: {
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    backgroundColor: "#FFFBEB",
+    padding: 8,
+    marginBottom: 8,
+  },
 });

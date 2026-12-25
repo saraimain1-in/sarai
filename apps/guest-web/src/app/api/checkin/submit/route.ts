@@ -25,6 +25,13 @@ interface SubmitBody {
   women_count?: number;
   boys_count?: number;
   girls_count?: number;
+  additional_guests?: Array<{
+    full_name: string;
+    id_type: string;
+    id_front_path: string;
+    id_back_path?: string | null;
+    signature_path: string;
+  }>;
 }
 
 export async function POST(request: Request) {
@@ -73,6 +80,15 @@ export async function POST(request: Request) {
       p_women_count: typeof body.women_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.women_count))) : 0,
       p_boys_count: typeof body.boys_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.boys_count))) : 0,
       p_girls_count: typeof body.girls_count === "number" ? Math.max(0, Math.min(20, Math.floor(body.girls_count))) : 0,
+      p_additional_guests: Array.isArray(body.additional_guests)
+        ? body.additional_guests.map((g) => ({
+            full_name: String(g.full_name ?? "").trim(),
+            id_type: String(g.id_type ?? "aadhaar"),
+            id_front_path: String(g.id_front_path ?? ""),
+            id_back_path: g.id_back_path ? String(g.id_back_path) : null,
+            signature_path: String(g.signature_path ?? ""),
+          }))
+        : [],
     });
 
     return NextResponse.json(result, { status: 200 });

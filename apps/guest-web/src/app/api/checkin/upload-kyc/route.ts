@@ -17,6 +17,8 @@ export async function POST(request: Request) {
     const hotelCode = String(formData.get("hotel_code") ?? "").trim();
     const submissionId = String(formData.get("submission_id") ?? "").trim();
     const kind = String(formData.get("kind") ?? "").trim();
+    const rawSlot = String(formData.get("slot") ?? "").trim().toLowerCase();
+    const slot = /^[a-z0-9]{1,8}$/.test(rawSlot) ? rawSlot : "";
     const file = formData.get("file");
 
     if (!HOTEL_CODE_RE.test(hotelCode)) {
@@ -56,7 +58,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const objectPath = `pending/${hotelCode}/${submissionId}/${kind}-${Date.now().toString(36)}.${ext}`;
+    const objectPath = `pending/${hotelCode}/${submissionId}/${kind}-${slot}${Date.now().toString(36)}.${ext}`;
     const bytes = await file.arrayBuffer();
     const { url, anonKey } = getGuestSupabaseConfig();
 
