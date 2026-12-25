@@ -209,6 +209,7 @@ export function RoomOperationalDrawer({
   const [adjAmount, setAdjAmount] = useState("");
   const [adjReason, setAdjReason] = useState("");
   const [groupBillExpanded, setGroupBillExpanded] = useState(false);
+  const [singleBillExpanded, setSingleBillExpanded] = useState(false);
   const [singleSettlementMode, setSingleSettlementMode] = useState<
     "in_group" | "settled_separately"
   >("in_group");
@@ -2051,6 +2052,109 @@ export function RoomOperationalDrawer({
                           ₹{Math.max(0, detail.billing_summary.estimated_balance_due + (adjMode === "discount" ? -(Number.parseFloat(adjAmount) || 0) : adjMode === "extra" ? (Number.parseFloat(adjAmount) || 0) : 0))}
                         </Text>
                       </View>
+
+                      <Pressable
+                        onPress={() => setSingleBillExpanded((p) => !p)}
+                        style={{
+                          marginTop: 6,
+                          borderWidth: 1,
+                          borderColor: SARAI_COLORS.canvasDark,
+                          backgroundColor: "#FFFFFF",
+                          paddingVertical: 8,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
+                          {singleBillExpanded ? t("m6.fullBillHide") : t("m6.fullBillShow")}
+                        </Text>
+                      </Pressable>
+
+                      {singleBillExpanded ? (() => {
+                        const nonCancelledOrders = detail.room_orders.filter((o) => o.status !== "cancelled");
+                        const savedAdj = detail.billing_summary.bill_adjustment_amount ?? 0;
+                        const liveAdj =
+                          adjMode === "discount"
+                            ? -(Number.parseFloat(adjAmount) || 0)
+                            : adjMode === "extra"
+                              ? (Number.parseFloat(adjAmount) || 0)
+                              : 0;
+                        const netBalance = Math.max(
+                          0,
+                          detail.billing_summary.estimated_balance_due + liveAdj,
+                        );
+                        return (
+                          <View
+                            style={{
+                              marginTop: 6,
+                              borderWidth: 1,
+                              borderColor: "#D4D4D8",
+                              backgroundColor: "#FFFFFF",
+                              padding: 10,
+                              gap: 4,
+                            }}
+                          >
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary }}>
+                                RM {roomLabel}
+                              </Text>
+                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkSecondary }}>
+                                IN-HOUSE
+                              </Text>
+                            </View>
+                            <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
+                              {detail.billing_summary.nights} night(s) × ₹{stay.nightly_tariff} = ₹{detail.billing_summary.room_tariff_total}
+                            </Text>
+                            {nonCancelledOrders.length === 0 ? (
+                              <Text style={{ fontFamily: "PlusJakartaSans_400Regular", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
+                                {t("m6.noBillOrders")}
+                              </Text>
+                            ) : (
+                              nonCancelledOrders.map((ord) => (
+                                <Text
+                                  key={ord.id}
+                                  style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 9.5, color: SARAI_COLORS.inkSecondary }}
+                                >
+                                  • {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} — ₹{ord.total_amount} ({ord.status})
+                                </Text>
+                              ))
+                            )}
+                            {savedAdj !== 0 ? (
+                              <Text
+                                style={{
+                                  fontFamily: "JetBrainsMono_600SemiBold",
+                                  fontSize: 9.5,
+                                  color: savedAdj < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary,
+                                }}
+                              >
+                                Saved Adj: {savedAdj < 0 ? "−" : "+"}₹{Math.abs(savedAdj)}
+                                {detail.billing_summary.bill_adjustment_reason
+                                  ? ` (${detail.billing_summary.bill_adjustment_reason})`
+                                  : ""}
+                              </Text>
+                            ) : null}
+                            {liveAdj !== 0 ? (
+                              <Text
+                                style={{
+                                  fontFamily: "JetBrainsMono_600SemiBold",
+                                  fontSize: 9.5,
+                                  color: liveAdj < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary,
+                                }}
+                              >
+                                Preview Adj: {liveAdj < 0 ? "−" : "+"}₹{Math.abs(liveAdj)}
+                                {adjReason.trim() ? ` (${adjReason.trim()})` : ""}
+                              </Text>
+                            ) : null}
+                            <View style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", marginTop: 4, paddingTop: 4, gap: 2 }}>
+                              <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, color: "#166534" }}>
+                                Advance Paid: −₹{detail.billing_summary.advance_paid}
+                              </Text>
+                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10.5, color: SARAI_COLORS.inkPrimary }}>
+                                Net Balance Due: ₹{netBalance}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })() : null}
                     </View>
                   ) : null}
 
