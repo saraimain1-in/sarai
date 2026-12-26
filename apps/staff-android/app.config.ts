@@ -5,7 +5,7 @@ const config: ExpoConfig = {
   slug: "sarai-desk",
   owner: "morpheus_code",
   scheme: "saraidesk",
-  version: "0.1.0",
+  version: "0.2.0",
   icon: "./assets/images/sarai-logo.png",
   platforms: ["android", "web"],
   userInterfaceStyle: "dark",
@@ -25,7 +25,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.saraidesk.staff",
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       foregroundImage: "./assets/images/sarai-logo.png",
       backgroundColor: "#0A0A0A",
