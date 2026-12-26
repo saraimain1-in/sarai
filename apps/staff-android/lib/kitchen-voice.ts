@@ -6,6 +6,11 @@ import {
 } from "@sarai/shared";
 import { supabase } from "./supabase";
 
+export type KitchenVoiceTurn = {
+  role: "user" | "assistant";
+  text: string;
+};
+
 export const KITCHEN_VOICE_EXAMPLES = [
   "Aaj mutton nahi hai, chicken 2 plate bacha, dal makhni fresh bana hai",
   "Tandoori off-season ke liye band kar do",
@@ -314,14 +319,20 @@ export function parseLocalKitchenVoiceText(
     }
   }
 
+  const summary =
+    actions.length > 0
+      ? `${actions.length} update${actions.length === 1 ? "" : "s"} ready to confirm`
+      : "No menu action detected — try naming a dish, category, or stock count.";
   return {
     transcript: clean,
-    summary:
-      actions.length > 0
-        ? `${actions.length} update${actions.length === 1 ? "" : "s"} ready to confirm`
-        : "No menu action detected — try naming a dish, category, or stock count.",
+    summary,
     actions,
     source: "local_fallback",
+    reply_text:
+      actions.length > 0
+        ? `${actions.map((a) => a.label).join(", ")}. Theek hai, apply kar doon?`
+        : "Kaunsi dish ya category update karni hai? Dobara boliye.",
+    conversation_state: actions.length > 0 ? "confirm" : "clarify",
   };
 }
 
@@ -363,6 +374,9 @@ export async function invokeKitchenVoiceParse(params: {
   audioBase64?: string;
   mimeType?: SupportedVoiceMimeType;
   textCommand?: string;
+  history?: KitchenVoiceTurn[];
+  pendingActions?: KitchenVoiceAction[];
+  wantTts?: boolean;
 }): Promise<{ ok: true; data: KitchenVoiceParseResponse } | { ok: false; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke("kitchen-voice-parse", {
@@ -373,6 +387,9 @@ export async function invokeKitchenVoiceParse(params: {
         text_command: params.textCommand,
         now_iso: new Date().toISOString(),
         timezone: "Asia/Kolkata",
+        history: params.history?.slice(-8),
+        pending_actions: params.pendingActions,
+        want_tts: params.wantTts ?? Boolean(params.audioBase64),
       },
     });
 

@@ -1222,14 +1222,26 @@ export const kitchenVoiceActionSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const kitchenVoiceConversationStateSchema = z.enum([
+  "clarify",
+  "confirm",
+  "apply_now",
+  "done",
+]);
+
 export const kitchenVoiceParseResponseSchema = z.strictObject({
   transcript: z.string(),
   summary: z.string(),
   actions: z.array(kitchenVoiceActionSchema),
   source: z.enum(["gemini", "local_fallback"]).optional(),
+  reply_text: z.string().optional(),
+  reply_audio_base64: z.string().optional(),
+  reply_audio_mime: z.string().optional(),
+  conversation_state: kitchenVoiceConversationStateSchema.optional(),
 });
 
 export type KitchenVoiceAction = z.infer<typeof kitchenVoiceActionSchema>;
+export type KitchenVoiceConversationState = z.infer<typeof kitchenVoiceConversationStateSchema>;
 export type KitchenVoiceParseResponse = z.infer<typeof kitchenVoiceParseResponseSchema>;
 export type KitchenMenuBoardPayload = z.infer<typeof kitchenMenuBoardPayloadSchema>;
 export type RoomGuestAlertReadiness = z.infer<typeof roomGuestAlertReadinessSchema>;

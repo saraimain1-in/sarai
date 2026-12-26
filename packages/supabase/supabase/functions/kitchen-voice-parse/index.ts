@@ -16,13 +16,21 @@ const CORS_HEADERS = {
 
 const MAX_AUDIO_BASE64_BYTES = 5 * 1024 * 1024;
 
+const historyTurnSchema = z.strictObject({
+  role: z.enum(["user", "assistant"]),
+  text: z.string().max(600),
+});
+
 const requestSchema = z.strictObject({
   hotel_id: z.uuid(),
   audio_base64: z.string().min(40).optional(),
   mime_type: z.enum(["audio/m4a", "audio/mp4", "audio/aac", "audio/webm", "audio/wav", "audio/mpeg", "audio/ogg"]).optional(),
-  text_command: z.string().trim().min(2).max(600).optional(),
+  text_command: z.string().trim().min(1).max(600).optional(),
   now_iso: z.string().optional(),
   timezone: z.string().optional(),
+  history: z.array(historyTurnSchema).max(10).optional(),
+  pending_actions: z.array(z.record(z.string(), z.unknown())).max(15).optional(),
+  want_tts: z.boolean().optional().default(false),
 });
 
 const VOICE_RESPONSE_JSON_SCHEMA = {
@@ -30,6 +38,11 @@ const VOICE_RESPONSE_JSON_SCHEMA = {
   properties: {
     transcript: { type: "string" },
     summary: { type: "string" },
+    reply_text: { type: "string" },
+    conversation_state: {
+      type: "string",
+      enum: ["clarify", "confirm", "apply_now", "done"],
+    },
     actions: {
       type: "array",
       items: {
@@ -75,8 +88,63 @@ const VOICE_RESPONSE_JSON_SCHEMA = {
       },
     },
   },
-  required: ["transcript", "summary", "actions"],
+  required: ["transcript", "summary", "reply_text", "conversation_state", "actions"],
 };
+
+const TTS_TIMEOUT_MS = 9000;
+
+async function synthesizeReplyAudio(
+  apiKey: string,
+  replyText: string,
+): Promise<{ base64: string; mime: string } | null> {
+  const clean = replyText.trim();
+  if (!clean) return null;
+  const ttsModel = Deno.env.get("GEMINI_TTS_MODEL") ?? "gemini-3.8-flash-lite-tts";
+  const voiceName = Deno.env.get("GEMINI_TTS_VOICE") ?? "Kore";
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TTS_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: clean }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
+            },
+          },
+        }),
+      },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
+      }>;
+    };
+    const inline = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    if (!inline?.data) return null;
+    return {
+      base64: inline.data,
+      mime: inline.mimeType ?? "audio/wav",
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
@@ -120,7 +188,17 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const { hotel_id, audio_base64, mime_type, text_command, now_iso, timezone } = parsedReq.data;
+  const {
+    hotel_id,
+    audio_base64,
+    mime_type,
+    text_command,
+    now_iso,
+    timezone,
+    history,
+    pending_actions,
+    want_tts,
+  } = parsedReq.data;
   if (!audio_base64 && !text_command) {
     return jsonResponse(400, {
       code: "AUDIO_OR_TEXT_REQUIRED",
@@ -187,24 +265,37 @@ Deno.serve(async (req: Request) => {
   const tz = timezone ?? "Asia/Kolkata";
 
   const prompt = [
-    "You are Sarai Desk's multilingual kitchen voice assistant for Indian hotels (Hindi, Hinglish, Tamil, Malayalam, Kannada, Telugu, English).",
+    "You are Sarai, a friendly, concise conversational kitchen voice assistant for Indian hotels (Hindi, Hinglish, Tamil, Malayalam, Kannada, Telugu, English).",
     `Current reference time: ${refNow} (timezone: ${tz}).`,
-    "Parse the staff voice instruction into structured operational actions ONLY (never prices, tariffs, or check-ins).",
-    "Rules:",
+    "You talk back and forth with the cook/staff like a helpful colleague. Parse operational menu/kitchen actions ONLY (never prices, tariffs, or check-ins).",
+    "Conversational Turn Rules:",
+    "- reply_text: ALWAYS reply in 1-2 short, warm, natural spoken sentences (max ~28 words) matching the exact language/script the staff used (e.g. crisp Hinglish if they spoke Hinglish, English if English).",
+    "- Ambiguity clarification (conversation_state='clarify'): If a single-dish action like plate count ('chicken sirf 2 bacha hai') matches 2+ menu items (e.g. Butter Chicken, Chicken Curry, Kadai Chicken), DO NOT guess randomly. Keep any already-clear actions in actions[], and ask concisely in reply_text which dish(es) they mean (mention up to 4 exact names).",
+    "- Confirmation read-back (conversation_state='confirm'): When actions are clear (either new or refined from pending_actions), return the FULL updated action list in actions[] and read them back briefly in reply_text ending with a quick prompt like 'Theek hai, apply kar doon?'.",
+    "- Voice confirmation (conversation_state='apply_now'): If pending_actions is non-empty AND the staff confirms ('haan', 'theek hai', 'kar do', 'apply', 'yes', 'ok', 'done', 'sahi hai'), return the confirmed pending_actions in actions[], set conversation_state='apply_now', and say a crisp completion phrase like 'Ho gaya! Guest menu update kar diya.'.",
+    "- Modification / cancel: If pending_actions is non-empty and staff refines ('sirf Butter Chicken', 'nahi dal rehne do'), emit the updated actions[] with conversation_state='confirm'. If they cancel all ('cancel', 'chhodo', 'rehne do'), return actions=[] with conversation_state='done' and confirm cancellation.",
+    "- If nothing matches and no pending_actions exist, return actions=[], conversation_state='clarify', and politely ask them to repeat the dish/category name.",
+    "Menu Action Rules:",
     "- Daily stockouts ('aaj mutton nahi hai', 'paratha khatam') default to off_duration='today' or override_status='closed_today'.",
     "- Long-term closures ('off-season ke liye', 'permanent', 'hamesha ke liye') use 'indefinite' / 'closed_indefinite'.",
     "- Duration closures ('ek mahine', '1 week', 'until 15 March') use 'until' / 'closed_until' with ISO timestamp.",
-    "- If the speaker mentions a future clock time ('8 baje', '8:30 pm'), set effective_at_iso in ISO-8601 UTC.",
+    "- Future clock times ('8 baje', '8:30 pm') set effective_at_iso in ISO-8601 UTC.",
     "- Turning a single item ON inside a closed category ('8:30 chai chalu kar do') emits item_availability with is_available=true.",
-    "- Finite plate counts ('chicken 2 plate bacha') emit item_stock with stock_remaining integer.",
+    "- Finite plate counts ('butter chicken 2 plate bacha' or 'butter chicken sirf 2 bacha') emit item_stock with stock_remaining integer.",
     "- 'Fresh bana hai / push / aage rakho' emits item_fresh with is_featured_fresh=true.",
-    "- Ingredient sweeps ('mutton nahi hai', 'fish illa', 'tandoor band') emit ingredient_toggle when multiple items share an ingredient or no single item fits.",
+    "- Ingredient sweeps ('mutton nahi hai', 'fish illa', 'tandoor band') emit ingredient_toggle when turning an ingredient OFF/ON across multiple dishes.",
     "- Rush/delay ('30 min delay') emits kitchen_delay. 'Kitchen band / night lock' emits night_lock.",
     "- Dining hall announcements ('dinner 8 baje dining hall mein') emit announcement with a clean polite English message.",
     "- ONLY use exact category_id and menu_item_id values from the hotel menu JSON below.",
     `Categories JSON: ${JSON.stringify(cats ?? [])}`,
     `Items JSON: ${JSON.stringify(items ?? [])}`,
-    text_command ? `Staff text command: ${text_command}` : "Transcribe the attached audio and extract actions.",
+    pending_actions && pending_actions.length > 0
+      ? `Current Pending Actions (not yet applied): ${JSON.stringify(pending_actions)}`
+      : "Current Pending Actions: []",
+    history && history.length > 0
+      ? `Recent Conversation History: ${JSON.stringify(history.slice(-6))}`
+      : "Recent Conversation History: []",
+    text_command ? `Latest Staff Message: ${text_command}` : "Transcribe the attached audio as the latest staff turn and respond naturally.",
   ].join("\n");
 
   const model =
@@ -231,6 +322,8 @@ Deno.serve(async (req: Request) => {
     const raw = JSON.parse((result.text ?? "{}").trim()) as {
       transcript?: string;
       summary?: string;
+      reply_text?: string;
+      conversation_state?: string;
       actions?: Array<Record<string, unknown>>;
     };
 
@@ -238,19 +331,47 @@ Deno.serve(async (req: Request) => {
     const safeActions = sanitizeVoiceActions(raw.actions, validCatIds, validItemIds);
     const transcript =
       typeof raw.transcript === "string" ? raw.transcript.trim() : (text_command ?? "");
+
+    const allowedStates = new Set(["clarify", "confirm", "apply_now", "done"]);
+    let conversationState =
+      typeof raw.conversation_state === "string" && allowedStates.has(raw.conversation_state)
+        ? (raw.conversation_state as "clarify" | "confirm" | "apply_now" | "done")
+        : safeActions.length > 0
+          ? "confirm"
+          : "clarify";
+    // Never auto-apply if there are zero sanitized actions
+    if (conversationState === "apply_now" && safeActions.length === 0) {
+      conversationState = "clarify";
+    }
+
     const summary =
-      safeActions.length === 0 && transcript
-        ? `Heard "${transcript}" — no matching menu item/category found.`
+      safeActions.length === 0 && transcript && conversationState !== "done"
+        ? `Heard "${transcript}" — please specify the dish or category.`
         : typeof raw.summary === "string" && raw.summary.trim()
           ? raw.summary.trim()
           : `${safeActions.length} update(s) ready`;
 
-    return jsonResponse(200, {
+    const replyText =
+      typeof raw.reply_text === "string" && raw.reply_text.trim()
+        ? raw.reply_text.trim().slice(0, 320)
+        : summary;
+
+    const ttsAudio = want_tts ? await synthesizeReplyAudio(apiKey, replyText) : null;
+
+    const responseBody: Record<string, unknown> = {
       transcript,
       summary,
       actions: safeActions,
       source: "gemini",
-    });
+      reply_text: replyText,
+      conversation_state: conversationState,
+    };
+    if (ttsAudio) {
+      responseBody.reply_audio_base64 = ttsAudio.base64;
+      responseBody.reply_audio_mime = ttsAudio.mime;
+    }
+
+    return jsonResponse(200, responseBody);
   } catch (err) {
     return jsonResponse(502, {
       code: "VOICE_PROVIDER_ERROR",

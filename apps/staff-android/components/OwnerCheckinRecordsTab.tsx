@@ -328,68 +328,73 @@ export function OwnerCheckinRecordsTab({
         const media = mediaByStay[rec.stay_id];
         return (
           <View key={rec.stay_id} style={styles.card}>
-            <View style={styles.cardTop}>
-              <View style={styles.roomBadge}>
-                <Text style={styles.roomBadgeText}>RM {rec.room_label}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.guestName}>{rec.guest_name}</Text>
-                <Text style={styles.guestPhone}>
-                  {rec.guest_phone_e164}
-                  {(rec.group_rooms_count ?? 1) > 1
-                    ? ` · ${t("m6.groupBadge", { count: rec.group_rooms_count ?? 1 })}`
-                    : ""}
-                  {coGuests.length > 0
-                    ? ` · ${t("m6.coGuestCount", { count: coGuests.length })}`
-                    : ""}
+            <View style={styles.cardTopBar}>
+              <View style={styles.cardTopLeft}>
+                <View style={styles.roomBadge}>
+                  <Text style={styles.roomBadgeText}>RM {rec.room_label}</Text>
+                </View>
+                <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
+                  {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
                 </Text>
               </View>
-              <Pressable
-                onPress={() =>
-                  setEditingRecord({
-                    stay_id: rec.stay_id,
-                    room_label: rec.room_label,
-                    guest_name: rec.guest_name,
-                    guest_phone_e164: rec.guest_phone_e164,
-                    father_name: rec.father_name,
-                    nationality: rec.nationality,
-                    guest_address: rec.guest_address,
-                    coming_from: rec.coming_from,
-                    going_to: rec.going_to,
-                    vehicle_number: rec.vehicle_number,
-                    id_type: rec.id_type,
-                    id_front_path: rec.id_front_path,
-                    id_back_path: rec.id_back_path,
-                    signature_path: rec.signature_path,
-                    men_count: rec.men_count ?? 0,
-                    women_count: rec.women_count ?? 0,
-                    boys_count: rec.boys_count ?? 0,
-                    girls_count: rec.girls_count ?? 0,
-                    staff_note: rec.staff_note ?? null,
-                    additional_guests: coGuests,
-                  })
-                }
-                style={styles.editBtn}
-              >
-                <Text style={styles.editBtnText}>{t("m6.editBtnShort")}</Text>
-              </Pressable>
-              {rec.status === "active" ? (
+              <View style={styles.cardTopActions}>
                 <Pressable
                   onPress={() =>
-                    setAddRoomTarget({
+                    setEditingRecord({
                       stay_id: rec.stay_id,
-                      room_id: rec.room_id,
                       room_label: rec.room_label,
                       guest_name: rec.guest_name,
+                      guest_phone_e164: rec.guest_phone_e164,
+                      father_name: rec.father_name,
+                      nationality: rec.nationality,
+                      guest_address: rec.guest_address,
+                      coming_from: rec.coming_from,
+                      going_to: rec.going_to,
+                      vehicle_number: rec.vehicle_number,
+                      id_type: rec.id_type,
+                      id_front_path: rec.id_front_path,
+                      id_back_path: rec.id_back_path,
+                      signature_path: rec.signature_path,
+                      men_count: rec.men_count ?? 0,
+                      women_count: rec.women_count ?? 0,
+                      boys_count: rec.boys_count ?? 0,
+                      girls_count: rec.girls_count ?? 0,
+                      staff_note: rec.staff_note ?? null,
+                      additional_guests: coGuests,
                     })
                   }
-                  style={styles.addRoomShortBtn}
+                  style={styles.editBtn}
                 >
-                  <Text style={styles.addRoomShortText}>{t("m6.addRoomShort")}</Text>
+                  <Text style={styles.editBtnText}>{t("m6.editBtnShort")}</Text>
                 </Pressable>
-              ) : null}
-              <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
-                {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
+                {rec.status === "active" ? (
+                  <Pressable
+                    onPress={() =>
+                      setAddRoomTarget({
+                        stay_id: rec.stay_id,
+                        room_id: rec.room_id,
+                        room_label: rec.room_label,
+                        guest_name: rec.guest_name,
+                      })
+                    }
+                    style={styles.addRoomShortBtn}
+                  >
+                    <Text style={styles.addRoomShortText}>{t("m6.addRoomShort")}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.cardGuestBlock}>
+              <Text style={styles.guestName}>{rec.guest_name}</Text>
+              <Text style={styles.guestPhone}>
+                {rec.guest_phone_e164}
+                {(rec.group_rooms_count ?? 1) > 1
+                  ? ` · ${t("m6.groupBadge", { count: rec.group_rooms_count ?? 1 })}`
+                  : ""}
+                {coGuests.length > 0
+                  ? ` · ${t("m6.coGuestCount", { count: coGuests.length })}`
+                  : ""}
               </Text>
             </View>
 
@@ -732,10 +737,25 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: SARAI_RADIUS.none,
   },
-  cardTop: {
+  cardTopBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 8,
+  },
+  cardTopLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  cardTopActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  cardGuestBlock: {
     borderBottomWidth: 1,
     borderBottomColor: SARAI_COLORS.dividerLight,
     paddingBottom: 8,
@@ -744,7 +764,7 @@ const styles = StyleSheet.create({
   roomBadge: {
     backgroundColor: SARAI_COLORS.canvasDark,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   roomBadgeText: {
     fontFamily: "JetBrainsMono_700Bold",
@@ -753,8 +773,10 @@ const styles = StyleSheet.create({
   },
   guestName: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 14,
+    fontSize: 15,
+    lineHeight: 20,
     color: SARAI_COLORS.inkPrimary,
+    marginBottom: 2,
   },
   guestPhone: {
     fontFamily: "JetBrainsMono_500Medium",
