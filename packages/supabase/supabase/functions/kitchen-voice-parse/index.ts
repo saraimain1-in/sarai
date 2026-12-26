@@ -75,13 +75,15 @@ const VOICE_RESPONSE_JSON_SCHEMA = {
           off_until_iso: { type: "string" },
           override_until_iso: { type: "string" },
           effective_at_iso: { type: "string" },
-          stock_remaining: { type: "integer" },
+          stock_remaining: { type: "integer", nullable: true },
+          clear_stock_limit: { type: "boolean" },
           is_featured_fresh: { type: "boolean" },
           delay_minutes: { type: "integer" },
           duration_minutes: { type: "integer" },
           accepting_live_orders: { type: "boolean" },
           kitchen_board_mode: { type: "string", enum: ["full_menu", "todays_board"] },
           message: { type: "string" },
+          clear: { type: "boolean" },
           reason: { type: "string" },
         },
         required: ["kind", "label"],
@@ -240,68 +242,163 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // Load hotel's exact categories & items (Kitchen sees kitchen items only)
-  const [{ data: cats }, { data: items }] = await Promise.all([
+  // Load hotel's LIVE operational state + menu categories/items (Kitchen sees kitchen items only)
+  const [{ data: hotelRow }, { data: cats }, { data: items }, { data: scheduledRows }] = await Promise.all([
+    userClient
+      .from("hotels")
+      .select(
+        "accepting_live_orders, kitchen_board_mode, kitchen_delay_minutes, kitchen_delay_until, kitchen_announcement, kitchen_announcement_expires_at",
+      )
+      .eq("id", hotel_id)
+      .maybeSingle(),
     userClient
       .from("menu_categories")
-      .select("id, name")
+      .select("id, name, override_status, override_until, available_from_time, available_to_time")
       .eq("hotel_id", hotel_id)
       .eq("is_active", true),
     membership.role === "kitchen"
       ? userClient
           .from("menu_items")
-          .select("id, name, category_id, ingredient_tags")
+          .select(
+            "id, name, category_id, ingredient_tags, is_available, is_featured_fresh, stock_remaining, off_until, is_core_always_on",
+          )
           .eq("hotel_id", hotel_id)
           .eq("department", "kitchen")
       : userClient
           .from("menu_items")
-          .select("id, name, category_id, ingredient_tags")
+          .select(
+            "id, name, category_id, ingredient_tags, is_available, is_featured_fresh, stock_remaining, off_until, is_core_always_on",
+          )
           .eq("hotel_id", hotel_id),
+    userClient
+      .from("menu_scheduled_actions")
+      .select("id, target_kind, category_id, menu_item_id, ingredient_tag, action_type, effective_at")
+      .eq("hotel_id", hotel_id)
+      .eq("status", "pending"),
   ]);
 
-  const validCatIds = new Set((cats ?? []).map((c) => c.id));
-  const validItemIds = new Set((items ?? []).map((i) => i.id));
+  const catList = cats ?? [];
+  const itemList = items ?? [];
+  const catNameById = new Map(catList.map((c) => [c.id, c.name]));
+  const validCatIds = new Set(catList.map((c) => c.id));
+  const validItemIds = new Set(itemList.map((i) => i.id));
   const refNow = now_iso ?? new Date().toISOString();
+  const refNowMs = new Date(refNow).getTime();
   const tz = timezone ?? "Asia/Kolkata";
 
+  const delayUntilMs = hotelRow?.kitchen_delay_until
+    ? new Date(hotelRow.kitchen_delay_until).getTime()
+    : 0;
+  const activeDelayMinutes =
+    delayUntilMs > refNowMs && (hotelRow?.kitchen_delay_minutes ?? 0) > 0
+      ? (hotelRow?.kitchen_delay_minutes ?? 0)
+      : 0;
+
+  const annExpMs = hotelRow?.kitchen_announcement_expires_at
+    ? new Date(hotelRow.kitchen_announcement_expires_at).getTime()
+    : 0;
+  const activeAnnouncement =
+    hotelRow?.kitchen_announcement && (!hotelRow.kitchen_announcement_expires_at || annExpMs > refNowMs)
+      ? hotelRow.kitchen_announcement
+      : null;
+
+  const activeOverrides = {
+    currently_fresh_items: itemList
+      .filter((i) => i.is_featured_fresh)
+      .map((i) => ({ id: i.id, name: i.name })),
+    currently_off_items: itemList
+      .filter((i) => !i.is_available)
+      .map((i) => ({ id: i.id, name: i.name, off_until: i.off_until })),
+    currently_limited_stock_items: itemList
+      .filter((i) => i.stock_remaining !== null && i.stock_remaining !== undefined)
+      .map((i) => ({ id: i.id, name: i.name, stock_remaining: i.stock_remaining })),
+    currently_closed_categories: catList
+      .filter((c) => c.override_status && c.override_status !== "normal")
+      .map((c) => ({ id: c.id, name: c.name, override_status: c.override_status })),
+    active_delay_minutes: activeDelayMinutes,
+    night_lock_active: hotelRow ? !hotelRow.accepting_live_orders : false,
+    kitchen_board_mode: hotelRow?.kitchen_board_mode ?? "full_menu",
+    active_announcement: activeAnnouncement,
+    pending_scheduled_count: (scheduledRows ?? []).length,
+  };
+
+  const compactItemsForPrompt = itemList.map((i) => ({
+    id: i.id,
+    name: i.name,
+    category: i.category_id ? (catNameById.get(i.category_id) ?? "General") : "General",
+    category_id: i.category_id,
+    tags: i.ingredient_tags,
+    on: i.is_available,
+    fresh: i.is_featured_fresh,
+    stock: i.stock_remaining,
+  }));
+
   const prompt = [
-    "You are Sarai, a friendly, concise conversational kitchen voice assistant for Indian hotels (Hindi, Hinglish, Tamil, Malayalam, Kannada, Telugu, English).",
+    "You are Sarai, a super-smart, friendly conversational kitchen voice assistant for Indian hotels (Hindi, Hinglish, Tamil, Malayalam, Kannada, Telugu, English).",
     `Current reference time: ${refNow} (timezone: ${tz}).`,
-    "You talk back and forth with the cook/staff like a helpful colleague. Parse operational menu/kitchen actions ONLY (never prices, tariffs, or check-ins).",
-    "Conversational Turn Rules:",
-    "- reply_text: ALWAYS reply in 1-2 short, warm, natural spoken sentences (max ~28 words) matching the exact language/script the staff used (e.g. crisp Hinglish if they spoke Hinglish, English if English).",
-    "- Ambiguity clarification (conversation_state='clarify'): If a single-dish action like plate count ('chicken sirf 2 bacha hai') matches 2+ menu items (e.g. Butter Chicken, Chicken Curry, Kadai Chicken), DO NOT guess randomly. Keep any already-clear actions in actions[], and ask concisely in reply_text which dish(es) they mean (mention up to 4 exact names).",
-    "- Confirmation read-back (conversation_state='confirm'): When actions are clear (either new or refined from pending_actions), return the FULL updated action list in actions[] and read them back briefly in reply_text ending with a quick prompt like 'Theek hai, apply kar doon?'.",
-    "- Voice confirmation (conversation_state='apply_now'): If pending_actions is non-empty AND the staff confirms ('haan', 'theek hai', 'kar do', 'apply', 'yes', 'ok', 'done', 'sahi hai'), return the confirmed pending_actions in actions[], set conversation_state='apply_now', and say a crisp completion phrase like 'Ho gaya! Guest menu update kar diya.'.",
-    "- Modification / cancel: If pending_actions is non-empty and staff refines ('sirf Butter Chicken', 'nahi dal rehne do'), emit the updated actions[] with conversation_state='confirm'. If they cancel all ('cancel', 'chhodo', 'rehne do'), return actions=[] with conversation_state='done' and confirm cancellation.",
-    "- If nothing matches and no pending_actions exist, return actions=[], conversation_state='clarify', and politely ask them to repeat the dish/category name.",
-    "Menu Action Rules:",
-    "- Daily stockouts ('aaj mutton nahi hai', 'paratha khatam') default to off_duration='today' or override_status='closed_today'.",
-    "- Long-term closures ('off-season ke liye', 'permanent', 'hamesha ke liye') use 'indefinite' / 'closed_indefinite'.",
-    "- Duration closures ('ek mahine', '1 week', 'until 15 March') use 'until' / 'closed_until' with ISO timestamp.",
-    "- Future clock times ('8 baje', '8:30 pm') set effective_at_iso in ISO-8601 UTC.",
-    "- Turning a single item ON inside a closed category ('8:30 chai chalu kar do') emits item_availability with is_available=true.",
-    "- Finite plate counts ('butter chicken 2 plate bacha' or 'butter chicken sirf 2 bacha') emit item_stock with stock_remaining integer.",
-    "- 'Fresh bana hai / push / aage rakho' emits item_fresh with is_featured_fresh=true.",
-    "- Ingredient sweeps ('mutton nahi hai', 'fish illa', 'tandoor band') emit ingredient_toggle when turning an ingredient OFF/ON across multiple dishes.",
-    "- Rush/delay ('30 min delay') emits kitchen_delay. 'Kitchen band / night lock' emits night_lock.",
-    "- Dining hall announcements ('dinner 8 baje dining hall mein') emit announcement with a clean polite English message.",
-    "- ONLY use exact category_id and menu_item_id values from the hotel menu JSON below.",
-    `Categories JSON: ${JSON.stringify(cats ?? [])}`,
-    `Items JSON: ${JSON.stringify(items ?? [])}`,
+    "You talk back and forth with the cook/staff like a sharp head waiter who KNOWS the live kitchen board and Indian culinary dependencies. Parse operational menu/kitchen actions ONLY (never prices, tariffs, or check-ins).",
+    "",
+    "CRITICAL CONVERSATIONAL & STATE-AWARENESS RULES:",
+    "1. LIVE STATE AWARENESS & BROAD RESETS ('sab normal kar do', 'sab theek kar do', 'sab reset kar do', 'fresh hatao', 'sab pehle jaisa kar do', 'sab chalu kar do'):",
+    "   - ALWAYS inspect LIVE_ACTIVE_OVERRIDES below first! NEVER say 'I did not understand' when active overrides exist.",
+    "   - If ONLY Fresh tags are active (e.g. Dal Makhani, Momos, Dal Tadka), emit item_fresh (is_featured_fresh=false) for EVERY one of those items, set conversation_state='confirm', and ask clearly by naming them (e.g. 'Kya in 3 items — Dal Makhani, Momos, aur Dal Tadka — ko Fresh se hata kar normal kar doon?').",
+    "   - If ONLY OFF items/categories, stock limits, delay, or night lock are active, emit the reset actions for them, set conversation_state='confirm', and ask clearly by naming them.",
+    "   - If MULTIPLE kinds of overrides are active at once (e.g. Fresh items + OFF items + delay), set conversation_state='clarify', summarize concisely what is active (e.g. 'Abhi 3 Fresh, 2 OFF, aur 20 min delay active hai'), and ask whether to reset ALL to normal or only specific ones.",
+    "   - If ZERO overrides are active (no fresh, no off, no limited stock, no closed categories, no delay, no night lock, no announcement), reply warmly with conversation_state='done' and actions=[]: 'Sab kuch pehle se hi normal aur available hai!'.",
+    "",
+    "2. CROSS-CATEGORY CULINARY & EQUIPMENT DEPENDENCY CHECK (VERY IMPORTANT!):",
+    "   - When staff closes an equipment/cooking-style category or station — especially Tandoor ('tandoor off/band kar do'), Fryer, Wok/Chinese, Dosa/Tawa, Breakfast/Tea, Grill — OR an ingredient (milk/doodh, egg/anda, paneer, chicken, mutton, fish):",
+    "     - SCAN ALL OTHER CATEGORIES in Items JSON for dishes made using that same equipment or ingredient!",
+    "     - Example: If closing 'Tandoori' category AND another category (like 'Breads' or 'Roti') contains items such as 'Tandoori Roti', 'Butter Naan', 'Garlic Naan', 'Lachha Paratha', 'Kulcha', 'Missi Roti': put the Tandoori category closure in actions[], set conversation_state='clarify', and PROACTIVELY ask in reply_text: 'Tandoori category band kar raha hoon. Kya Tandoori Roti aur Butter Naan ko bhi off karna hai?' (ONLY name actual dishes present in Items JSON — never invent dishes!).",
+    "     - Example: If closing 'Breakfast' and 'Masala Chai' or 'Coffee' is inside it, proactively ask if they want to keep Chai/Coffee ON.",
+    "     - Example: If 'doodh nahi hai' / 'milk finished', identify actual milk-based items present (Chai, Coffee, Lassi, Cold Coffee, Kheer) and ask to confirm turning them OFF.",
+    "   - If staff replies 'haan tandoori roti bhi off kar do' (or 'haan sab off kar do'), keep pending_actions AND add the confirmed extra items in actions[] with conversation_state='confirm' or 'apply_now'.",
+    "",
+    "3. AMBIGUOUS DISH NAMES ('chicken sirf 2 bacha hai'):",
+    "   - If a single-dish action like plate count matches 2+ items (e.g. Butter Chicken, Chicken Curry, Kadai Chicken), DO NOT guess. Set conversation_state='clarify', keep any clear actions in actions[], and ask which dish(es) they mean (mention up to 4 exact names).",
+    "",
+    "4. CONFIRMATION / MODIFICATION / CANCEL:",
+    "   - Clear new or refined actions -> return FULL updated actions[], set conversation_state='confirm', read back concisely ending with 'Theek hai, apply kar doon?'.",
+    "   - When pending_actions is non-empty AND staff confirms ('haan', 'theek hai', 'kar do', 'apply', 'yes', 'ok', 'sahi hai'), return the confirmed pending_actions in actions[], set conversation_state='apply_now', and say 'Ho gaya! Guest menu update kar diya.'.",
+    "   - When staff cancels ('cancel', 'chhodo', 'rehne do', 'nahi'), return actions=[], set conversation_state='done', and confirm cancellation.",
+    "",
+    "5. REPLY STYLE:",
+    "   - reply_text: 1-2 short, warm, natural spoken sentences (max ~35 words) matching the exact language/script the staff used (Hinglish for Hinglish, English for English).",
+    "",
+    "MENU ACTION SCHEMAS:",
+    "- Daily stockout -> off_duration='today' / override_status='closed_today'.",
+    "- Long-term / off-season / permanent -> 'indefinite' / 'closed_indefinite'.",
+    "- Duration ('1 week', 'ek mahine', 'until date') -> 'until' / 'closed_until' with ISO timestamp.",
+    "- Reopen closed category -> category_override with override_status='normal'.",
+    "- Remove Fresh tag -> item_fresh with is_featured_fresh=false.",
+    "- Mark Fresh -> item_fresh with is_featured_fresh=true.",
+    "- Set plate count -> item_stock with stock_remaining integer.",
+    "- Clear plate limit back to unlimited -> item_stock with clear_stock_limit=true (and stock_remaining=null).",
+    "- Clear busy delay -> kitchen_delay with delay_minutes=0.",
+    "- Clear active banner announcement -> announcement with clear=true.",
+    "- Future clock times ('8 baje', '8:30 pm') -> set effective_at_iso in ISO-8601 UTC.",
+    "- Single item ON inside closed category ('8:30 chai chalu') -> item_availability with is_available=true.",
+    "- Ingredient sweep ('mutton nahi hai', 'fish illa') -> ingredient_toggle.",
+    "- Night Lock -> night_lock. Today's Board -> board_mode. Guest Banner -> announcement.",
+    "- ONLY use exact category_id and menu_item_id values from Categories/Items JSON below.",
+    "",
+    `LIVE_ACTIVE_OVERRIDES: ${JSON.stringify(activeOverrides)}`,
+    `Categories JSON: ${JSON.stringify(catList.map((c) => ({ id: c.id, name: c.name, override_status: c.override_status })))}`,
+    `Items JSON: ${JSON.stringify(compactItemsForPrompt)}`,
     pending_actions && pending_actions.length > 0
       ? `Current Pending Actions (not yet applied): ${JSON.stringify(pending_actions)}`
       : "Current Pending Actions: []",
     history && history.length > 0
-      ? `Recent Conversation History: ${JSON.stringify(history.slice(-6))}`
+      ? `Recent Conversation History: ${JSON.stringify(history.slice(-8))}`
       : "Recent Conversation History: []",
-    text_command ? `Latest Staff Message: ${text_command}` : "Transcribe the attached audio as the latest staff turn and respond naturally.",
+    text_command
+      ? `Latest Staff Message: ${text_command}`
+      : "Transcribe the attached audio as the latest staff turn and respond naturally.",
   ].join("\n");
 
   const model =
     Deno.env.get("GEMINI_VOICE_MODEL") ??
-    Deno.env.get("GEMINI_OCR_MODEL") ??
-    "gemini-3.5-flash-lite";
+    "gemini-3.5-flash";
   const ai = new GoogleGenAI({ apiKey });
 
   const parts: Array<Record<string, unknown>> = [{ text: prompt }];

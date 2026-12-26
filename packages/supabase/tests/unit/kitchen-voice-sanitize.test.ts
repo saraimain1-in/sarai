@@ -100,4 +100,43 @@ describe("kitchen-voice-parse sanitizeVoiceActions", () => {
     ];
     expect(sanitizeVoiceActions(raw, validCats, validItems)).toEqual([]);
   });
+
+  it("supports clearing stock limits and clearing active announcements", () => {
+    const raw = [
+      {
+        kind: "item_stock",
+        menu_item_id: itemDal,
+        label: "Dal Makhani → Unlimited",
+        stock_remaining: null,
+        clear_stock_limit: true,
+      },
+      {
+        kind: "announcement",
+        label: "Clear guest banner",
+        clear: true,
+        message: null,
+      },
+    ];
+    const sanitized = sanitizeVoiceActions(raw, validCats, validItems);
+    const parsed = kitchenVoiceParseResponseSchema.parse({
+      transcript: "limit aur banner hatao",
+      summary: "2 updates ready",
+      actions: sanitized,
+      conversation_state: "confirm",
+      reply_text: "Dal Makhani unlimited aur banner hata doon?",
+    });
+    expect(parsed.actions).toEqual([
+      {
+        kind: "item_stock",
+        menu_item_id: itemDal,
+        label: "Dal Makhani → Unlimited",
+        stock_remaining: null,
+      },
+      {
+        kind: "announcement",
+        label: "Clear guest banner",
+        clear: true,
+      },
+    ]);
+  });
 });

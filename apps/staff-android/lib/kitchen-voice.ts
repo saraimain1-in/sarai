@@ -139,6 +139,34 @@ export function parseLocalKitchenVoiceText(
 
   const actions: KitchenVoiceAction[] = [];
 
+  // 0. Broad reset fallback: "sab normal kar do" / "fresh hatao"
+  if (
+    /\b(sab\s+normal|all\s+normal|sab\s+fresh\s+hatao|fresh\s+hatao|remove\s+all\s+fresh|clear\s+fresh)\b/i.test(
+      clean,
+    )
+  ) {
+    const freshItems = board.items.filter((i) => i.is_featured_fresh);
+    if (freshItems.length > 0) {
+      for (const fi of freshItems) {
+        actions.push({
+          kind: "item_fresh",
+          menu_item_id: fi.id,
+          label: `Remove Fresh: ${fi.name}`,
+          is_featured_fresh: false,
+        });
+      }
+      const names = freshItems.map((i) => i.name).join(", ");
+      return {
+        transcript: clean,
+        summary: `Remove Fresh from ${freshItems.length} item${freshItems.length === 1 ? "" : "s"}`,
+        actions,
+        source: "local_fallback",
+        reply_text: `Kya ${freshItems.length} items — ${names} — ko Fresh se hata kar normal kar doon?`,
+        conversation_state: "confirm",
+      };
+    }
+  }
+
   for (const clause of clauses) {
     const lower = clause.toLowerCase();
     const norm = normalizeFuzzy(clause);
@@ -547,11 +575,19 @@ export async function applyVoiceActions(
         if (error) errors.push(`${action.label}: ${error.message}`);
         else applied += 1;
       } else if (action.kind === "item_stock") {
-        const { error } = await supabase.rpc("update_floating_menu_item", {
-          p_hotel_id: hotelId,
-          p_menu_item_id: action.menu_item_id,
-          p_stock_remaining: action.stock_remaining,
-        });
+        const { error } =
+          action.stock_remaining === null
+            ? await supabase.rpc("update_floating_menu_item", {
+                p_hotel_id: hotelId,
+                p_menu_item_id: action.menu_item_id,
+                p_is_available: true,
+                p_clear_stock_limit: true,
+              })
+            : await supabase.rpc("update_floating_menu_item", {
+                p_hotel_id: hotelId,
+                p_menu_item_id: action.menu_item_id,
+                p_stock_remaining: action.stock_remaining,
+              });
         if (error) errors.push(`${action.label}: ${error.message}`);
         else applied += 1;
       } else if (action.kind === "item_fresh") {
@@ -598,11 +634,16 @@ export async function applyVoiceActions(
         if (error) errors.push(`${action.label}: ${error.message}`);
         else applied += 1;
       } else if (action.kind === "announcement") {
-        const { error } = await supabase.rpc("update_kitchen_board_and_dining_policy", {
-          p_hotel_id: hotelId,
-          p_kitchen_announcement: action.message,
-          p_announcement_duration_minutes: action.duration_minutes ?? 180,
-        });
+        const { error } = action.clear
+          ? await supabase.rpc("update_kitchen_board_and_dining_policy", {
+              p_hotel_id: hotelId,
+              p_clear_announcement: true,
+            })
+          : await supabase.rpc("update_kitchen_board_and_dining_policy", {
+              p_hotel_id: hotelId,
+              p_kitchen_announcement: action.message ?? "",
+              p_announcement_duration_minutes: action.duration_minutes ?? 180,
+            });
         if (error) errors.push(`${action.label}: ${error.message}`);
         else applied += 1;
       }

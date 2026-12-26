@@ -1178,7 +1178,7 @@ export const kitchenVoiceActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("item_stock"),
     menu_item_id: z.uuid(),
     label: z.string(),
-    stock_remaining: z.number().int().min(0).max(200),
+    stock_remaining: z.number().int().min(0).max(200).nullable(),
     effective_at_iso: z.string().nullable().optional(),
   }),
   z.strictObject({
@@ -1217,7 +1217,8 @@ export const kitchenVoiceActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("announcement"),
     label: z.string(),
-    message: z.string().min(1).max(240),
+    message: z.string().max(240).optional(),
+    clear: z.boolean().optional(),
     duration_minutes: z.number().int().min(15).max(1440).optional(),
   }),
 ]);

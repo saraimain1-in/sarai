@@ -861,10 +861,20 @@ export function KitchenVoiceModal({
                           {isScheduled
                             ? "SCHEDULED"
                             : action.kind === "item_stock"
-                              ? `${action.stock_remaining} LEFT`
+                              ? action.stock_remaining === null
+                                ? "UNLIMITED"
+                                : `${action.stock_remaining} LEFT`
                               : action.kind === "item_fresh"
-                                ? "FRESH NOW"
-                                : "UPDATE"}
+                                ? action.is_featured_fresh
+                                  ? "FRESH NOW"
+                                  : "REMOVE FRESH"
+                                : action.kind === "kitchen_delay" && action.delay_minutes === 0
+                                  ? "CLEAR DELAY"
+                                  : action.kind === "announcement" && action.clear
+                                    ? "CLEAR BANNER"
+                                    : action.kind === "category_override" && action.override_status === "normal"
+                                      ? "REOPEN"
+                                      : "UPDATE"}
                         </Text>
                       </View>
                       <Text style={styles.actionLabel}>{action.label}</Text>

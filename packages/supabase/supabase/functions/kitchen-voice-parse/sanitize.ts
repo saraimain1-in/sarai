@@ -94,9 +94,10 @@ export function sanitizeVoiceActions(
 
       case "item_stock": {
         const itemId = nonEmptyString(a.menu_item_id);
-        const stock = clampInt(a.stock_remaining, 0, 200);
         if (!itemId || !validItemIds.has(itemId)) break;
-        if (stock === undefined) break;
+        const shouldClear = a.stock_remaining === null || a.clear_stock_limit === true;
+        const stock = shouldClear ? null : clampInt(a.stock_remaining, 0, 200);
+        if (!shouldClear && stock === undefined) break;
         const out: SanitizedVoiceAction = {
           kind,
           menu_item_id: itemId,
@@ -181,6 +182,14 @@ export function sanitizeVoiceActions(
       }
 
       case "announcement": {
+        if (a.clear === true) {
+          result.push({
+            kind,
+            label,
+            clear: true,
+          });
+          break;
+        }
         const msg = nonEmptyString(a.message)?.slice(0, 240);
         if (!msg) break;
         const out: SanitizedVoiceAction = {
