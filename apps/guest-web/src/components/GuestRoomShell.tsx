@@ -5,11 +5,14 @@ import {
   WAITER_QUICK_NOTES,
   clearCachedGuestSession,
   formatApproxEtaRange,
+  playGuestAlertChime,
   readCachedGuestSession,
   safeUuid,
   splitCartByDepartment,
   writeCachedGuestSession,
   type CachedGuestSession,
+  type GuestAlertItemDto,
+  type GuestDiningMode,
   type GuestMenuItemDto,
   type GuestOrderStatusItemDto,
   type GuestOrderStatusResponseDto,
@@ -33,7 +36,13 @@ import { GuestOrderTracker } from "./GuestOrderTracker";
 type PendingAction =
   | { kind: "wifi_unlock" }
   | { kind: "waiter_call"; note?: string }
-  | { kind: "submit_order"; note?: string; scheduledSlot?: string };
+  | {
+      kind: "submit_order";
+      note?: string;
+      scheduledSlot?: string;
+      diningMode?: GuestDiningMode;
+      dineInArrivalMinutes?: number | null;
+    };
 
 interface ApiErrorPayload {
   error?: { code?: string; message?: string };
@@ -70,10 +79,17 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
   const [waiterMessage, setWaiterMessage] = useState<string | null>(null);
 
   // Cart & order submission
+  const [vegOnly, setVegOnly] = useState(false);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Guest Alerts (Option 1 live in-page chime + banner)
+  const [guestAlerts, setGuestAlerts] = useState<GuestAlertItemDto[]>([]);
+  const [respondingAlertId, setRespondingAlertId] = useState<string | null>(null);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const initialAlertsLoadedRef = useRef(false);
 
   // Idempotency keys persisted across retries / double-taps until bucket succeeds
   const inFlightKeysRef = useRef<{
@@ -176,6 +192,23 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         }
         const data = (await res.json()) as GuestOrderStatusResponseDto;
         setTrackedOrders(data.orders);
+        if (Array.isArray(data.guest_alerts)) {
+          const incoming = data.guest_alerts;
+          let hasNewUnresponded = false;
+          for (const ga of incoming) {
+            if (!seenAlertIdsRef.current.has(ga.id)) {
+              seenAlertIdsRef.current.add(ga.id);
+              if (initialAlertsLoadedRef.current && !ga.guest_response) {
+                hasNewUnresponded = true;
+              }
+            }
+          }
+          initialAlertsLoadedRef.current = true;
+          if (hasNewUnresponded) {
+            playGuestAlertChime();
+          }
+          setGuestAlerts(incoming);
+        }
         setAcceptingLiveOrders(data.accepting_live_orders);
         if (typeof data.base_prep_minutes === "number") {
           setBasePrepMinutes(data.base_prep_minutes);
@@ -199,14 +232,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     ],
   );
 
-  // Stay-linked initial fetch + 15s polling (also picks up Desk manual orders!)
+  // Stay-linked initial fetch + 15s polling (also picks up Desk manual orders & Desk alerts!)
   const trackedIdsKey = session?.trackedOrderIds.join(",") ?? "";
   useEffect(() => {
     if (!sessionHydrated || staleSession) return;
     const ids = trackedIdsKey ? trackedIdsKey.split(",").filter(Boolean) : [];
     void pollOrderStatuses(ids);
-
-    if (ids.length === 0 && activeTab !== "orders") return;
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -214,7 +245,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
       }
     }, 15_000);
     return () => window.clearInterval(intervalId);
-  }, [sessionHydrated, trackedIdsKey, activeTab, staleSession, pollOrderStatuses]);
+  }, [sessionHydrated, trackedIdsKey, staleSession, pollOrderStatuses]);
 
   const executeWifiUnlock = useCallback(
     async (identity: IdentitySubmitValue, existing: CachedGuestSession | null) => {
@@ -364,7 +395,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     async (
       identity: IdentitySubmitValue,
       existing: CachedGuestSession | null,
-      options: { note?: string; scheduledSlot?: string },
+      options: {
+        note?: string;
+        scheduledSlot?: string;
+        diningMode?: GuestDiningMode;
+        dineInArrivalMinutes?: number | null;
+      },
     ) => {
       setOrderBusy(true);
       setOrderError(null);
@@ -386,6 +422,11 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
               department: "kitchen",
               delivery_mode: acceptingLiveOrders ? "live" : "morning_scheduled",
               scheduled_slot: acceptingLiveOrders ? undefined : options.scheduledSlot,
+              dining_mode: options.diningMode ?? "room_delivery",
+              dine_in_arrival_minutes:
+                options.diningMode === "dine_in"
+                  ? (options.dineInArrivalMinutes ?? null)
+                  : null,
               guest_name: identity.guestName,
               guest_phone_e164: identity.guestPhoneE164,
               sarai_marketing_opt_in: identity.marketingOptIn,
@@ -523,6 +564,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         void executeOrderSubmit(identity, session, {
           note: action.note,
           scheduledSlot: action.scheduledSlot,
+          diningMode: action.diningMode,
+          dineInArrivalMinutes: action.dineInArrivalMinutes,
         });
       }
       return;
@@ -544,6 +587,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         await executeOrderSubmit(identity, session, {
           note: pendingAction.note,
           scheduledSlot: pendingAction.scheduledSlot,
+          diningMode: pendingAction.diningMode,
+          dineInArrivalMinutes: pendingAction.dineInArrivalMinutes,
         });
       }
     } finally {
@@ -641,9 +686,51 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     }
   }
 
+  async function handleRespondGuestAlert(
+    alertId: string,
+    response: "accepted_swap" | "declined_swap" | "acknowledged",
+  ) {
+    setRespondingAlertId(alertId);
+    try {
+      const res = await fetch("/api/qr/alert-respond", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          qr_token: initialData.qr_token,
+          qr_session_version: initialData.qr_session_version,
+          alert_id: alertId,
+          response,
+        }),
+      });
+      if (res.ok) {
+        setGuestAlerts((prev) =>
+          prev.map((a) =>
+            a.id === alertId
+              ? { ...a, guest_response: response, guest_responded_at: new Date().toISOString() }
+              : a,
+          ),
+        );
+        showToast(tGuest(lang, "tracker.alertResponded"));
+      }
+    } catch {
+      // Allow retry on next tap
+    } finally {
+      setRespondingAlertId(null);
+    }
+  }
+
   function handleAddCartItem(itemId: string) {
     setOrderError(null);
-    setCart((prev) => ({ ...prev, [itemId]: Math.min(20, (prev[itemId] ?? 0) + 1) }));
+    const item = itemsById[itemId];
+    const cap =
+      item && typeof item.stock_remaining === "number" && item.stock_remaining >= 0
+        ? Math.min(20, item.stock_remaining)
+        : 20;
+    setCart((prev) => {
+      const curr = prev[itemId] ?? 0;
+      if (curr >= cap) return prev;
+      return { ...prev, [itemId]: curr + 1 };
+    });
   }
 
   function handleRemoveCartItem(itemId: string) {
@@ -875,6 +962,75 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           </div>
         ) : null}
 
+        {/* Option 1: Live Front Desk Guest Alerts (Swap / Ready / Announcement) */}
+        {guestAlerts.filter((a) => !a.guest_response).length > 0 ? (
+          <div
+            data-testid="guest-desk-alert-banner"
+            className="bg-[#FFFBEB] border-b-2 border-[#D97706] px-4 py-3 space-y-2.5"
+          >
+            {guestAlerts
+              .filter((a) => !a.guest_response)
+              .slice(0, 2)
+              .map((alert) => {
+                const isSwap = alert.alert_kind === "item_swap_suggestion";
+                const busy = respondingAlertId === alert.id;
+                return (
+                  <div key={alert.id} data-testid={`guest-alert-${alert.id}`}>
+                    <p className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.14em] text-[#92400E] mb-0.5">
+                      {tGuest(lang, "tracker.deskUpdateEyebrow")}
+                    </p>
+                    <p className="text-[13px] font-extrabold text-[#0D0D0D] leading-[1.25]">
+                      {alert.title}
+                    </p>
+                    <p className="text-[12px] text-[#78350F] mt-0.5 leading-[1.35]">
+                      {alert.message}
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      {isSwap ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            data-testid={`alert-accept-${alert.id}`}
+                            onClick={() =>
+                              void handleRespondGuestAlert(alert.id, "accepted_swap")
+                            }
+                            className="h-8 px-3 bg-[#0A0A0A] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                          >
+                            {tGuest(lang, "tracker.alertAcceptSwap")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            data-testid={`alert-decline-${alert.id}`}
+                            onClick={() =>
+                              void handleRespondGuestAlert(alert.id, "declined_swap")
+                            }
+                            className="h-8 px-3 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                          >
+                            {tGuest(lang, "tracker.alertDeclineSwap")}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-testid={`alert-ack-${alert.id}`}
+                          onClick={() =>
+                            void handleRespondGuestAlert(alert.id, "acknowledged")
+                          }
+                          className="h-8 px-3 bg-[#0A0A0A] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                        >
+                          {tGuest(lang, "tracker.alertGotIt")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        ) : null}
+
         {/* Sharp 0px Guest Navigation Tabs: MENU / ORDERS */}
         <nav
           aria-label="Guest desk sections"
@@ -926,6 +1082,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             orders={trackedOrders}
             sponsor={sponsor}
             qrToken={initialData.qr_token}
+            qrSessionVersion={initialData.qr_session_version}
+            guestPhoneE164={session?.guestPhoneE164 ?? null}
             refreshing={refreshingOrders}
             nudgingOrderId={nudgingOrderId}
             nudgeFeedback={nudgeFeedback}
@@ -947,6 +1105,10 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             cart={cart}
             acceptingLiveOrders={acceptingLiveOrders}
             morningSlotsAvailable={initialData.morning_slots.length > 0}
+            kitchenBoardMode={initialData.kitchen_board_mode ?? "full_menu"}
+            kitchenAnnouncement={initialData.kitchen_announcement ?? null}
+            vegOnly={vegOnly}
+            onVegOnlyChange={setVegOnly}
             onAdd={handleAddCartItem}
             onRemove={handleRemoveCartItem}
           />
@@ -954,6 +1116,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
 
         <GuestCartDrawer
           lang={lang}
+          categories={initialData.categories}
+          allItems={initialData.items}
           kitchenLines={cartBuckets.kitchen}
           roomServiceLines={cartBuckets.roomService}
           totalCount={cartBuckets.totalCount}
@@ -961,6 +1125,9 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           acceptingLiveOrders={acceptingLiveOrders}
           morningSlots={initialData.morning_slots}
           receptionPhone={initialData.reception_phone}
+          diningHallPolicy={initialData.dining_hall_policy ?? "none"}
+          roomServiceTrayFee={initialData.room_service_tray_fee ?? 0}
+          vegOnly={vegOnly}
           submitting={orderBusy}
           error={orderError}
           onAdd={handleAddCartItem}
@@ -970,6 +1137,8 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
               kind: "submit_order",
               note: opts.note,
               scheduledSlot: opts.scheduledSlot,
+              diningMode: opts.diningMode,
+              dineInArrivalMinutes: opts.dineInArrivalMinutes,
             })
           }
         />

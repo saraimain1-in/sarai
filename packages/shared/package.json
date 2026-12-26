@@ -8,6 +8,7 @@
     "./tokens": "./src/tokens.ts",
     "./schemas": "./src/schemas/index.ts",
     "./catalog": "./src/catalog/starter-menu.ts",
+    "./pairing": "./src/catalog/pairing-engine.ts",
     "./types/database": "./src/types/database.ts"
   },
   "scripts": {

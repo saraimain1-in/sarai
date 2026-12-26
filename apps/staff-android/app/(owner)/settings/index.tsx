@@ -49,6 +49,10 @@ export default function OwnerSettingsScreen() {
   const [activeSeason, setActiveSeason] = useState<"off_season" | "peak_season">(
     "off_season",
   );
+  const [diningPolicy, setDiningPolicy] = useState<
+    "none" | "soft_nudge" | "tray_charge" | "dining_only"
+  >("none");
+  const [trayFee, setTrayFee] = useState("0");
   const [msg, setMsg] = useState<string | null>(null);
   const [regenCode, setRegenCode] = useState<string | null>(null);
 
@@ -57,7 +61,7 @@ export default function OwnerSettingsScreen() {
     const { data } = await supabase
       .from("hotels")
       .select(
-        "city, address, external_place_id, place_provider, latitude, longitude, wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season",
+        "city, address, external_place_id, place_provider, latitude, longitude, wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season, dining_hall_policy, room_service_tray_fee",
       )
       .eq("id", activeHotelId)
       .maybeSingle();
@@ -73,6 +77,10 @@ export default function OwnerSettingsScreen() {
       setUpiVpa(data.upi_vpa ?? "");
       setReceptionPhone(data.reception_phone ?? "");
       setActiveSeason(data.active_season);
+      setDiningPolicy(
+        (data.dining_hall_policy as "none" | "soft_nudge" | "tray_charge" | "dining_only") ?? "none",
+      );
+      setTrayFee(String(data.room_service_tray_fee ?? 0));
     }
   }, [activeHotelId]);
 
@@ -96,7 +104,13 @@ export default function OwnerSettingsScreen() {
       p_latitude: latitude ?? undefined,
       p_longitude: longitude ?? undefined,
     });
-    setMsg(error ? error.message : "Hotel settings saved.");
+    const feeNum = Math.max(0, Number.parseFloat(trayFee) || 0);
+    const { error: diningErr } = await supabase.rpc("update_kitchen_board_and_dining_policy", {
+      p_hotel_id: activeHotelId,
+      p_dining_hall_policy: diningPolicy,
+      p_room_service_tray_fee: diningPolicy === "tray_charge" ? feeNum : 0,
+    });
+    setMsg(error?.message ?? diningErr?.message ?? "Hotel settings saved.");
     await refreshProfile();
   };
 
@@ -240,6 +254,47 @@ export default function OwnerSettingsScreen() {
               setLongitude(null);
             }}
           />
+
+          <Text style={[styles.sectionLabel, { marginTop: 14 }]}>
+            DINING HALL STEERING (FULL MEALS)
+          </Text>
+          <View style={[styles.pillRow, { flexWrap: "wrap" }]}>
+            {(
+              [
+                { id: "none", label: "OFF (ROOM DEFAULT)" },
+                { id: "soft_nudge", label: "SOFT NUDGE" },
+                { id: "tray_charge", label: "TRAY CHARGE (+₹)" },
+                { id: "dining_only", label: "DINING HALL ONLY" },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                onPress={() => setDiningPolicy(opt.id)}
+                style={[styles.pill, { minWidth: "46%" }, diningPolicy === opt.id && styles.pillActive]}
+              >
+                <Text
+                  style={[
+                    styles.pillText,
+                    diningPolicy === opt.id && styles.pillTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {diningPolicy === "tray_charge" ? (
+            <>
+              <Text style={styles.fieldLabel}>ROOM-SERVICE TRAY FEE (₹)</Text>
+              <TextInput
+                style={styles.input}
+                value={trayFee}
+                onChangeText={(v) => setTrayFee(v.replace(/[^0-9.]/g, ""))}
+                keyboardType="decimal-pad"
+                placeholder="50"
+              />
+            </>
+          ) : null}
 
           <Pressable onPress={() => void handleSaveSettings()} style={styles.primaryBtn}>
             <Text style={styles.primaryBtnText}>{t("settings.saveHotelBtn")}</Text>

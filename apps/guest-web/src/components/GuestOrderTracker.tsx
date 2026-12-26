@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { tGuest, type GuestLang } from "@/lib/guest-i18n";
 import {
   computeNudgeCountdown,
@@ -17,6 +17,8 @@ interface GuestOrderTrackerProps {
   orders: GuestOrderStatusItemDto[];
   sponsor: GuestPostOrderSponsorDto | null;
   qrToken?: string;
+  qrSessionVersion?: number;
+  guestPhoneE164?: string | null;
   refreshing: boolean;
   nudgingOrderId: string | null;
   nudgeFeedback: Record<string, string>;
@@ -27,6 +29,27 @@ interface GuestOrderTrackerProps {
   onNudge: (orderId: string) => void;
   onContest?: (orderId: string, reason: string) => void;
   onBrowseMenu?: () => void;
+}
+
+function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const bytes = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    bytes[i] = rawData.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function encodeBufferBase64(buf: ArrayBuffer | null): string {
+  if (!buf) return "";
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return window.btoa(binary);
 }
 
 const STEPS = [
@@ -53,6 +76,8 @@ export function GuestOrderTracker({
   orders,
   sponsor,
   qrToken,
+  qrSessionVersion,
+  guestPhoneE164 = null,
   refreshing,
   nudgingOrderId,
   nudgeFeedback,
@@ -66,6 +91,73 @@ export function GuestOrderTracker({
 }: GuestOrderTrackerProps) {
   const [openContestId, setOpenContestId] = useState<string | null>(null);
   const [contestDraft, setContestDraft] = useState("");
+  const [pushState, setPushState] = useState<
+    "unsupported" | "prompt" | "enabling" | "enabled" | "denied"
+  >("unsupported");
+
+  // Lazy client-only capability check (zero SSR mismatch, zero initial bundle cost)
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      setPushState("unsupported");
+      return;
+    }
+    if (Notification.permission === "granted") {
+      setPushState("enabled");
+    } else if (Notification.permission === "denied") {
+      setPushState("denied");
+    } else {
+      setPushState("prompt");
+    }
+  }, []);
+
+  async function handleEnablePush() {
+    if (!qrToken || !qrSessionVersion || pushState !== "prompt") return;
+    setPushState("enabling");
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        setPushState("denied");
+        return;
+      }
+      const reg = await navigator.serviceWorker.register("/sarai-guest-sw.js");
+      await navigator.serviceWorker.ready;
+      const vapidKey = process.env.NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
+      if (vapidKey) {
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapidKey),
+          });
+        }
+        const p256dh = encodeBufferBase64(sub.getKey("p256dh"));
+        const authSecret = encodeBufferBase64(sub.getKey("auth"));
+        if (sub.endpoint && p256dh && authSecret) {
+          await fetch("/api/qr/push-subscribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              qr_token: qrToken,
+              qr_session_version: qrSessionVersion,
+              endpoint: sub.endpoint,
+              p256dh,
+              auth_secret: authSecret,
+              guest_phone_e164: guestPhoneE164 ?? undefined,
+              user_agent: navigator.userAgent.slice(0, 280),
+            }),
+          });
+        }
+      }
+      setPushState("enabled");
+    } catch {
+      setPushState("prompt");
+    }
+  }
   if (orders.length === 0) {
     return (
       <section
@@ -117,6 +209,26 @@ export function GuestOrderTracker({
       </div>
 
       <div className="space-y-3">
+        {/* Option 2: Lazy Post-Order Android Web Push Opt-In */}
+        {pushState === "prompt" && qrToken && qrSessionVersion ? (
+          <button
+            type="button"
+            data-testid="enable-push-alerts-btn"
+            onClick={() => void handleEnablePush()}
+            className="w-full h-10 bg-[#0A0A0A] text-white border border-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
+          >
+            {tGuest(lang, "tracker.pushEnableBtn")}
+          </button>
+        ) : pushState === "enabling" ? (
+          <div className="w-full h-10 bg-[#F4F4F5] text-[#52525B] border border-[#D4D4D8] flex items-center justify-center font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]">
+            {tGuest(lang, "tracker.pushEnabling")}
+          </div>
+        ) : pushState === "enabled" ? (
+          <div className="w-full h-8 bg-[#F0FDF4] text-[#15803D] border border-[#86EFAC] flex items-center justify-center font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em]">
+            {tGuest(lang, "tracker.pushEnabled")}
+          </div>
+        ) : null}
+
         {orders.map((order) => {
           const stepIdx = getStepIndex(order.status);
           const etaMins = order.eta_minutes ?? null;
@@ -160,11 +272,29 @@ export function GuestOrderTracker({
                       {tGuest(lang, "tracker.queuedBusy")}
                     </span>
                   ) : null}
+                  {order.dining_mode === "dine_in" ? (
+                    <span
+                      data-testid={`order-dine-in-badge-${order.id}`}
+                      className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#DCFCE7] text-[#166534] border border-[#16A34A]"
+                    >
+                      {typeof order.dine_in_arrival_minutes === "number"
+                        ? tGuest(lang, "tracker.dineInBadge", {
+                            mins: order.dine_in_arrival_minutes,
+                          })
+                        : tGuest(lang, "tracker.dineInNoMin")}
+                    </span>
+                  ) : null}
                 </div>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#0D0D0D]">
                   {order.total_amount > 0 ? formatInr(order.total_amount) : "FREE"}
                 </span>
               </div>
+
+              {(order.tray_fee_amount ?? 0) > 0 ? (
+                <p className="text-[10px] font-semibold text-[#92400E] mb-1.5">
+                  {tGuest(lang, "tracker.trayFeeNote", { fee: order.tray_fee_amount! })}
+                </p>
+              ) : null}
 
               {showEta && etaMins != null ? (
                 <div className="mb-2 border border-[#D97706] bg-[#FFFBEB] px-2.5 py-1.5">

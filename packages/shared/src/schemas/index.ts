@@ -43,6 +43,7 @@ export const indianPhoneE164Schema = z
 // Core domain enums (aligned with Checkpoint 0B-2 PostgreSQL enums)
 export const staffRoleSchema = z.enum(["owner", "front_desk", "kitchen"]);
 export const membershipStatusSchema = z.enum(["invited", "active", "revoked"]);
+export const diningModeSchema = z.enum(["room_delivery", "dine_in"]);
 export const seasonModeSchema = z.enum(["off_season", "peak_season"]);
 export const roomStatusSchema = z.enum([
   "vacant",
@@ -179,6 +180,8 @@ export const handleQrActionInputSchema = z.discriminatedUnion("action_type", [
       department: z.literal("kitchen"),
       delivery_mode: deliveryModeSchema,
       scheduled_slot: morningSlotSchema.optional(),
+      dining_mode: diningModeSchema.optional().default("room_delivery"),
+      dine_in_arrival_minutes: z.number().int().min(0).max(180).nullable().optional(),
       note: z.string().trim().max(200).optional(),
       items: z.array(qrOrderItemSchema).min(1),
     })
@@ -604,9 +607,13 @@ const orderLineItemEditableSchema = z.strictObject({
 
 const deskOrderSummarySchema = z.strictObject({
   id: z.uuid(),
+  room_id: z.uuid().optional(),
   room_label: z.string(),
   department: orderDepartmentSchema,
   delivery_mode: deliveryModeSchema,
+  dining_mode: diningModeSchema.optional().default("room_delivery"),
+  dine_in_arrival_minutes: z.number().int().min(0).max(180).nullable().optional().default(null),
+  tray_fee_amount: z.number().nonnegative().optional().default(0),
   request_kind: z.enum(["food_order", "room_service_request", "waiter_call"]),
   note: z.string().nullable(),
   moved_from_room_label: z.string().nullable(),
@@ -630,6 +637,8 @@ const kitchenOrderCardSchema = z.strictObject({
   room_label: z.string(),
   department: z.literal("kitchen"),
   delivery_mode: deliveryModeSchema,
+  dining_mode: diningModeSchema.optional().default("room_delivery"),
+  dine_in_arrival_minutes: z.number().int().min(0).max(180).nullable().optional().default(null),
   scheduled_slot: morningSlotSchema.nullable(),
   status: orderStatusSchema,
   source: orderSourceSchema.default("guest_qr"),
@@ -737,6 +746,25 @@ export const ocrMenuItemSchema = z.strictObject({
   price: z.number().nonnegative().max(50000),
   dietary: dietaryTypeSchema,
   is_morning_preorder_eligible: z.boolean().optional().default(false),
+  service_preference: z.enum(["room_ok", "dining_preferred"]).optional(),
+  pairing_role: z
+    .enum([
+      "curry_gravy",
+      "bread_staple",
+      "rice_staple",
+      "accompaniment",
+      "breakfast_tiffin",
+      "hot_drink",
+      "cold_drink",
+      "snack_starter",
+      "complete_meal",
+      "dessert",
+      "amenity",
+      "other",
+    ])
+    .optional(),
+  ingredient_tags: z.array(z.string().trim().min(1).max(40)).optional(),
+  is_core_always_on: z.boolean().optional(),
 });
 
 export const ocrMenuResponseSchema = z.strictObject({
@@ -971,6 +999,241 @@ export const roleHomePayloadSchema = z.discriminatedUnion("role", [
   kitchenHomePayloadSchema,
 ]);
 
+// Step 7A: Floating Kitchen, Schedules, Dining Policy & Guest Alerts
+export const diningHallPolicySchema = z.enum([
+  "none",
+  "soft_nudge",
+  "tray_charge",
+  "dining_only",
+]);
+export const kitchenBoardModeSchema = z.enum(["full_menu", "todays_board"]);
+export const servicePreferenceSchema = z.enum(["room_ok", "dining_preferred"]);
+export const pairingRoleSchema = z.enum([
+  "curry_gravy",
+  "bread_staple",
+  "rice_staple",
+  "accompaniment",
+  "breakfast_tiffin",
+  "hot_drink",
+  "cold_drink",
+  "snack_starter",
+  "complete_meal",
+  "dessert",
+  "amenity",
+  "other",
+]);
+export const categoryOverrideStatusSchema = z.enum([
+  "normal",
+  "closed_today",
+  "closed_until",
+  "closed_indefinite",
+  "force_open_today",
+]);
+export const categoryEffectiveStatusSchema = z.enum([
+  "open",
+  "closed_manual",
+  "closed_long_term",
+  "closed_schedule",
+  "closed_season",
+]);
+export const guestAlertKindSchema = z.enum([
+  "food_ready_dining",
+  "order_on_the_way",
+  "item_swap_suggestion",
+  "dining_announcement",
+  "custom",
+]);
+export const guestAlertItemSchema = z.strictObject({
+  id: z.uuid(),
+  order_id: z.uuid().nullable(),
+  alert_kind: guestAlertKindSchema,
+  title: z.string(),
+  message: z.string(),
+  swap_payload: z.record(z.string(), z.unknown()).nullable().optional(),
+  guest_response: z
+    .enum(["accepted_swap", "declined_swap", "acknowledged"])
+    .nullable()
+    .optional(),
+  guest_responded_at: z.iso.datetime().nullable().optional(),
+  created_at: z.iso.datetime(),
+});
+
+export const kitchenMenuBoardPayloadSchema = z.strictObject({
+  hotel_kitchen_state: z.strictObject({
+    hotel_id: z.uuid(),
+    active_season: seasonModeSchema,
+    accepting_live_orders: z.boolean(),
+    base_prep_minutes: z.number().int().min(5).max(120),
+    kitchen_delay_minutes: z.number().int().min(0).max(180),
+    kitchen_delay_expires_at: z.iso.datetime().nullable(),
+    kitchen_board_mode: kitchenBoardModeSchema,
+    kitchen_announcement: z.string().nullable(),
+    kitchen_announcement_expires_at: z.iso.datetime().nullable(),
+    dining_hall_policy: diningHallPolicySchema,
+    room_service_tray_fee: z.number().nonnegative(),
+  }),
+  categories: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      name: z.string(),
+      sort_order: z.number().int(),
+      available_from_time: z.string().nullable(),
+      available_to_time: z.string().nullable(),
+      peak_season_only: z.boolean(),
+      override_status: categoryOverrideStatusSchema,
+      override_until: z.iso.datetime().nullable(),
+      override_reason: z.string().nullable(),
+      override_updated_by_role: staffRoleSchema.nullable(),
+      override_updated_at: z.iso.datetime().nullable(),
+      effective_status: categoryEffectiveStatusSchema,
+    }),
+  ),
+  items: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      category_id: z.uuid().nullable(),
+      category_name: z.string(),
+      name: z.string(),
+      description: z.string().nullable(),
+      price: z.number().nonnegative(),
+      dietary: dietaryTypeSchema,
+      department: orderDepartmentSchema,
+      is_available: z.boolean(),
+      off_until: z.iso.datetime().nullable(),
+      stock_remaining: z.number().int().nonnegative().nullable(),
+      is_featured_fresh: z.boolean(),
+      is_core_always_on: z.boolean(),
+      is_morning_preorder_eligible: z.boolean(),
+      force_available_until: z.iso.datetime().nullable(),
+      is_force_on_exception: z.boolean(),
+      is_effectively_available: z.boolean(),
+      hidden_reason: z.string().nullable(),
+      service_preference: servicePreferenceSchema,
+      pairing_role: pairingRoleSchema,
+      ingredient_tags: z.array(z.string()),
+    }),
+  ),
+  dynamic_ingredient_chips: z.array(
+    z.strictObject({
+      tag: z.string(),
+      count: z.number().int().nonnegative(),
+      all_off: z.boolean(),
+    }),
+  ),
+  scheduled_actions: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      target_kind: z.enum(["category", "menu_item", "ingredient", "kitchen_mode"]),
+      category_id: z.uuid().nullable(),
+      menu_item_id: z.uuid().nullable(),
+      ingredient_tag: z.string().nullable(),
+      action_type: z.enum([
+        "turn_off_today",
+        "turn_off_indefinite",
+        "turn_off_until",
+        "turn_on",
+        "set_fresh",
+        "clear_fresh",
+        "set_stock_count",
+        "night_lock_on",
+        "night_lock_off",
+      ]),
+      action_payload: z.record(z.string(), z.unknown()),
+      effective_at: z.iso.datetime(),
+      created_by_role: staffRoleSchema.nullable(),
+    }),
+  ),
+});
+
+export const roomGuestAlertReadinessSchema = z.strictObject({
+  room_id: z.uuid(),
+  room_label: z.string(),
+  push_ready: z.boolean(),
+  push_subscription_count: z.number().int().nonnegative(),
+  guest_name: z.string().nullable(),
+  guest_phone_e164: z.string().nullable(),
+});
+
+// Step 7C: Kitchen Voice-IN Parsed Action Cards
+export const kitchenVoiceActionSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("category_override"),
+    category_id: z.uuid(),
+    label: z.string(),
+    override_status: categoryOverrideStatusSchema,
+    override_until_iso: z.string().nullable().optional(),
+    effective_at_iso: z.string().nullable().optional(),
+    reason: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("item_availability"),
+    menu_item_id: z.uuid(),
+    label: z.string(),
+    is_available: z.boolean(),
+    off_duration: z.enum(["today", "until", "indefinite"]).optional(),
+    off_until_iso: z.string().nullable().optional(),
+    effective_at_iso: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("item_stock"),
+    menu_item_id: z.uuid(),
+    label: z.string(),
+    stock_remaining: z.number().int().min(0).max(200),
+    effective_at_iso: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("item_fresh"),
+    menu_item_id: z.uuid(),
+    label: z.string(),
+    is_featured_fresh: z.boolean(),
+    effective_at_iso: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("ingredient_toggle"),
+    ingredient_tag: z.string().min(1).max(40),
+    label: z.string(),
+    is_available: z.boolean(),
+    off_duration: z.enum(["today", "until", "indefinite"]).optional(),
+    off_until_iso: z.string().nullable().optional(),
+    effective_at_iso: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("kitchen_delay"),
+    label: z.string(),
+    delay_minutes: z.number().int().min(0).max(120),
+    duration_minutes: z.number().int().min(15).max(360).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("night_lock"),
+    label: z.string(),
+    accepting_live_orders: z.boolean(),
+    effective_at_iso: z.string().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("board_mode"),
+    label: z.string(),
+    kitchen_board_mode: kitchenBoardModeSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("announcement"),
+    label: z.string(),
+    message: z.string().min(1).max(240),
+    duration_minutes: z.number().int().min(15).max(1440).optional(),
+  }),
+]);
+
+export const kitchenVoiceParseResponseSchema = z.strictObject({
+  transcript: z.string(),
+  summary: z.string(),
+  actions: z.array(kitchenVoiceActionSchema),
+  source: z.enum(["gemini", "local_fallback"]).optional(),
+});
+
+export type KitchenVoiceAction = z.infer<typeof kitchenVoiceActionSchema>;
+export type KitchenVoiceParseResponse = z.infer<typeof kitchenVoiceParseResponseSchema>;
+export type KitchenMenuBoardPayload = z.infer<typeof kitchenMenuBoardPayloadSchema>;
+export type RoomGuestAlertReadiness = z.infer<typeof roomGuestAlertReadinessSchema>;
+
 // Step 3: Guest Wall QR Webapp Schemas
 export const guestPostOrderSponsorSchema = sponsorCardSchema;
 
@@ -978,6 +1241,9 @@ export const guestMenuCategorySchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
   sort_order: z.number().int(),
+  available_from_time: z.string().nullable().optional(),
+  available_to_time: z.string().nullable().optional(),
+  effective_status: categoryEffectiveStatusSchema.optional(),
 });
 
 export const guestMenuItemSchema = z.strictObject({
@@ -990,6 +1256,15 @@ export const guestMenuItemSchema = z.strictObject({
   department: orderDepartmentSchema,
   is_available: z.boolean(),
   is_morning_preorder_eligible: z.boolean(),
+  stock_remaining: z.number().int().nonnegative().nullable().optional(),
+  is_featured_fresh: z.boolean().optional(),
+  is_core_always_on: z.boolean().optional(),
+  is_force_on_exception: z.boolean().optional(),
+  hidden_reason: z.string().nullable().optional(),
+  service_preference: servicePreferenceSchema.optional(),
+  pairing_role: pairingRoleSchema.optional(),
+  ingredient_tags: z.array(z.string()).optional(),
+  custom_pairing_item_ids: z.array(z.uuid()).optional(),
 });
 
 export const guestQrReadonlyPayloadSchema = z.strictObject({
@@ -1005,6 +1280,11 @@ export const guestQrReadonlyPayloadSchema = z.strictObject({
   base_prep_minutes: z.number().int().min(5).max(120).default(20),
   kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
   kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
+  dining_hall_policy: diningHallPolicySchema.optional().default("none"),
+  room_service_tray_fee: z.number().nonnegative().optional().default(0),
+  kitchen_board_mode: kitchenBoardModeSchema.optional().default("full_menu"),
+  kitchen_announcement: z.string().nullable().optional().default(null),
+  kitchen_announcement_expires_at: z.iso.datetime().nullable().optional().default(null),
   morning_slots: z.array(morningSlotSchema),
   categories: z.array(guestMenuCategorySchema),
   items: z.array(guestMenuItemSchema),
@@ -1047,6 +1327,9 @@ export const guestOrderStatusItemSchema = z.strictObject({
   contest_resolution_note: z.string().nullable().default(null),
   scheduled_slot: morningSlotSchema.nullable(),
   total_amount: z.number().nonnegative(),
+  dining_mode: diningModeSchema.optional().default("room_delivery"),
+  dine_in_arrival_minutes: z.number().int().min(0).max(180).nullable().optional().default(null),
+  tray_fee_amount: z.number().nonnegative().optional().default(0),
   items: z.array(
     z.strictObject({
       menu_item_id: z.uuid().optional(),
@@ -1088,6 +1371,7 @@ export const guestOrderStatusResponseSchema = z.strictObject({
   kitchen_delay_minutes: z.number().int().min(0).max(180).default(0),
   kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   orders: z.array(guestOrderStatusItemSchema),
+  guest_alerts: z.array(guestAlertItemSchema).optional().default([]),
   post_order_sponsor: guestPostOrderSponsorSchema.nullable(),
 });
 
@@ -1095,6 +1379,23 @@ export const guestOrderNudgeRequestSchema = z.strictObject({
   qr_token: z.uuid(),
   qr_session_version: z.number().int().min(1),
   order_id: z.uuid(),
+});
+
+export const guestPushSubscribeRequestSchema = z.strictObject({
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  endpoint: z.string().url().max(1000),
+  p256dh: z.string().min(10).max(500),
+  auth_secret: z.string().min(6).max(200),
+  guest_phone_e164: indianPhoneE164Schema.optional(),
+  user_agent: z.string().max(300).optional(),
+});
+
+export const guestAlertRespondRequestSchema = z.strictObject({
+  qr_token: z.uuid(),
+  qr_session_version: z.number().int().min(1),
+  alert_id: z.uuid(),
+  response: z.enum(["accepted_swap", "declined_swap", "acknowledged"]),
 });
 
 export const guestOrderNudgeResponseSchema = z.strictObject({

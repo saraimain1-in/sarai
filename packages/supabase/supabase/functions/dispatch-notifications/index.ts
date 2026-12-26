@@ -1,12 +1,16 @@
 // Supabase Edge Function: dispatch-notifications
-// Drains notification_outbox (telegram_owner, fcm_owner, fcm_desk, fcm_kitchen)
+// Drains notification_outbox (telegram_owner, fcm_owner, fcm_desk, fcm_kitchen, web_push_guest)
 // with atomic FOR UPDATE SKIP LOCKED claiming, retry backoff, multi-recipient
 // data-only HIGH-priority FCM V1 wakeups, Google Service Account OAuth2 JWT
-// minting, and safe local 'release' (no retry_count increment) when unset.
+// minting, RFC 8291/8292 Web Push delivery, and safe local 'release' (no retry_count increment) when unset.
 // Also supports authenticated Owner 'test_telegram' ping from Settings.
 
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { z } from "npm:zod@4.6.7";
+import {
+  sendWebPushNotification,
+  type GuestWebPushSubscription,
+} from "./web-push.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -31,11 +35,13 @@ interface ClaimedOutboxRow {
   hotel_name: string;
   alert_id: string | null;
   order_id: string | null;
-  channel: "fcm_owner" | "telegram_owner" | "fcm_desk" | "fcm_kitchen";
+  channel: "fcm_owner" | "telegram_owner" | "fcm_desk" | "fcm_kitchen" | "web_push_guest";
   recipient_user_id: string | null;
   recipient_telegram_chat_id: string | null;
   recipient_fcm_token: string | null;
   recipient_fcm_tokens?: string[];
+  recipient_web_push_subscriptions?: GuestWebPushSubscription[];
+  guest_short_code?: string | null;
   payload: Record<string, unknown>;
   retry_count: number;
 }
@@ -318,6 +324,9 @@ Deno.serve(async (req: Request) => {
   });
 
   const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim() || "";
+  const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY")?.trim() || "";
+  const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY")?.trim() || "";
+  const vapidSubject = Deno.env.get("VAPID_SUBJECT")?.trim() || "mailto:ops@saraidesk.in";
 
   // Mode A: Owner test Telegram ping
   if (parsed.data.mode === "test_telegram") {
@@ -466,6 +475,86 @@ Deno.serve(async (req: Request) => {
           p_error: res.error ?? "TELEGRAM_ERROR",
         });
         retried += 1;
+      }
+      continue;
+    }
+
+    if (row.channel === "web_push_guest") {
+      if (!vapidPublicKey || !vapidPrivateKey) {
+        sawUnconfigured = true;
+        // Release back to 'pending' WITHOUT incrementing retry_count
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "release",
+          p_error: "WEB_PUSH_VAPID_NOT_CONFIGURED",
+        });
+        released += 1;
+        continue;
+      }
+
+      const subs = Array.isArray(row.recipient_web_push_subscriptions)
+        ? row.recipient_web_push_subscriptions
+        : [];
+      if (subs.length === 0) {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "failed",
+          p_error: "NO_GUEST_PUSH_SUBSCRIPTION",
+        });
+        failed += 1;
+        continue;
+      }
+
+      const pushPayload = {
+        title: String(row.payload.title ?? row.hotel_name),
+        message: String(row.payload.message ?? "You have a new update from the front desk."),
+        guest_alert_id: String(row.payload.guest_alert_id ?? row.id),
+        url: row.guest_short_code ? `/c/${row.guest_short_code}` : "/",
+      };
+
+      const pushResults = await Promise.all(
+        subs.map((subscription) =>
+          sendWebPushNotification({
+            subscription,
+            payload: pushPayload,
+            vapid: {
+              publicKey: vapidPublicKey,
+              privateKey: vapidPrivateKey,
+              subject: vapidSubject,
+            },
+          }),
+        ),
+      );
+
+      const goneIds = subs
+        .filter((_, idx) => pushResults[idx]?.gone)
+        .map((sub) => sub.id);
+      if (goneIds.length > 0) {
+        await adminClient.rpc("deactivate_guest_push_subscriptions", {
+          p_subscription_ids: goneIds,
+        });
+      }
+
+      const anyOk = pushResults.some((r) => r.ok);
+      if (anyOk) {
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: "sent",
+        });
+        sent += 1;
+      } else {
+        const allPermanent = pushResults.every((r) => r.permanent);
+        const firstErr = pushResults.find((r) => r.error)?.error ?? "WEB_PUSH_ERROR";
+        await adminClient.rpc("mark_notification_outbox_result", {
+          p_outbox_id: row.id,
+          p_status: allPermanent ? "failed" : "retry",
+          p_error: firstErr,
+        });
+        if (allPermanent) {
+          failed += 1;
+        } else {
+          retried += 1;
+        }
       }
       continue;
     }

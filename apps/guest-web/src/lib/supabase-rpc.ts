@@ -3,6 +3,12 @@ export type GuestRpcErrorCode =
   | "STALE_QR_SESSION"
   | "NIGHT_LOCK_ACTIVE"
   | "MENU_ITEM_OUT_OF_STOCK"
+  | "INSUFFICIENT_ITEM_STOCK"
+  | "DINING_HALL_ONLY_FOR_MEALS"
+  | "INVALID_DINING_MODE"
+  | "INVALID_DINE_IN_ARRIVAL_MINUTES"
+  | "GUEST_ALERT_NOT_FOUND"
+  | "INVALID_PUSH_SUBSCRIPTION"
   | "SLOT_AFTER_CHECKOUT_CUTOFF"
   | "MORNING_SLOT_REQUIRED"
   | "LIVE_ORDER_CANNOT_HAVE_SLOT"
@@ -68,6 +74,30 @@ const KNOWN_ERROR_MAP: Record<
   MENU_ITEM_OUT_OF_STOCK: {
     status: 409,
     message: "One or more items in your cart just went out of stock.",
+  },
+  INSUFFICIENT_ITEM_STOCK: {
+    status: 409,
+    message: "Only a few plates are left for an item in your cart. Please reduce the quantity.",
+  },
+  DINING_HALL_ONLY_FOR_MEALS: {
+    status: 400,
+    message: "Full meals are served hot in the Dining Hall only. Please choose Dine in Restaurant.",
+  },
+  INVALID_DINING_MODE: {
+    status: 400,
+    message: "Please choose Dine in Restaurant or Serve in Room.",
+  },
+  INVALID_DINE_IN_ARRIVAL_MINUTES: {
+    status: 400,
+    message: "Please select a valid arrival time.",
+  },
+  GUEST_ALERT_NOT_FOUND: {
+    status: 404,
+    message: "This hotel update is no longer active.",
+  },
+  INVALID_PUSH_SUBSCRIPTION: {
+    status: 400,
+    message: "Could not enable browser alerts on this device.",
   },
   SLOT_AFTER_CHECKOUT_CUTOFF: {
     status: 400,

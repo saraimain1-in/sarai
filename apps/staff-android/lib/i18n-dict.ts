@@ -580,7 +580,7 @@ export const STAFF_I18N = {
     "queue.reviewResolve": "REVIEW & RESOLVE →",
     "queue.setupMenuEyebrow": "SETUP · 60 SECONDS",
     "queue.setupMenuTitle": "Add Kitchen Menu",
-    "queue.setupMenuBody": "Publish the 72-item starter menu or snap a photo of your paper menu.",
+    "queue.setupMenuBody": "Add items manually or scan a photo of your paper menu.",
     "queue.setupMenuCta": "Build Menu →",
     "queue.setupStaffEyebrow": "SETUP · TEAM ACCESS",
     "queue.setupStaffTitle": "Add Your Staff",
@@ -620,7 +620,7 @@ export const STAFF_I18N = {
     "desk.stockTurnOnOut": "{{count}} OUT · TURN ALL BACK ON",
 
     // Menu Screen & Staff Screen & QR Card & Auth Helpers
-    "menu.eyebrow": "FAST MENU BUILDER",
+    "menu.eyebrow": "KITCHEN & ROOM MENU",
     "menu.ocrSnap": "SNAP PAPER MENU (PHOTO)",
     "menu.ocrAddMore": "+ ADD MENU PAGES (PHOTO)",
     "menu.catalogBtn": "72-ITEM CATALOG",
@@ -1329,7 +1329,7 @@ export const STAFF_I18N = {
     "queue.reviewResolve": "देखें और हल करें →",
     "queue.setupMenuEyebrow": "सेटअप · 60 सेकंड",
     "queue.setupMenuTitle": "किचन मेन्यू जोड़ें",
-    "queue.setupMenuBody": "72-आइटम वाला तैयार मेन्यू पब्लिश करें या कागज़ वाले मेन्यू की फोटो डालें।",
+    "queue.setupMenuBody": "मैन्युअल आइटम जोड़ें या अपने पेपर मेन्यू की फोटो स्कैन करें।",
     "queue.setupMenuCta": "मेन्यू बनाएं →",
     "queue.setupStaffEyebrow": "सेटअप · टीम एक्सेस",
     "queue.setupStaffTitle": "अपना स्टाफ जोड़ें",

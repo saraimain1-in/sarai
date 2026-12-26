@@ -149,7 +149,7 @@ export async function extractMenuFromPhoto(input: {
         code: serverBody?.code ?? "OCR_NOT_CONFIGURED",
         message:
           serverBody?.message ??
-          "Paper menu OCR requires GEMINI_API_KEY in Supabase Edge Function secrets. Use the 72-item Starter Catalog for instant setup.",
+          "Paper menu OCR requires GEMINI_API_KEY in Supabase Edge Function secrets. You can still add items manually.",
       };
     }
     if (ctx?.status === 413 || serverBody?.code === "PAYLOAD_TOO_LARGE") {

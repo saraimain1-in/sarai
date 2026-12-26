@@ -37,6 +37,13 @@ const config: ExpoConfig = {
     "expo-font",
     "expo-secure-store",
     "expo-sharing",
+    [
+      "expo-audio",
+      {
+        microphonePermission:
+          "Allow Sarai Desk to record short voice updates for kitchen menu availability.",
+      },
+    ],
     "./plugins/withSaraiAlarm",
   ],
   experiments: {

@@ -36,6 +36,7 @@ import {
 } from "@sarai/shared";
 import { AlertQuickSettingsModal } from "../../components/AlertQuickSettingsModal";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { DeskGuestAlertModal } from "../../components/DeskGuestAlertModal";
 import { HotelCheckinQrModal } from "../../components/HotelCheckinQrModal";
 import { KitchenDelayModal } from "../../components/KitchenDelayModal";
 import { LanguageToggle } from "../../components/LanguageToggle";
@@ -86,6 +87,11 @@ export default function FrontDeskHomeScreen() {
   const [checkinQrOpen, setCheckinQrOpen] = useState(false);
   const [delayModalOpen, setDelayModalOpen] = useState(false);
   const [moreOrderTarget, setMoreOrderTarget] = useState<OrderActionsTarget | null>(null);
+  const [guestAlertTarget, setGuestAlertTarget] = useState<{
+    roomId: string;
+    roomLabel: string;
+    orderId: string;
+  } | null>(null);
   const [gridContainerWidth, setGridContainerWidth] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -767,6 +773,13 @@ export default function FrontDeskHomeScreen() {
                       ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
                       : ""}
                   </Text>
+                  {ord.dining_mode === "dine_in" ? (
+                    <Text style={[styles.heldTag, { backgroundColor: "#DCFCE7", color: "#166534" }]}>
+                      {typeof ord.dine_in_arrival_minutes === "number"
+                        ? `DINE IN · ${ord.dine_in_arrival_minutes} MIN`
+                        : "DINING HALL"}
+                    </Text>
+                  ) : null}
                   {ord.source === "staff_manual" ? (
                     <Text style={[styles.heldTag, { backgroundColor: "#F4F4F5", color: SARAI_COLORS.inkPrimary }]}>
                       {t("manual.badge")}
@@ -802,6 +815,20 @@ export default function FrontDeskHomeScreen() {
                     <Check size={13} color="#FFFFFF" />
                     <Text style={styles.doneBtnText}>{t("desk.done")}</Text>
                   </Pressable>
+                  {ord.room_id ? (
+                    <Pressable
+                      onPress={() =>
+                        setGuestAlertTarget({
+                          roomId: ord.room_id!,
+                          roomLabel: ord.room_label,
+                          orderId: ord.id,
+                        })
+                      }
+                      style={[styles.oosMiniBtn, { borderColor: "#0A0A0A", backgroundColor: "#FEF3C7" }]}
+                    >
+                      <Text style={[styles.oosMiniBtnText, { color: "#92400E" }]}>ALERT</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() =>
                       setMoreOrderTarget({
@@ -895,6 +922,16 @@ export default function FrontDeskHomeScreen() {
         order={moreOrderTarget}
         onUpdated={loadDesk}
         onClose={() => setMoreOrderTarget(null)}
+      />
+
+      <DeskGuestAlertModal
+        visible={Boolean(guestAlertTarget)}
+        hotelId={hotelId}
+        roomId={guestAlertTarget?.roomId ?? null}
+        roomLabel={guestAlertTarget?.roomLabel ?? ""}
+        orderId={guestAlertTarget?.orderId ?? null}
+        onClose={() => setGuestAlertTarget(null)}
+        onSent={(summary) => setSyncToast(summary)}
       />
     </SafeAreaView>
   );

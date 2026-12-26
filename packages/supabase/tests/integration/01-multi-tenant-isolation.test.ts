@@ -44,12 +44,15 @@ describe("01 — Multi-Tenant Isolation & DPDP platform_guests Vault", () => {
     expect(orderRes.error).toBeNull();
 
     // Seed a booking in Hotel B
+    const dayAfterTomorrow = new Date(Date.now() + 5.5 * 60 * 60 * 1000 + 2 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
     const bookingRes = await env.frontDeskB.client.rpc("create_booking", {
       p_hotel_id: env.hotelB.hotelId,
       p_guest_name: "Hotel B Future Guest",
       p_guest_phone_e164: "+919899119999",
       p_check_in_date: tomorrowIstDate(),
-      p_planned_checkout_date: tomorrowIstDate(),
+      p_planned_checkout_date: dayAfterTomorrow,
       p_quoted_tariff: 2500,
       p_advance_paid: 1000,
       p_advance_payment_mode: "upi",

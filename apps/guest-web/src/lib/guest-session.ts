@@ -15,6 +15,47 @@ export type GuestOrderContestStatus =
   | "resolved_cancelled"
   | "resolved_kept";
 export type GuestRequestKind = "food_order" | "room_service_request" | "waiter_call";
+export type GuestDiningHallPolicy = "none" | "soft_nudge" | "tray_charge" | "dining_only";
+export type GuestDiningMode = "room_delivery" | "dine_in";
+export type GuestKitchenBoardMode = "full_menu" | "todays_board";
+export type GuestCategoryEffectiveStatus =
+  | "open"
+  | "closed_manual"
+  | "closed_long_term"
+  | "closed_schedule"
+  | "closed_season";
+export type GuestPairingRole =
+  | "curry_gravy"
+  | "bread_staple"
+  | "rice_staple"
+  | "accompaniment"
+  | "breakfast_tiffin"
+  | "hot_drink"
+  | "cold_drink"
+  | "snack_starter"
+  | "complete_meal"
+  | "dessert"
+  | "amenity"
+  | "other";
+export type GuestServicePreference = "room_ok" | "dining_preferred";
+export type GuestAlertKind =
+  | "food_ready_dining"
+  | "order_on_the_way"
+  | "item_swap_suggestion"
+  | "dining_announcement"
+  | "custom";
+
+export interface GuestAlertItemDto {
+  id: string;
+  order_id: string | null;
+  alert_kind: GuestAlertKind;
+  title: string;
+  message: string;
+  swap_payload?: Record<string, unknown> | null;
+  guest_response?: "accepted_swap" | "declined_swap" | "acknowledged" | null;
+  guest_responded_at?: string | null;
+  created_at: string;
+}
 
 export interface GuestPostOrderSponsorDto {
   campaign_id: string;
@@ -28,6 +69,9 @@ export interface GuestMenuCategoryDto {
   id: string;
   name: string;
   sort_order: number;
+  available_from_time?: string | null;
+  available_to_time?: string | null;
+  effective_status?: GuestCategoryEffectiveStatus;
 }
 
 export interface GuestMenuItemDto {
@@ -40,6 +84,15 @@ export interface GuestMenuItemDto {
   department: GuestDepartment;
   is_available: boolean;
   is_morning_preorder_eligible: boolean;
+  stock_remaining?: number | null;
+  is_featured_fresh?: boolean;
+  is_core_always_on?: boolean;
+  is_force_on_exception?: boolean;
+  hidden_reason?: string | null;
+  service_preference?: GuestServicePreference;
+  pairing_role?: GuestPairingRole;
+  ingredient_tags?: string[];
+  custom_pairing_item_ids?: string[];
 }
 
 export interface RemovedOrderItemDto {
@@ -61,6 +114,11 @@ export interface GuestQrReadonlyDto {
   base_prep_minutes?: number;
   kitchen_delay_minutes?: number;
   kitchen_delay_expires_at?: string | null;
+  dining_hall_policy?: GuestDiningHallPolicy;
+  room_service_tray_fee?: number;
+  kitchen_board_mode?: GuestKitchenBoardMode;
+  kitchen_announcement?: string | null;
+  kitchen_announcement_expires_at?: string | null;
   reception_phone: string | null;
   wifi_ssid: string | null;
   checkout_cutoff_time: string;
@@ -82,6 +140,9 @@ export interface GuestOrderStatusItemDto {
   contest_resolution_note?: string | null;
   scheduled_slot: string | null;
   total_amount: number;
+  dining_mode?: GuestDiningMode;
+  dine_in_arrival_minutes?: number | null;
+  tray_fee_amount?: number;
   eta_minutes?: number | null;
   estimated_ready_at?: string | null;
   is_held?: boolean;
@@ -108,6 +169,7 @@ export interface GuestOrderStatusResponseDto {
   kitchen_delay_minutes?: number;
   kitchen_delay_expires_at?: string | null;
   orders: GuestOrderStatusItemDto[];
+  guest_alerts?: GuestAlertItemDto[];
   post_order_sponsor: GuestPostOrderSponsorDto | null;
 }
 
@@ -362,4 +424,43 @@ export function safeUuid(): string {
     const v = c === "x" ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
+}
+
+export function playGuestAlertChime(): void {
+  if (typeof window === "undefined") return;
+  try {
+    navigator.vibrate?.([120, 60, 120]);
+  } catch {
+    // Ignore vibration denial
+  }
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, start: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + dur);
+    };
+    playTone(660, 0, 0.16);
+    playTone(880, 0.18, 0.22);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 600);
+  } catch {
+    // Ignore autoplay restrictions or headless environments
+  }
+}
+
+export function formatTime24To12Short(hhmm: string): string {
+  return formatTime24To12(hhmm);
 }

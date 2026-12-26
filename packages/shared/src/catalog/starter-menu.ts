@@ -1,3 +1,9 @@
+import {
+  inferMenuItemMetadata,
+  type PairingRole,
+  type ServicePreference,
+} from "./pairing-engine";
+
 export interface StarterMenuItem {
   category: string;
   department: "kitchen" | "room_service";
@@ -6,7 +12,16 @@ export interface StarterMenuItem {
   dietary: "veg" | "non_veg" | "egg";
   isMorningPreorderEligible: boolean;
   sortOrder: number;
+  servicePreference: ServicePreference;
+  pairingRole: PairingRole;
+  ingredientTags: string[];
+  isCoreAlwaysOn: boolean;
 }
+
+type RawStarterMenuItem = Omit<
+  StarterMenuItem,
+  "servicePreference" | "pairingRole" | "ingredientTags" | "isCoreAlwaysOn"
+>;
 
 export const STARTER_MENU_CATEGORIES = [
   "Tea, Coffee & Hot Drinks",
@@ -19,7 +34,7 @@ export const STARTER_MENU_CATEGORIES = [
   "Room Service & Amenities",
 ] as const;
 
-export const HILL_STATION_STARTER_CATALOG: StarterMenuItem[] = [
+const RAW_HILL_STATION_STARTER_CATALOG: RawStarterMenuItem[] = [
   // Tea, Coffee & Hot Drinks (8 kitchen)
   { category: "Tea, Coffee & Hot Drinks", department: "kitchen", name: "Masala Chai", defaultPrice: 40, dietary: "veg", isMorningPreorderEligible: true, sortOrder: 1 },
   { category: "Tea, Coffee & Hot Drinks", department: "kitchen", name: "Adrak Kulhad Chai", defaultPrice: 50, dietary: "veg", isMorningPreorderEligible: true, sortOrder: 2 },
@@ -89,14 +104,15 @@ export const HILL_STATION_STARTER_CATALOG: StarterMenuItem[] = [
   { category: "Breads & Rice", department: "kitchen", name: "Veg Pulao", defaultPrice: 180, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 68 },
   { category: "Breads & Rice", department: "kitchen", name: "Dal Khichdi (Desi Ghee)", defaultPrice: 190, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 69 },
   { category: "Breads & Rice", department: "kitchen", name: "Boondi Raita", defaultPrice: 90, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 70 },
+  { category: "Breads & Rice", department: "kitchen", name: "Green Salad", defaultPrice: 70, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 71 },
 
   // Indo-Chinese (6 kitchen)
-  { category: "Indo-Chinese", department: "kitchen", name: "Veg Hakka Noodles", defaultPrice: 160, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 71 },
-  { category: "Indo-Chinese", department: "kitchen", name: "Veg Fried Rice", defaultPrice: 160, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 72 },
-  { category: "Indo-Chinese", department: "kitchen", name: "Chilli Paneer (Dry/Gravy)", defaultPrice: 250, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 73 },
-  { category: "Indo-Chinese", department: "kitchen", name: "Honey Chilli Potato", defaultPrice: 180, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 74 },
-  { category: "Indo-Chinese", department: "kitchen", name: "Veg Manchurian", defaultPrice: 210, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 75 },
-  { category: "Indo-Chinese", department: "kitchen", name: "Steamed Veg Momos (8 pcs)", defaultPrice: 130, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 76 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Veg Hakka Noodles", defaultPrice: 160, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 72 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Veg Fried Rice", defaultPrice: 160, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 73 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Chilli Paneer (Dry/Gravy)", defaultPrice: 250, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 74 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Honey Chilli Potato", defaultPrice: 180, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 75 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Veg Manchurian", defaultPrice: 210, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 76 },
+  { category: "Indo-Chinese", department: "kitchen", name: "Steamed Veg Momos (8 pcs)", defaultPrice: 130, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 77 },
 
   // Room Service & Hill-Station Amenities (8 room_service — routed to Front Desk ONLY)
   { category: "Room Service & Amenities", department: "room_service", name: "Room Heater (Per Night)", defaultPrice: 300, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 81 },
@@ -108,3 +124,16 @@ export const HILL_STATION_STARTER_CATALOG: StarterMenuItem[] = [
   { category: "Room Service & Amenities", department: "room_service", name: "Extra Bath Towel", defaultPrice: 0, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 87 },
   { category: "Room Service & Amenities", department: "room_service", name: "Housekeeping / Room Clean", defaultPrice: 0, dietary: "veg", isMorningPreorderEligible: false, sortOrder: 88 },
 ];
+
+export const HILL_STATION_STARTER_CATALOG: StarterMenuItem[] = RAW_HILL_STATION_STARTER_CATALOG.map(
+  (item) => {
+    const inferred = inferMenuItemMetadata(item.name, item.category, item.department);
+    return {
+      ...item,
+      servicePreference: inferred.service_preference,
+      pairingRole: inferred.pairing_role,
+      ingredientTags: inferred.ingredient_tags,
+      isCoreAlwaysOn: inferred.is_core_always_on,
+    };
+  },
+);

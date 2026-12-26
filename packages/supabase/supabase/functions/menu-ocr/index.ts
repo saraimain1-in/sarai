@@ -28,6 +28,16 @@ const ocrItemSchema = z.strictObject({
   price: z.number().nonnegative().max(50000),
   dietary: z.enum(["veg", "non_veg", "egg"]),
   is_morning_preorder_eligible: z.boolean().optional().default(false),
+  service_preference: z.enum(["room_ok", "dining_preferred"]).optional(),
+  pairing_role: z
+    .enum([
+      "curry_gravy", "bread_staple", "rice_staple", "accompaniment",
+      "breakfast_tiffin", "hot_drink", "cold_drink", "snack_starter",
+      "complete_meal", "dessert", "amenity", "other",
+    ])
+    .optional(),
+  ingredient_tags: z.array(z.string().trim().min(1).max(40)).optional(),
+  is_core_always_on: z.boolean().optional(),
 });
 
 const ocrResponseSchema = z.strictObject({
@@ -48,6 +58,17 @@ const OCR_RESPONSE_JSON_SCHEMA = {
           price: { type: "number" },
           dietary: { type: "string", enum: ["veg", "non_veg", "egg"] },
           is_morning_preorder_eligible: { type: "boolean" },
+          service_preference: { type: "string", enum: ["room_ok", "dining_preferred"] },
+          pairing_role: {
+            type: "string",
+            enum: [
+              "curry_gravy", "bread_staple", "rice_staple", "accompaniment",
+              "breakfast_tiffin", "hot_drink", "cold_drink", "snack_starter",
+              "complete_meal", "dessert", "amenity", "other",
+            ],
+          },
+          ingredient_tags: { type: "array", items: { type: "string" } },
+          is_core_always_on: { type: "boolean" },
         },
         required: ["category", "department", "name", "price", "dietary"],
       },
@@ -121,6 +142,27 @@ function normalizeRawOcrPayload(raw: unknown): { items: unknown[] } {
       price: normalizePrice(entry.price),
       dietary: normalizeDietary(entry.dietary),
       is_morning_preorder_eligible: Boolean(entry.is_morning_preorder_eligible),
+      service_preference:
+        entry.service_preference === "dining_preferred" || entry.service_preference === "room_ok"
+          ? entry.service_preference
+          : undefined,
+      pairing_role:
+        typeof entry.pairing_role === "string" &&
+        [
+          "curry_gravy", "bread_staple", "rice_staple", "accompaniment",
+          "breakfast_tiffin", "hot_drink", "cold_drink", "snack_starter",
+          "complete_meal", "dessert", "amenity", "other",
+        ].includes(entry.pairing_role)
+          ? entry.pairing_role
+          : undefined,
+      ingredient_tags: Array.isArray(entry.ingredient_tags)
+        ? entry.ingredient_tags
+            .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+            .map((t) => t.trim().toLowerCase().slice(0, 40))
+            .slice(0, 8)
+        : undefined,
+      is_core_always_on:
+        typeof entry.is_core_always_on === "boolean" ? entry.is_core_always_on : undefined,
     }))
     .filter((entry) => entry.name.length > 0);
 
@@ -212,7 +254,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(503, {
       code: "OCR_NOT_CONFIGURED",
       message:
-        "GEMINI_API_KEY is not configured in this local environment. Use the 72-item Starter Catalog or set GEMINI_API_KEY to enable paper menu scanning.",
+        "GEMINI_API_KEY is not configured in this local environment. Add items manually or set GEMINI_API_KEY to enable paper menu scanning.",
     });
   }
 
@@ -220,10 +262,12 @@ Deno.serve(async (req: Request) => {
   const ai = new GoogleGenAI({ apiKey });
 
   const prompt = [
-    "Extract every readable menu item from this Indian hotel room-service / restaurant menu photo.",
-    "Return strictly JSON matching: {\"items\":[{\"category\":\"...\",\"department\":\"kitchen\"|\"room_service\",\"name\":\"...\",\"price\":120,\"dietary\":\"veg\"|\"non_veg\"|\"egg\",\"is_morning_preorder_eligible\":false}]}.",
+    "Extract every readable menu item from this Indian hotel room-service / restaurant menu photo (North, South, Coastal, or Indo-Chinese).",
+    "Return strictly JSON matching: {\"items\":[{\"category\":\"...\",\"department\":\"kitchen\"|\"room_service\",\"name\":\"...\",\"price\":120,\"dietary\":\"veg\"|\"non_veg\"|\"egg\",\"is_morning_preorder_eligible\":false,\"service_preference\":\"room_ok\"|\"dining_preferred\",\"pairing_role\":\"curry_gravy\"|\"bread_staple\"|\"rice_staple\"|\"accompaniment\"|\"breakfast_tiffin\"|\"hot_drink\"|\"cold_drink\"|\"snack_starter\"|\"complete_meal\"|\"dessert\"|\"amenity\"|\"other\",\"ingredient_tags\":[\"paneer\"],\"is_core_always_on\":false}]}.",
     "Classify food/tea/coffee/beverages as department=\"kitchen\".",
     "Classify blankets, heaters, quilts, towels, water bottles, or housekeeping items as department=\"room_service\".",
+    "Tag full meals (curries, dal, thali, sadya, dosa, appam, parotta, rice) as dining_preferred; tag tea/coffee/snacks/soups/amenities as room_ok.",
+    "Include key ingredient_tags like mutton, chicken, fish, pork, paneer, egg, tandoor, dal, dosa_tiffin when relevant.",
     "Set price as a number in INR (0 if complimentary). Never include markdown fences or commentary.",
   ].join(" ");
 

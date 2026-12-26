@@ -30,6 +30,11 @@ interface MemberRow {
   invited_phone_e164: string | null;
 }
 
+function generateRandomPin(): string {
+  const n = Math.floor(1000 + Math.random() * 9000);
+  return String(n);
+}
+
 export default function StaffSettingsScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -54,14 +59,15 @@ export default function StaffSettingsScreen() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<"front_desk" | "kitchen" | "owner">("front_desk");
+  const [role, setRole] = useState<"front_desk" | "kitchen" | "owner">("kitchen");
   const [issuedCode, setIssuedCode] = useState<{
     memberName: string;
+    role: string;
     code: string;
     pin: string;
     phone: string | null;
   } | null>(null);
-  const [pinDraft, setPinDraft] = useState("2580");
+  const [pinDraft, setPinDraft] = useState<string>(() => generateRandomPin());
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -91,20 +97,59 @@ export default function StaffSettingsScreen() {
       return;
     }
 
-    const { error } = await supabase.rpc("manage_hotel_membership", {
+    const displayName = name.trim() || role.replace("_", " ");
+    const cleanPin = pinDraft.replace(/\D/g, "").slice(0, 4);
+    if (role !== "owner" && cleanPin.length !== 4) {
+      setErr("Enter a 4-digit daily PIN.");
+      return;
+    }
+
+    const { data: inviteData, error } = await supabase.rpc("manage_hotel_membership", {
       p_hotel_id: activeHotelId,
       p_action: "invite",
       p_role: role,
       p_phone_e164: phoneE164,
-      p_display_name: name.trim() || role,
+      p_display_name: displayName,
     });
     if (error) {
       setErr(error.message);
       return;
     }
+
+    const membershipId = (inviteData as unknown as { membership_id?: string })?.membership_id;
+    // 1-step Kitchen & Front Desk setup: auto-generate 15-min pairing code + daily PIN immediately!
+    if (role !== "owner" && membershipId) {
+      const [pairRes, pinRes] = await Promise.all([
+        supabase.rpc("create_device_pairing_code", {
+          p_hotel_id: activeHotelId,
+          p_membership_id: membershipId,
+        }),
+        supabase.rpc("set_staff_daily_pin", {
+          p_hotel_id: activeHotelId,
+          p_membership_id: membershipId,
+          p_pin: cleanPin,
+        }),
+      ]);
+      if (pairRes.error || pinRes.error || !pairRes.data) {
+        setErr(pairRes.error?.message ?? pinRes.error?.message ?? "Added staff, tap key icon to generate pairing code.");
+      } else {
+        const code = (pairRes.data as unknown as { pairing_code: string }).pairing_code;
+        setIssuedCode({
+          memberName: displayName,
+          role,
+          code,
+          pin: cleanPin,
+          phone: phoneE164,
+        });
+        setPinDraft(generateRandomPin());
+        setMsg(`Ready! Share the code & PIN below with ${displayName}.`);
+      }
+    } else {
+      setMsg(`Added ${role.replace("_", " ")} (${phoneE164}). Phone auto-whitelisted.`);
+    }
+
     setName("");
     setPhone("");
-    setMsg(`Added ${role.replace("_", " ")} (${phoneE164}). Phone auto-whitelisted.`);
     await loadMembers();
   };
 
@@ -141,10 +186,12 @@ export default function StaffSettingsScreen() {
     const code = (pairRes.data as unknown as { pairing_code: string }).pairing_code;
     setIssuedCode({
       memberName: m.display_name || m.role,
+      role: m.role,
       code,
       pin: cleanPin,
       phone: m.staff_phone_e164 ?? m.invited_phone_e164,
     });
+    setPinDraft(generateRandomPin());
     setMsg("15-min pairing code & 4-digit PIN generated.");
   };
 
@@ -208,7 +255,9 @@ export default function StaffSettingsScreen() {
             keyboardType="phone-pad"
           />
           <Pressable onPress={() => void handleInvite()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>{t("staff.addMemberBtn")}</Text>
+            <Text style={styles.primaryBtnText}>
+              {role === "owner" ? t("staff.addMemberBtn") : "ADD & GET PAIRING CODE →"}
+            </Text>
           </Pressable>
         </View>
 
@@ -216,10 +265,14 @@ export default function StaffSettingsScreen() {
         {issuedCode ? (
           <View style={styles.issuedBox}>
             <Text style={styles.issuedEyebrow}>
-              PAIRING CREDENTIALS · {issuedCode.memberName.toUpperCase()} (15 MIN)
+              PAIRING CREDENTIALS · {issuedCode.memberName.toUpperCase()} ({issuedCode.role.replace("_", " ").toUpperCase()} · 15 MIN)
             </Text>
             <Text style={styles.issuedCode}>
               CODE: {issuedCode.code}  ·  PIN: {issuedCode.pin}
+            </Text>
+            <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: "#52525B", marginTop: 6 }}>
+              1. Open Sarai Desk on their phone → tap Pair Staff Device.{"\n"}
+              2. Enter Code {issuedCode.code}, then set daily PIN {issuedCode.pin}.
             </Text>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
               <Pressable

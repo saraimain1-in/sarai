@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,28 +10,20 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Camera, Check, Plus, X } from "lucide-react-native";
 import {
-  Camera,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  RefreshCw,
-  X,
-} from "lucide-react-native";
-import {
-  HILL_STATION_STARTER_CATALOG,
   SARAI_COLORS,
   SARAI_RADIUS,
-  STARTER_MENU_CATEGORIES,
+  inferMenuItemMetadata,
 } from "@sarai/shared";
 import { DietaryBadge } from "../../components/DietaryBadge";
+import { KitchenMenuBoard } from "../../components/KitchenMenuBoard";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
 import { extractMenuFromPhotos, mergeOcrMenuItems } from "../../lib/menu-ocr";
 import { supabase } from "../../lib/supabase";
 
-interface DraftMenuItem {
+interface ScannedDraftItem {
   key: string;
   selected: boolean;
   category: string;
@@ -43,121 +35,24 @@ interface DraftMenuItem {
   sortOrder: number;
 }
 
-interface PublishedMenuItem {
-  id: string;
-  name: string;
-  category: string;
-  price: number;
-  dietary: "veg" | "non_veg" | "egg";
-  department: "kitchen" | "room_service";
-  is_available: boolean;
-  is_morning_preorder_eligible: boolean;
-}
-
-interface CategoryStripProps {
-  categories: string[];
-  selected: string;
-  totalCount: number;
-  onSelect: (category: string) => void;
-}
-
-function CategoryStrip({
-  categories,
-  selected,
-  totalCount,
-  onSelect,
-}: CategoryStripProps) {
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const scrollXRef = useRef(0);
-
-  const slideBy = (delta: number) => {
-    const nextX = Math.max(0, scrollXRef.current + delta);
-    scrollXRef.current = nextX;
-    scrollRef.current?.scrollTo({ x: nextX, animated: true });
-  };
-
-  return (
-    <View style={styles.catStripRow}>
-      <Pressable
-        accessibilityLabel="Scroll categories left"
-        onPress={() => slideBy(-180)}
-        style={styles.catNavBtn}
-      >
-        <ChevronLeft size={14} color={SARAI_COLORS.inkPrimary} />
-      </Pressable>
-
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={(e) => {
-          scrollXRef.current = e.nativeEvent.contentOffset.x;
-        }}
-        style={styles.catScroll}
-        contentContainerStyle={styles.catScrollContent}
-      >
-        {categories.map((cat) => (
-          <Pressable
-            key={cat}
-            onPress={() => onSelect(cat)}
-            style={[
-              styles.catPill,
-              selected === cat && styles.catPillActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.catPillText,
-                selected === cat && styles.catPillTextActive,
-              ]}
-            >
-              {cat === "ALL" ? `ALL (${totalCount})` : cat}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      <Pressable
-        accessibilityLabel="Scroll categories right"
-        onPress={() => slideBy(180)}
-        style={styles.catNavBtn}
-      >
-        <ChevronRight size={14} color={SARAI_COLORS.inkPrimary} />
-      </Pressable>
-    </View>
-  );
-}
-
-function buildStarterDrafts(): DraftMenuItem[] {
-  return HILL_STATION_STARTER_CATALOG.map((item, idx) => ({
-    key: `starter-${idx}`,
-    selected: true,
-    category: item.category,
-    department: item.department,
-    name: item.name,
-    price: String(item.defaultPrice),
-    dietary: item.dietary,
-    isMorningPreorderEligible: item.isMorningPreorderEligible,
-    sortOrder: item.sortOrder,
-  }));
-}
-
 export default function OwnerMenuScreen() {
   const { activeHotelId } = useAppContext();
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<"builder" | "live">("builder");
-  const [drafts, setDrafts] = useState<DraftMenuItem[]>(buildStarterDrafts);
-  const [draftSource, setDraftSource] = useState<"starter" | "ocr">("starter");
-  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
-  const [liveCategory, setLiveCategory] = useState<string>("ALL");
-  const [published, setPublished] = useState<PublishedMenuItem[]>([]);
-  const [livePriceDrafts, setLivePriceDrafts] = useState<Record<string, string>>({});
-  const [savingPriceId, setSavingPriceId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"kitchen" | "room_service">("kitchen");
+  const [kitchenCount, setKitchenCount] = useState(0);
+  const [roomCount, setRoomCount] = useState(0);
+  const [kitchenCategories, setKitchenCategories] = useState<string[]>([]);
+  const [roomCategories, setRoomCategories] = useState<string[]>([]);
+  const [boardRefreshSignal, setBoardRefreshSignal] = useState(0);
+
+  // Scanned paper menu review queue (shown ONLY after scanning a photo)
+  const [scannedDrafts, setScannedDrafts] = useState<ScannedDraftItem[]>([]);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+
+  // Inline manual item form
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPrice, setNewPrice] = useState("");
@@ -166,87 +61,56 @@ export default function OwnerMenuScreen() {
   const [newDietary, setNewDietary] = useState<"veg" | "non_veg" | "egg">("veg");
   const [newMorning, setNewMorning] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
+
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadPublished = useCallback(async () => {
+  const loadCounts = useCallback(async () => {
     if (!activeHotelId) return;
     const { data } = await supabase
       .from("menu_items")
-      .select(
-        "id, name, price, dietary, department, is_available, is_morning_preorder_eligible, menu_categories(name)",
-      )
-      .eq("hotel_id", activeHotelId)
-      .order("sort_order", { ascending: true });
+      .select("department, menu_categories(name)")
+      .eq("hotel_id", activeHotelId);
 
-    const rows = (data ?? []).map((row) => {
+    let kCount = 0;
+    let rCount = 0;
+    const kCats = new Set<string>();
+    const rCats = new Set<string>();
+
+    for (const row of data ?? []) {
       const catRel = row.menu_categories as
         | { name?: string | null }
         | { name?: string | null }[]
         | null;
-      const categoryName = Array.isArray(catRel)
-        ? catRel[0]?.name ?? "General"
-        : catRel?.name ?? "General";
-      return {
-        id: row.id,
-        name: row.name,
-        category: categoryName,
-        price: Number(row.price),
-        dietary: row.dietary,
-        department: row.department,
-        is_available: row.is_available,
-        is_morning_preorder_eligible: row.is_morning_preorder_eligible,
-      } satisfies PublishedMenuItem;
-    });
+      const catName = Array.isArray(catRel)
+        ? catRel[0]?.name ?? ""
+        : catRel?.name ?? "";
 
-    setPublished(rows);
-    const nextPriceDrafts: Record<string, string> = {};
-    for (const item of rows) {
-      nextPriceDrafts[item.id] = String(item.price);
+      if (row.department === "room_service") {
+        rCount += 1;
+        if (catName) rCats.add(catName);
+      } else {
+        kCount += 1;
+        if (catName) kCats.add(catName);
+      }
     }
-    setLivePriceDrafts(nextPriceDrafts);
+
+    setKitchenCount(kCount);
+    setRoomCount(rCount);
+    setKitchenCategories(Array.from(kCats));
+    setRoomCategories(Array.from(rCats));
   }, [activeHotelId]);
 
   useEffect(() => {
-    void loadPublished();
-  }, [loadPublished]);
+    void loadCounts();
+  }, [loadCounts, boardRefreshSignal]);
 
-  const categories = useMemo(() => {
-    const dynamic = Array.from(new Set(drafts.map((d) => d.category)));
-    const ordered = STARTER_MENU_CATEGORIES.filter((c) => dynamic.includes(c));
-    const extras = dynamic.filter(
-      (c) => !(STARTER_MENU_CATEGORIES as readonly string[]).includes(c),
-    );
-    return ["ALL", ...ordered, ...extras];
-  }, [drafts]);
+  const activeCategories =
+    newDepartment === "room_service" ? roomCategories : kitchenCategories;
 
-  const liveCategories = useMemo(() => {
-    const dynamic = Array.from(new Set(published.map((d) => d.category)));
-    const ordered = STARTER_MENU_CATEGORIES.filter((c) => dynamic.includes(c));
-    const extras = dynamic.filter(
-      (c) => !(STARTER_MENU_CATEGORIES as readonly string[]).includes(c),
-    );
-    return ["ALL", ...ordered, ...extras];
-  }, [published]);
+  const selectedScanCount = scannedDrafts.filter((d) => d.selected).length;
 
-  const visibleDrafts = useMemo(() => {
-    if (selectedCategory === "ALL") return drafts;
-    return drafts.filter((d) => d.category === selectedCategory);
-  }, [drafts, selectedCategory]);
-
-  const visiblePublished = useMemo(() => {
-    if (liveCategory === "ALL") return published;
-    return published.filter((d) => d.category === liveCategory);
-  }, [published, liveCategory]);
-
-  const activeTabCategories = useMemo(
-    () => (tab === "builder" ? categories : liveCategories).filter((c) => c !== "ALL"),
-    [categories, liveCategories, tab],
-  );
-
-  const selectedCount = drafts.filter((d) => d.selected).length;
-
-  const handleSnapPaperMenu = async () => {
+  const handleScanMenu = async () => {
     if (!activeHotelId) return;
     setErrorMessage(null);
     setStatusMessage(null);
@@ -256,7 +120,7 @@ export default function OwnerMenuScreen() {
       allowsMultipleSelection: true,
       selectionLimit: 8,
       base64: true,
-      quality: 0.7, // Refinement 3: compressed payload for OCR Edge Function
+      quality: 0.7,
     });
 
     if (pickerRes.canceled) {
@@ -302,21 +166,18 @@ export default function OwnerMenuScreen() {
         return;
       }
 
-      const existingOcrItems =
-        draftSource === "ocr"
-          ? drafts.map((d) => ({
-              category: d.category,
-              department: d.department,
-              name: d.name,
-              price: Math.max(0, Number.parseFloat(d.price) || 0),
-              dietary: d.dietary,
-              is_morning_preorder_eligible: d.isMorningPreorderEligible,
-            }))
-          : [];
+      const existingOcrItems = scannedDrafts.map((d) => ({
+        category: d.category,
+        department: d.department,
+        name: d.name,
+        price: Math.max(0, Number.parseFloat(d.price) || 0),
+        dietary: d.dietary,
+        is_morning_preorder_eligible: d.isMorningPreorderEligible,
+      }));
 
       const mergedItems = mergeOcrMenuItems(existingOcrItems, outcome.items);
       const stamp = Date.now();
-      const ocrDrafts: DraftMenuItem[] = mergedItems.map((item, idx) => ({
+      const nextDrafts: ScannedDraftItem[] = mergedItems.map((item, idx) => ({
         key: `ocr-${stamp}-${idx}`,
         selected: true,
         category: item.category,
@@ -328,11 +189,10 @@ export default function OwnerMenuScreen() {
         sortOrder: idx + 1,
       }));
 
-      setDrafts(ocrDrafts);
-      setDraftSource("ocr");
-      setSelectedCategory("ALL");
+      setScannedDrafts(nextDrafts);
+      setShowAddForm(false);
       setStatusMessage(
-        `Scanned ${outcome.scannedPages} page${outcome.scannedPages === 1 ? "" : "s"} (${ocrDrafts.length} unique item${ocrDrafts.length === 1 ? "" : "s"} ready to review & publish).`,
+        `Scanned ${outcome.scannedPages} page${outcome.scannedPages === 1 ? "" : "s"} (${nextDrafts.length} item${nextDrafts.length === 1 ? "" : "s"} ready to save).`,
       );
       if (outcome.failedPages > 0) {
         setErrorMessage(
@@ -345,26 +205,33 @@ export default function OwnerMenuScreen() {
     }
   };
 
-  const handlePublishSelected = async () => {
+  const handleSaveScanned = async () => {
     if (!activeHotelId) return;
     setErrorMessage(null);
     setStatusMessage(null);
 
-    const items = drafts
+    const items = scannedDrafts
       .filter((d) => d.selected && d.name.trim().length > 0)
-      .map((d) => ({
-        category: d.category,
-        department: d.department,
-        name: d.name.trim(),
-        price: Math.max(0, Number.parseFloat(d.price) || 0),
-        dietary: d.dietary,
-        is_morning_preorder_eligible: d.isMorningPreorderEligible,
-        sort_order: d.sortOrder,
-        is_available: true,
-      }));
+      .map((d) => {
+        const meta = inferMenuItemMetadata(d.name.trim(), d.category, d.department);
+        return {
+          category: d.category,
+          department: d.department,
+          name: d.name.trim(),
+          price: Math.max(0, Number.parseFloat(d.price) || 0),
+          dietary: d.dietary,
+          is_morning_preorder_eligible: d.isMorningPreorderEligible,
+          sort_order: d.sortOrder,
+          is_available: true,
+          service_preference: meta.service_preference,
+          pairing_role: meta.pairing_role,
+          ingredient_tags: meta.ingredient_tags,
+          is_core_always_on: meta.is_core_always_on,
+        };
+      });
 
     if (items.length === 0) {
-      setErrorMessage("Tick at least 1 menu item to publish.");
+      setErrorMessage("Tick at least 1 scanned item to save.");
       return;
     }
 
@@ -375,82 +242,25 @@ export default function OwnerMenuScreen() {
         p_items: items,
       });
       if (error) throw new Error(error.message);
-      const res = data as unknown as {
-        upserted_count: number;
-        menu_items_count: number;
-      };
-      setStatusMessage(
-        `Published ${res.upserted_count} items (${res.menu_items_count} live total).`,
-      );
-      await loadPublished();
-      setTab("live");
+      const res = data as unknown as { upserted_count: number };
+      setScannedDrafts([]);
+      setStatusMessage(`Saved ${res.upserted_count} scanned items to live menu.`);
+      setBoardRefreshSignal((n) => n + 1);
+      await loadCounts();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Publish failed");
+      setErrorMessage(err instanceof Error ? err.message : "Save failed");
     } finally {
       setPublishing(false);
-    }
-  };
-
-  const handleToggleStock = async (item: PublishedMenuItem) => {
-    if (!activeHotelId) return;
-    await supabase.rpc("update_menu_item_price_or_stock", {
-      p_hotel_id: activeHotelId,
-      p_menu_item_id: item.id,
-      p_is_available: !item.is_available,
-    });
-    await loadPublished();
-  };
-
-  const handleTurnAllOn = async () => {
-    if (!activeHotelId) return;
-    await supabase.rpc("update_menu_item_price_or_stock", {
-      p_hotel_id: activeHotelId,
-      p_turn_all_on: true,
-    });
-    await loadPublished();
-  };
-
-  const handleSaveLivePrice = async (item: PublishedMenuItem) => {
-    if (!activeHotelId) return;
-    setErrorMessage(null);
-    setStatusMessage(null);
-
-    const raw = (livePriceDrafts[item.id] ?? "").trim();
-    const parsedPrice = Number.parseFloat(raw);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setErrorMessage(`Enter a valid price for ${item.name}.`);
-      return;
-    }
-
-    setSavingPriceId(item.id);
-    try {
-      const { error } = await supabase.rpc("update_menu_item_price_or_stock", {
-        p_hotel_id: activeHotelId,
-        p_menu_item_id: item.id,
-        p_new_price: parsedPrice,
-      });
-      if (error) {
-        throw new Error(error.message);
-      }
-      setStatusMessage(`Updated ${item.name} to ₹${parsedPrice}.`);
-      await loadPublished();
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not update item price.",
-      );
-    } finally {
-      setSavingPriceId(null);
     }
   };
 
   const openAddItemForm = () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    const activeCat = tab === "builder" ? selectedCategory : liveCategory;
-    setNewCategory(activeCat !== "ALL" ? activeCat : "Specials");
+    setNewDepartment(activeTab);
+    setNewCategory(activeTab === "room_service" ? "Room Amenities" : "Specials");
     setNewName("");
     setNewPrice("");
-    setNewDepartment("kitchen");
     setNewDietary("veg");
     setNewMorning(false);
     setShowAddForm(true);
@@ -462,7 +272,8 @@ export default function OwnerMenuScreen() {
     setStatusMessage(null);
 
     const trimmedName = newName.trim();
-    const trimmedCategory = newCategory.trim() || "Specials";
+    const defaultCat = newDepartment === "room_service" ? "Room Amenities" : "Specials";
+    const trimmedCategory = newCategory.trim() || defaultCat;
     const parsedPrice = Number.parseFloat(newPrice.trim());
 
     if (trimmedName.length < 1) {
@@ -470,35 +281,13 @@ export default function OwnerMenuScreen() {
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setErrorMessage("Enter a valid non-negative price (0 for complimentary).");
-      return;
-    }
-
-    if (tab === "builder") {
-      const newDraft: DraftMenuItem = {
-        key: `manual-${Date.now()}`,
-        selected: true,
-        category: trimmedCategory,
-        department: newDepartment,
-        name: trimmedName,
-        price: String(parsedPrice),
-        dietary: newDietary,
-        isMorningPreorderEligible: newMorning,
-        sortOrder: 0,
-      };
-      setDrafts((prev) => [newDraft, ...prev]);
-      if (selectedCategory !== "ALL" && selectedCategory !== trimmedCategory) {
-        setSelectedCategory("ALL");
-      }
-      setShowAddForm(false);
-      setStatusMessage(
-        `Added ${trimmedName} (₹${parsedPrice}) to BUILD list. Publish to make it live.`,
-      );
+      setErrorMessage("Enter a valid non-negative price (0 for free).");
       return;
     }
 
     setAddingItem(true);
     try {
+      const meta = inferMenuItemMetadata(trimmedName, trimmedCategory, newDepartment);
       const { error } = await supabase.rpc("bulk_upsert_menu_items", {
         p_hotel_id: activeHotelId,
         p_items: [
@@ -507,25 +296,27 @@ export default function OwnerMenuScreen() {
             department: newDepartment,
             name: trimmedName,
             price: parsedPrice,
-            dietary: newDietary,
-            is_morning_preorder_eligible: newMorning,
+            dietary: newDepartment === "room_service" ? "veg" : newDietary,
+            is_morning_preorder_eligible:
+              newDepartment === "room_service" ? false : newMorning,
             sort_order: 0,
             is_available: true,
+            service_preference: meta.service_preference,
+            pairing_role: meta.pairing_role,
+            ingredient_tags: meta.ingredient_tags,
+            is_core_always_on: meta.is_core_always_on,
           },
         ],
       });
-      if (error) {
-        throw new Error(error.message);
-      }
+      if (error) throw new Error(error.message);
       setShowAddForm(false);
-      if (liveCategory !== "ALL" && liveCategory !== trimmedCategory) {
-        setLiveCategory(trimmedCategory);
-      }
-      setStatusMessage(`Added ${trimmedName} (₹${parsedPrice}) to live menu.`);
-      await loadPublished();
+      setActiveTab(newDepartment);
+      setStatusMessage(`Added ${trimmedName} (${parsedPrice > 0 ? `₹${parsedPrice}` : "FREE"}).`);
+      setBoardRefreshSignal((n) => n + 1);
+      await loadCounts();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Could not add menu item.",
+        err instanceof Error ? err.message : "Could not add item.",
       );
     } finally {
       setAddingItem(false);
@@ -538,104 +329,75 @@ export default function OwnerMenuScreen() {
         <Text style={styles.eyebrow}>{t("menu.eyebrow")}</Text>
         <Text style={styles.title}>{t("menu.title")}</Text>
 
+        {/* Clean 2-Button Top Tab */}
         <View style={styles.modeTabs}>
           <Pressable
-            onPress={() => setTab("builder")}
-            style={[styles.modeTab, tab === "builder" && styles.modeTabActive]}
+            onPress={() => {
+              setActiveTab("kitchen");
+              setScannedDrafts([]);
+              setErrorMessage(null);
+            }}
+            style={[styles.modeTab, activeTab === "kitchen" && styles.modeTabActive]}
           >
             <Text
               style={[
                 styles.modeTabText,
-                tab === "builder" && styles.modeTabTextActive,
+                activeTab === "kitchen" && styles.modeTabTextActive,
               ]}
             >
-              {t("menu.buildTab", { count: drafts.length })}
+              {`KITCHEN (${kitchenCount})`}
             </Text>
           </Pressable>
           <Pressable
-            onPress={() => setTab("live")}
-            style={[styles.modeTab, tab === "live" && styles.modeTabActive]}
+            onPress={() => {
+              setActiveTab("room_service");
+              setScannedDrafts([]);
+              setErrorMessage(null);
+            }}
+            style={[styles.modeTab, activeTab === "room_service" && styles.modeTabActive]}
           >
             <Text
               style={[
                 styles.modeTabText,
-                tab === "live" && styles.modeTabTextActive,
+                activeTab === "room_service" && styles.modeTabTextActive,
               ]}
             >
-              {t("menu.liveTab", { count: published.length })}
+              {`ROOM (${roomCount})`}
             </Text>
           </Pressable>
         </View>
 
-        {tab === "builder" ? (
-          <View style={styles.controlsStack}>
-            <View style={styles.ocrRow}>
-              <Pressable
-                disabled={ocrLoading}
-                onPress={() => void handleSnapPaperMenu()}
-                style={styles.ocrBtn}
-              >
-                {ocrLoading ? (
-                  <ActivityIndicator color="#0D0D0D" size="small" />
-                ) : (
-                  <Camera size={14} color="#0D0D0D" />
-                )}
-                <Text style={styles.ocrBtnText}>
-                  {ocrLoading
-                    ? ocrProgress ?? t("common.loading")
-                    : draftSource === "ocr"
-                      ? t("menu.ocrAddMore")
-                      : t("menu.ocrSnap")}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setDrafts(buildStarterDrafts());
-                  setDraftSource("starter");
-                  setSelectedCategory("ALL");
-                  setErrorMessage(null);
-                  setStatusMessage("Loaded 72-item Indian Hotel Starter Catalog.");
-                }}
-                style={styles.resetBtn}
-              >
-                <RefreshCw size={13} color="#FFFFFF" />
-                <Text style={styles.resetBtnText}>{t("menu.catalogBtn")}</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
-              style={styles.darkOutlineBtn}
-            >
-              {showAddForm ? (
-                <X size={13} color="#FFFFFF" />
-              ) : (
-                <Plus size={13} color="#FFFFFF" />
-              )}
-              <Text style={styles.darkOutlineBtnText}>
-                {showAddForm ? t("menu.cancelNewItem") : t("menu.addManual")}
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.ocrRow}>
-            <Pressable onPress={() => void handleTurnAllOn()} style={[styles.darkOutlineBtn, { flex: 1 }]}>
-              <Text style={styles.darkOutlineBtnText}>{t("menu.turnAllOn")}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
-              style={styles.liveAddBtn}
-            >
-              {showAddForm ? (
-                <X size={13} color="#0D0D0D" />
-              ) : (
-                <Plus size={13} color="#0D0D0D" />
-              )}
-              <Text style={styles.liveAddBtnText}>
-                {showAddForm ? t("common.cancel") : t("menu.addItem")}
-              </Text>
-            </Pressable>
-          </View>
-        )}
+        {/* 2 Primary Actions: Scan Menu or Add Manually */}
+        <View style={styles.actionRow}>
+          <Pressable
+            disabled={ocrLoading}
+            onPress={() => void handleScanMenu()}
+            style={styles.primaryActionBtn}
+          >
+            {ocrLoading ? (
+              <ActivityIndicator color="#0D0D0D" size="small" />
+            ) : (
+              <Camera size={14} color="#0D0D0D" />
+            )}
+            <Text style={styles.primaryActionText}>
+              {ocrLoading ? ocrProgress ?? "SCANNING..." : "SCAN MENU"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => (showAddForm ? setShowAddForm(false) : openAddItemForm())}
+            style={styles.secondaryActionBtn}
+          >
+            {showAddForm ? (
+              <X size={14} color="#FFFFFF" />
+            ) : (
+              <Plus size={14} color="#FFFFFF" />
+            )}
+            <Text style={styles.secondaryActionText}>
+              {showAddForm ? "CANCEL" : "ADD ITEM"}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.lightSheet}>
@@ -652,16 +414,62 @@ export default function OwnerMenuScreen() {
 
         {showAddForm ? (
           <View style={styles.addCard}>
-            <Text style={styles.addCardTitle}>
-              {tab === "builder" ? "ADD ITEM TO BUILD LIST" : "ADD ITEM TO LIVE MENU"}
-            </Text>
+            <View style={styles.addHeaderRow}>
+              <Text style={styles.addCardTitle}>
+                {newDepartment === "room_service" ? "NEW ROOM ITEM" : "NEW KITCHEN ITEM"}
+              </Text>
+              <View style={styles.toggleGroup}>
+                <Pressable
+                  onPress={() => {
+                    setNewDepartment("kitchen");
+                    if (newCategory === "Room Amenities") setNewCategory("Specials");
+                  }}
+                  style={[
+                    styles.miniToggle,
+                    newDepartment === "kitchen" && styles.miniToggleActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.miniToggleText,
+                      newDepartment === "kitchen" && styles.miniToggleTextActive,
+                    ]}
+                  >
+                    KITCHEN
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setNewDepartment("room_service");
+                    if (newCategory === "Specials") setNewCategory("Room Amenities");
+                  }}
+                  style={[
+                    styles.miniToggle,
+                    newDepartment === "room_service" && styles.miniToggleActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.miniToggleText,
+                      newDepartment === "room_service" && styles.miniToggleTextActive,
+                    ]}
+                  >
+                    ROOM
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
 
             <View style={styles.addRow}>
               <TextInput
                 style={[styles.addInput, { flex: 1 }]}
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="Item name (e.g. Aloo Paratha)"
+                placeholder={
+                  newDepartment === "room_service"
+                    ? "e.g. Extra Blanket, Room Heater"
+                    : "e.g. Aloo Paratha, Dal Makhani"
+                }
                 placeholderTextColor="#A1A1AA"
               />
               <View style={styles.addPriceBox}>
@@ -681,18 +489,22 @@ export default function OwnerMenuScreen() {
               style={[styles.addInput, { marginTop: 8 }]}
               value={newCategory}
               onChangeText={setNewCategory}
-              placeholder="Category (e.g. Breakfast, Specials)"
+              placeholder={
+                newDepartment === "room_service"
+                  ? "Category (e.g. Room Amenities)"
+                  : "Category (e.g. Breakfast, Mains)"
+              }
               placeholderTextColor="#A1A1AA"
             />
 
-            {activeTabCategories.length > 0 ? (
+            {activeCategories.length > 0 ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={{ marginTop: 6, maxHeight: 30 }}
                 contentContainerStyle={{ gap: 6 }}
               >
-                {activeTabCategories.map((cat) => (
+                {activeCategories.map((cat) => (
                   <Pressable
                     key={cat}
                     onPress={() => setNewCategory(cat)}
@@ -714,109 +526,99 @@ export default function OwnerMenuScreen() {
               </ScrollView>
             ) : null}
 
-            <View style={styles.addOptionsRow}>
-              <View style={styles.toggleGroup}>
-                {(["kitchen", "room_service"] as const).map((dept) => (
-                  <Pressable
-                    key={dept}
-                    onPress={() => setNewDepartment(dept)}
-                    style={[
-                      styles.miniToggle,
-                      newDepartment === dept && styles.miniToggleActive,
-                    ]}
-                  >
-                    <Text
+            {newDepartment === "kitchen" ? (
+              <View style={styles.addOptionsRow}>
+                <View style={styles.toggleGroup}>
+                  {(["veg", "egg", "non_veg"] as const).map((diet) => (
+                    <Pressable
+                      key={diet}
+                      onPress={() => setNewDietary(diet)}
                       style={[
-                        styles.miniToggleText,
-                        newDepartment === dept && styles.miniToggleTextActive,
+                        styles.miniToggle,
+                        newDietary === diet && styles.miniToggleActive,
                       ]}
                     >
-                      {dept === "kitchen" ? "KITCHEN" : "RM SVC"}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+                      <Text
+                        style={[
+                          styles.miniToggleText,
+                          newDietary === diet && styles.miniToggleTextActive,
+                        ]}
+                      >
+                        {diet === "non_veg" ? "NON-VEG" : diet.toUpperCase()}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
 
-              <View style={styles.toggleGroup}>
-                {(["veg", "egg", "non_veg"] as const).map((diet) => (
-                  <Pressable
-                    key={diet}
-                    onPress={() => setNewDietary(diet)}
-                    style={[
-                      styles.miniToggle,
-                      newDietary === diet && styles.miniToggleActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.miniToggleText,
-                        newDietary === diet && styles.miniToggleTextActive,
-                      ]}
-                    >
-                      {diet === "non_veg" ? "NON-VEG" : diet.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.addFooterRow}>
-              <Pressable
-                onPress={() => setNewMorning((prev) => !prev)}
-                style={[
-                  styles.miniToggle,
-                  newMorning && styles.miniToggleActive,
-                ]}
-              >
-                <Text
+                <Pressable
+                  onPress={() => setNewMorning((prev) => !prev)}
                   style={[
-                    styles.miniToggleText,
-                    newMorning && styles.miniToggleTextActive,
+                    styles.miniToggle,
+                    newMorning && styles.miniToggleActive,
                   ]}
                 >
-                  {newMorning ? "✓ MORNING PRE-ORDER" : "MORNING PRE-ORDER"}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                disabled={addingItem}
-                onPress={() => void handleSubmitNewItem()}
-                style={[styles.addSubmitBtn, addingItem && { opacity: 0.6 }]}
-              >
-                {addingItem ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.addSubmitBtnText}>
-                    {tab === "builder" ? "ADD TO BUILD →" : "SAVE LIVE ITEM →"}
+                  <Text
+                    style={[
+                      styles.miniToggleText,
+                      newMorning && styles.miniToggleTextActive,
+                    ]}
+                  >
+                    {newMorning ? "✓ MORNING" : "MORNING"}
                   </Text>
-                )}
-              </Pressable>
-            </View>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Pressable
+              disabled={addingItem}
+              onPress={() => void handleSubmitNewItem()}
+              style={[styles.addSubmitBtn, addingItem && { opacity: 0.6 }]}
+            >
+              {addingItem ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.addSubmitBtnText}>SAVE ITEM →</Text>
+              )}
+            </Pressable>
           </View>
         ) : null}
 
-        {tab === "builder" ? (
+        {scannedDrafts.length > 0 ? (
           <>
-            <CategoryStrip
-              categories={categories}
-              selected={selectedCategory}
-              totalCount={drafts.length}
-              onSelect={setSelectedCategory}
-            />
+            <View style={styles.scanHeader}>
+              <Text style={styles.scanHeaderTitle}>
+                {`SCANNED (${selectedScanCount} SELECTED)`}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <Pressable
+                  disabled={ocrLoading}
+                  onPress={() => void handleScanMenu()}
+                  style={styles.scanHeaderBtn}
+                >
+                  <Text style={styles.scanHeaderBtnText}>+ MORE PAGES</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setScannedDrafts([])}
+                  style={styles.scanHeaderBtn}
+                >
+                  <Text style={[styles.scanHeaderBtnText, { color: SARAI_COLORS.crimsonBg }]}>
+                    DISCARD
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
 
             <ScrollView
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88 }}
             >
-              {visibleDrafts.map((item) => (
+              {scannedDrafts.map((item) => (
                 <View key={item.key} style={styles.itemRow}>
                   <Pressable
                     onPress={() =>
-                      setDrafts((prev) =>
+                      setScannedDrafts((prev) =>
                         prev.map((d) =>
-                          d.key === item.key
-                            ? { ...d, selected: !d.selected }
-                            : d,
+                          d.key === item.key ? { ...d, selected: !d.selected } : d,
                         ),
                       )
                     }
@@ -836,8 +638,7 @@ export default function OwnerMenuScreen() {
                       </Text>
                     </View>
                     <Text style={styles.itemMeta}>
-                      {item.department === "room_service" ? "RM SVC" : "KITCHEN"}
-                      {item.isMorningPreorderEligible ? " · MORNING" : ""}
+                      {`${item.category.toUpperCase()} · ${item.department === "room_service" ? "ROOM" : "KITCHEN"}`}
                     </Text>
                   </View>
 
@@ -848,7 +649,7 @@ export default function OwnerMenuScreen() {
                       value={item.price}
                       keyboardType="number-pad"
                       onChangeText={(val) =>
-                        setDrafts((prev) =>
+                        setScannedDrafts((prev) =>
                           prev.map((d) =>
                             d.key === item.key
                               ? { ...d, price: val.replace(/[^0-9.]/g, "") }
@@ -865,126 +666,28 @@ export default function OwnerMenuScreen() {
             <View style={styles.stickyFooter}>
               <Pressable
                 disabled={publishing}
-                onPress={() => void handlePublishSelected()}
+                onPress={() => void handleSaveScanned()}
                 style={[styles.publishBtn, publishing && { opacity: 0.6 }]}
               >
                 {publishing ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.publishBtnText}>
-                    PUBLISH {selectedCount} SELECTED ITEMS →
+                    {`SAVE ${selectedScanCount} ITEMS TO MENU →`}
                   </Text>
                 )}
               </Pressable>
             </View>
           </>
-        ) : (
-          <>
-            {published.length > 0 ? (
-              <CategoryStrip
-                categories={liveCategories}
-                selected={liveCategory}
-                totalCount={published.length}
-                onSelect={setLiveCategory}
-              />
-            ) : null}
-
-            <ScrollView
-              style={{ flex: 1 }}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }}
-            >
-              {published.length === 0 ? (
-                <Text style={styles.emptyText}>
-                  No published menu items yet. Switch to BUILD to publish the
-                  72-item Starter Catalog, or tap ADD ITEM above.
-                </Text>
-              ) : (
-                visiblePublished.map((item) => {
-                  const draftPriceStr = livePriceDrafts[item.id] ?? String(item.price);
-                  const draftParsed = Number.parseFloat(draftPriceStr);
-                  const isPriceDirty =
-                    Number.isFinite(draftParsed) && draftParsed !== Number(item.price);
-
-                  return (
-                    <View key={item.id} style={styles.itemRow}>
-                      <View style={{ flex: 1, marginRight: 8 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <DietaryBadge dietary={item.dietary} />
-                          <Text
-                            style={[
-                              styles.itemName,
-                              !item.is_available && { color: "#A1A1AA" },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {item.name}
-                          </Text>
-                        </View>
-                        <Text style={styles.itemMeta}>
-                          {item.department === "room_service" ? "RM SVC" : "KITCHEN"}
-                          {item.is_morning_preorder_eligible ? " · MORNING" : ""}
-                        </Text>
-                      </View>
-
-                      <View style={styles.liveControlsRow}>
-                        <View style={styles.livePriceBox}>
-                          <Text style={styles.rsPrefix}>₹</Text>
-                          <TextInput
-                            style={styles.priceInput}
-                            value={draftPriceStr}
-                            keyboardType="number-pad"
-                            returnKeyType="done"
-                            onSubmitEditing={() => void handleSaveLivePrice(item)}
-                            onChangeText={(val) =>
-                              setLivePriceDrafts((prev) => ({
-                                ...prev,
-                                [item.id]: val.replace(/[^0-9.]/g, ""),
-                              }))
-                            }
-                          />
-                        </View>
-
-                        {isPriceDirty ? (
-                          <Pressable
-                            disabled={savingPriceId === item.id}
-                            onPress={() => void handleSaveLivePrice(item)}
-                            style={[
-                              styles.savePriceBtn,
-                              savingPriceId === item.id && { opacity: 0.6 },
-                            ]}
-                          >
-                            <Text style={styles.savePriceBtnText}>
-                              {savingPriceId === item.id ? "..." : "SAVE"}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-
-                        <Pressable
-                          onPress={() => void handleToggleStock(item)}
-                          style={[
-                            styles.stockToggle,
-                            item.is_available ? styles.stockIn : styles.stockOut,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.stockToggleText,
-                              item.is_available
-                                ? styles.stockInText
-                                : styles.stockOutText,
-                            ]}
-                          >
-                            {item.is_available ? "IN" : "OUT"}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  );
-                })
-              )}
-            </ScrollView>
-          </>
-        )}
+        ) : activeHotelId ? (
+          <KitchenMenuBoard
+            hotelId={activeHotelId}
+            role="owner"
+            departmentFilter={activeTab}
+            refreshSignal={boardRefreshSignal}
+            compactHeader
+          />
+        ) : null}
       </View>
     </SafeAreaView>
   );
@@ -994,28 +697,28 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
   darkStage: {
     backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 14,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   eyebrow: {
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 10,
     letterSpacing: 1.5,
     color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   title: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 24,
     letterSpacing: -0.6,
     color: "#FFFFFF",
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  modeTabs: { flexDirection: "row", gap: 6, marginBottom: 12 },
+  modeTabs: { flexDirection: "row", gap: 6, marginBottom: 8 },
   modeTab: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderWidth: 1,
     borderColor: SARAI_COLORS.hairlineDark,
     alignItems: "center",
@@ -1027,47 +730,13 @@ const styles = StyleSheet.create({
   },
   modeTabText: {
     fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 1,
     color: SARAI_COLORS.inkMutedOnDark,
   },
   modeTabTextActive: { color: SARAI_COLORS.inkPrimary },
-  controlsStack: { gap: 8 },
-  ocrRow: { flexDirection: "row", gap: 8 },
-  darkOutlineBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  darkOutlineBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: "#FFFFFF",
-  },
-  liveAddBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  liveAddBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  ocrBtn: {
+  actionRow: { flexDirection: "row", gap: 8 },
+  primaryActionBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -1077,44 +746,34 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: SARAI_RADIUS.none,
   },
-  ocrBtnText: {
+  primaryActionText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10,
+    letterSpacing: 0.8,
     color: SARAI_COLORS.inkPrimary,
   },
-  resetBtn: {
+  secondaryActionBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    justifyContent: "center",
+    gap: 6,
     borderWidth: 1,
     borderColor: SARAI_COLORS.hairlineDark,
-    paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: SARAI_RADIUS.none,
   },
-  resetBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: "#FFFFFF",
-  },
-  turnOnBtn: {
-    borderWidth: 1,
-    borderColor: "#FFFFFF",
-    paddingVertical: 9,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  turnOnBtnText: {
+  secondaryActionText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10,
+    letterSpacing: 0.8,
     color: "#FFFFFF",
-    letterSpacing: 1,
   },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", paddingTop: 12 },
+  lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
   statusBox: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-    padding: 10,
+    marginHorizontal: 14,
+    marginTop: 8,
+    padding: 9,
     backgroundColor: "#DCFCE7",
     borderWidth: 1,
     borderColor: "#86EFAC",
@@ -1125,9 +784,9 @@ const styles = StyleSheet.create({
     color: "#166534",
   },
   errorBox: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-    padding: 10,
+    marginHorizontal: 14,
+    marginTop: 8,
+    padding: 9,
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FCA5A5",
@@ -1137,40 +796,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: SARAI_COLORS.crimsonBg,
   },
-  catStripRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    gap: 6,
-    marginBottom: 8,
-  },
-  catNavBtn: {
-    width: 30,
-    height: 32,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  catScroll: { flex: 1, maxHeight: 34 },
-  catScrollContent: { gap: 6, alignItems: "center" },
   addCard: {
-    marginHorizontal: 16,
-    marginBottom: 10,
+    margin: 14,
     padding: 12,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: SARAI_COLORS.inkPrimary,
     backgroundColor: "#FAFAFA",
     borderRadius: SARAI_RADIUS.none,
+  },
+  addHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
   },
   addCardTitle: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10,
     letterSpacing: 1,
     color: SARAI_COLORS.inkPrimary,
-    marginBottom: 8,
   },
   addRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   addInput: {
@@ -1215,6 +859,8 @@ const styles = StyleSheet.create({
   quickChipTextActive: { color: "#FFFFFF" },
   addOptionsRow: {
     flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     flexWrap: "wrap",
     gap: 8,
     marginTop: 8,
@@ -1238,69 +884,47 @@ const styles = StyleSheet.create({
     color: SARAI_COLORS.inkPrimary,
   },
   miniToggleTextActive: { color: "#FFFFFF" },
-  addFooterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginTop: 10,
-  },
   addSubmitBtn: {
+    marginTop: 10,
     backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 11,
+    alignItems: "center",
     borderRadius: SARAI_RADIUS.none,
   },
   addSubmitBtnText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10,
     color: "#FFFFFF",
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
   },
-  liveControlsRow: {
+  scanHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FAFAFA",
   },
-  livePriceBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 6,
-    width: 72,
-    overflow: "hidden",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  savePriceBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  savePriceBtnText: {
+  scanHeaderTitle: {
     fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: "#FFFFFF",
-    letterSpacing: 0.5,
-  },
-  catPill: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  catPillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  catPillText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 10,
+    letterSpacing: 1,
     color: SARAI_COLORS.inkPrimary,
   },
-  catPillTextActive: { color: "#FFFFFF" },
+  scanHeaderBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  scanHeaderBtnText: {
+    fontFamily: "JetBrainsMono_700Bold",
+    fontSize: 9,
+    color: SARAI_COLORS.inkPrimary,
+  },
   itemRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1382,22 +1006,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: "#FFFFFF",
   },
-  emptyText: {
-    fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 13,
-    color: SARAI_COLORS.inkSecondary,
-    paddingVertical: 28,
-    textAlign: "center",
-  },
-  stockToggle: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  stockIn: { borderColor: "#16A34A", backgroundColor: "#DCFCE7" },
-  stockOut: { borderColor: "#DC2626", backgroundColor: "#FEF2F2" },
-  stockToggleText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9 },
-  stockInText: { color: "#166534" },
-  stockOutText: { color: "#991B1B" },
 });

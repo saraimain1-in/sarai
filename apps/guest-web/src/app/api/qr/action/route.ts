@@ -46,6 +46,12 @@ export async function POST(req: Request) {
     p_note:
       data.action_type === "wifi_unlock" ? null : (data.note ?? null),
     p_idempotency_key: data.idempotency_key ?? null,
+    p_dining_mode:
+      data.action_type === "food_order" ? (data.dining_mode ?? "room_delivery") : "room_delivery",
+    p_dine_in_arrival_minutes:
+      data.action_type === "food_order" && data.dining_mode === "dine_in"
+        ? (data.dine_in_arrival_minutes ?? null)
+        : null,
   };
 
   try {

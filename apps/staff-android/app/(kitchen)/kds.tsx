@@ -24,6 +24,11 @@ import {
   OrderActionsModal,
   type OrderActionsTarget,
 } from "../../components/OrderActionsModal";
+import {
+  KITCHEN_SPEECH_LOCALES,
+  speakKitchenOrder,
+  type KitchenSpeechLocaleOption,
+} from "../../lib/kitchen-speech";
 import { shouldRingStaffLiveOrder } from "../../lib/alert-gating";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
@@ -52,6 +57,12 @@ export default function KitchenKdsScreen() {
   const [incomingBannerCount, setIncomingBannerCount] = useState(0);
   const [isFocused, setIsFocused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [speechEnabled, setSpeechEnabled] = useState(true);
+  const [speechLocaleIdx, setSpeechLocaleIdx] = useState(0);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const initialOrdersLoadedRef = useRef(false);
+  const activeSpeechLocale: KitchenSpeechLocaleOption =
+    KITCHEN_SPEECH_LOCALES[speechLocaleIdx] ?? KITCHEN_SPEECH_LOCALES[0]!;
 
   useFocusEffect(
     useCallback(() => {
@@ -76,14 +87,27 @@ export default function KitchenKdsScreen() {
       if (rpcErr || !data) {
         throw new Error(rpcErr?.message ?? "Failed to load Kitchen KDS");
       }
-      setPayload(kitchenHomePayloadSchema.parse(data));
+      const parsed = kitchenHomePayloadSchema.parse(data);
+      // Offline Voice-OUT: announce newly arrived live orders (never replay historical orders on first load)
+      const incoming = parsed.live_orders.filter((o) => o.status === "new");
+      if (initialOrdersLoadedRef.current && speechEnabled && !alertsMuted) {
+        const brandNew = incoming.filter((o) => !seenOrderIdsRef.current.has(o.id));
+        if (brandNew[0]) {
+          speakKitchenOrder(brandNew[0], activeSpeechLocale.code);
+        }
+      }
+      for (const o of parsed.live_orders) {
+        seenOrderIdsRef.current.add(o.id);
+      }
+      initialOrdersLoadedRef.current = true;
+      setPayload(parsed);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load orders");
     } finally {
       setLoading(false);
     }
-  }, [hotelId]);
+  }, [activeSpeechLocale.code, alertsMuted, hotelId, speechEnabled]);
 
   const loadKdsRef = useRef(loadKds);
   useEffect(() => {
@@ -271,6 +295,25 @@ export default function KitchenKdsScreen() {
               <Volume2 size={15} color="#FFFFFF" />
             )}
           </Pressable>
+          <Pressable
+            onPress={() => setSpeechEnabled((v) => !v)}
+            style={[
+              styles.delayPill,
+              speechEnabled && { borderColor: "#4ADE80", backgroundColor: "#052E16" },
+            ]}
+          >
+            <Text style={[styles.delayPillText, speechEnabled && { color: "#4ADE80" }]}>
+              {speechEnabled ? "TTS ON" : "TTS OFF"}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              setSpeechLocaleIdx((prev) => (prev + 1) % KITCHEN_SPEECH_LOCALES.length)
+            }
+            style={styles.delayPill}
+          >
+            <Text style={styles.delayPillText}>{activeSpeechLocale.shortLabel}</Text>
+          </Pressable>
           <View style={{ marginLeft: "auto" }}>
             <LanguageToggle variant="dark" />
           </View>
@@ -366,6 +409,16 @@ export default function KitchenKdsScreen() {
                   </View>
                 </View>
 
+                {ord.dining_mode === "dine_in" ? (
+                  <View style={{ backgroundColor: "#DCFCE7", borderWidth: 1, borderColor: "#16A34A", paddingHorizontal: 8, paddingVertical: 4, marginBottom: 8, alignSelf: "flex-start" }}>
+                    <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: "#166534" }}>
+                      {typeof ord.dine_in_arrival_minutes === "number"
+                        ? `DINE IN · ${ord.dine_in_arrival_minutes} MIN`
+                        : "DINING HALL"}
+                    </Text>
+                  </View>
+                ) : null}
+
                 {ord.is_held ? (
                   <View style={styles.heldBadge}>
                     <Text style={styles.heldText}>{t("kds.heldBadge")}</Text>
@@ -420,6 +473,12 @@ export default function KitchenKdsScreen() {
                     ]}
                   >
                     <Text style={styles.actionBtnText}>{nextAction.label}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => speakKitchenOrder(ord, activeSpeechLocale.code)}
+                    style={[styles.secondaryBtn, { flex: 0, paddingHorizontal: 10 }]}
+                  >
+                    <Volume2 size={14} color="#0D0D0D" />
                   </Pressable>
                   <Pressable
                     disabled={updatingId === ord.id}
