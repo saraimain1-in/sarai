@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { Plus, Trash2 } from "lucide-react-native";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { ConfirmModal } from "../../../components/ConfirmModal";
 import { InfoTipButton } from "../../../components/InfoTipButton";
+import {
+  AlertBanner,
+  AppHeader,
+  BottomSheet,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+  ToggleSwitch,
+} from "../../../components/ui";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
@@ -34,21 +37,16 @@ export default function RoomsRatesScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang, t } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
-      if (router.canGoBack()) {
-        router.back();
-      }
+      if (router.canGoBack()) router.back();
       router.navigate("/(owner)/home");
       return;
     }
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(owner)/settings");
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/(owner)/settings");
   };
 
   const [rooms, setRooms] = useState<EditableRoom[]>([]);
@@ -56,8 +54,8 @@ export default function RoomsRatesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Add Room inline form
-  const [showAddForm, setShowAddForm] = useState(false);
+  // Add Room sheet
+  const [addOpen, setAddOpen] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newTier, setNewTier] = useState<(typeof ROOM_TIERS)[number]>("deluxe");
   const [newOffRate, setNewOffRate] = useState("1500");
@@ -121,7 +119,7 @@ export default function RoomsRatesScreen() {
       });
       if (saveErr) throw new Error(saveErr.message);
 
-      setMsg("Room labels & seasonal floor rates saved.");
+      setMsg("Room names & minimum rates saved.");
       await loadRooms();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save room changes.");
@@ -151,8 +149,8 @@ export default function RoomsRatesScreen() {
       if (addErr) throw new Error(addErr.message);
 
       setNewLabel("");
-      setShowAddForm(false);
-      setMsg(`Room ${clean} added with a new Wall QR sticker ready to print.`);
+      setAddOpen(false);
+      setMsg(`Room ${clean} added with a Wall QR ready to print.`);
       await loadRooms();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add room.");
@@ -176,8 +174,8 @@ export default function RoomsRatesScreen() {
       if (stErr) throw new Error(stErr.message);
       setMsg(
         nextStatus === "maintenance"
-          ? `Room ${r.label} marked DO NOT BOOK.`
-          : `Room ${r.label} is VACANT & bookable again.`,
+          ? `Room ${r.label} marked Do Not Book.`
+          : `Room ${r.label} is open for check-ins again.`,
       );
       await loadRooms();
     } catch (err) {
@@ -199,7 +197,7 @@ export default function RoomsRatesScreen() {
         p_reason: "Removed from Edit Rooms",
       });
       if (arcErr) throw new Error(arcErr.message);
-      setMsg(`Room ${archiveTarget.label} removed from live grid (history preserved).`);
+      setMsg(`Room ${archiveTarget.label} removed from grid (past stays kept).`);
       setArchiveTarget(null);
       await loadRooms();
     } catch (err) {
@@ -211,421 +209,220 @@ export default function RoomsRatesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <View style={styles.darkStage}>
-        <View style={styles.headerTop}>
-          <Pressable onPress={handleBack} style={styles.backBtn}>
-            <ArrowLeft size={18} color="#FFFFFF" />
-          </Pressable>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <InfoTipButton
-              title={t("info.roomsTitle")}
-              body={t("info.roomsBody")}
-              variant="dark"
-            />
-            <Pressable
-              onPress={() => {
-                setError(null);
-                setShowAddForm((v) => !v);
-              }}
-              style={styles.addBtn}
-            >
-              <Plus size={14} color="#0A0A0A" />
-              <Text style={styles.addBtnText}>
-                {showAddForm ? t("common.close") : t("rooms.addBtn")}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-        <Text style={styles.eyebrow}>{t("rooms.eyebrow")}</Text>
-        <Text style={styles.title}>{t("rooms.title", { count: rooms.length })}</Text>
-      </View>
-
-      <ScrollView
-        style={styles.lightSheet}
-        contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
-      >
-        {showAddForm ? (
-          <View style={styles.addBox}>
-            <Text style={styles.addTitle}>{t("rooms.addTitle")}</Text>
-            <TextInput
-              style={[styles.input, { marginBottom: 8 }]}
-              value={newLabel}
-              onChangeText={setNewLabel}
-              placeholder="Room Label (e.g. 111, G5, Deluxe 1)"
-              placeholderTextColor="#A1A1AA"
-              maxLength={20}
-            />
-            <View style={styles.tierRow}>
-              {ROOM_TIERS.map((t) => (
-                <Pressable
-                  key={t}
-                  onPress={() => setNewTier(t)}
-                  style={[styles.tierPill, newTier === t && styles.tierPillActive]}
-                >
-                  <Text
-                    style={[
-                      styles.tierText,
-                      newTier === t && styles.tierTextActive,
-                    ]}
-                  >
-                    {t.toUpperCase()}
-                  </Text>
-                </Pressable>
-              ))}
+    <ScreenShell
+      header={
+        <AppHeader
+          title={lang === "hi" ? "कमरे और न्यूनतम किराया" : "Rooms & Minimum Rates"}
+          subtitle="Silent owner alert only if checked in below this minimum"
+          onBack={handleBack}
+          right={
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <InfoTipButton
+                title={t("info.roomsTitle")}
+                body={t("info.roomsBody")}
+                variant="light"
+              />
+              <Button
+                label="+ Room"
+                variant="primary"
+                size="sm"
+                fullWidth={false}
+                leftIcon={<Plus size={14} color={SARAI_V2_COLORS.white} />}
+                onPress={() => setAddOpen(true)}
+              />
             </View>
-            <View style={styles.ratePair}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.miniLbl}>{t("rooms.offCol")}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={newOffRate}
-                  keyboardType="number-pad"
-                  onChangeText={setNewOffRate}
-                />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.miniLbl}>{t("rooms.peakCol")}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={newPeakRate}
-                  keyboardType="number-pad"
-                  onChangeText={setNewPeakRate}
-                />
-              </View>
-            </View>
-            <Pressable
-              disabled={busy}
-              onPress={() => void handleAddRoom()}
-              style={styles.addSubmitBtn}
-            >
-              <Text style={styles.saveBtnText}>{t("rooms.createBtn")}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={styles.colHeaders}>
-          <Text style={[styles.colHdr, { width: 68 }]}>{t("rooms.labelCol")}</Text>
-          <Text style={[styles.colHdr, { flex: 1, minWidth: 0 }]}>{t("rooms.offCol")}</Text>
-          <Text style={[styles.colHdr, { flex: 1, minWidth: 0 }]}>{t("rooms.peakCol")}</Text>
-        </View>
-
-        {rooms.map((r) => {
-          const isOccupied = r.status === "occupied";
-          const isDoNotBook = r.status === "maintenance";
-          return (
-            <View
-              key={r.id}
-              style={[styles.roomCard, isDoNotBook && styles.roomCardBlocked]}
-            >
-              <View style={styles.row}>
-                <TextInput
-                  style={[styles.input, { width: 68, flexShrink: 0 }]}
-                  value={r.label}
-                  onChangeText={(val) =>
-                    setRooms((prev) =>
-                      prev.map((x) => (x.id === r.id ? { ...x, label: val } : x)),
-                    )
-                  }
-                />
-                <TextInput
-                  style={[styles.input, { flex: 1, minWidth: 0 }]}
-                  value={r.floor_rate_off_season}
-                  keyboardType="number-pad"
-                  onChangeText={(val) =>
-                    setRooms((prev) =>
-                      prev.map((x) =>
-                        x.id === r.id ? { ...x, floor_rate_off_season: val } : x,
-                      ),
-                    )
-                  }
-                />
-                <TextInput
-                  style={[styles.input, { flex: 1, minWidth: 0 }]}
-                  value={r.floor_rate_peak_season}
-                  keyboardType="number-pad"
-                  onChangeText={(val) =>
-                    setRooms((prev) =>
-                      prev.map((x) =>
-                        x.id === r.id ? { ...x, floor_rate_peak_season: val } : x,
-                      ),
-                    )
-                  }
-                />
-              </View>
-
-              <View style={styles.roomActions}>
-                <Text style={styles.tierMeta}>
-                  {r.tier.toUpperCase()} · {isDoNotBook ? "DO NOT BOOK" : r.status.toUpperCase()}
-                </Text>
-
-                <View style={styles.actionBtns}>
-                  <Pressable
-                    disabled={busy || isOccupied}
-                    onPress={() => void handleToggleDoNotBook(r)}
-                    style={[
-                      styles.dnbBtn,
-                      isDoNotBook && styles.dnbBtnActive,
-                      isOccupied && styles.btnDisabled,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.dnbBtnText,
-                        isDoNotBook && styles.dnbBtnTextActive,
-                      ]}
-                    >
-                      {isOccupied
-                        ? t("rooms.occupied")
-                        : isDoNotBook
-                          ? t("rooms.allowBooking")
-                          : t("rooms.doNotBook")}
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    disabled={busy || isOccupied}
-                    onPress={() => setArchiveTarget(r)}
-                    style={[styles.removeBtn, isOccupied && styles.btnDisabled]}
-                  >
-                    <Trash2 size={12} color={isOccupied ? "#A1A1AA" : SARAI_COLORS.crimsonBg} />
-                    <Text
-                      style={[
-                        styles.removeBtnText,
-                        isOccupied && { color: "#A1A1AA" },
-                      ]}
-                    >
-                      {t("common.remove")}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          );
-        })}
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-
-        <Pressable
-          disabled={busy}
+          }
+        />
+      }
+      footer={
+        <Button
+          label={busy ? "Saving..." : "Save Room Rates"}
+          variant="primary"
+          size="lg"
+          loading={busy}
           onPress={() => void handleSave()}
-          style={[styles.saveBtn, busy && { opacity: 0.6 }]}
-        >
-          <Text style={styles.saveBtnText}>{t("rooms.saveAllBtn")}</Text>
-        </Pressable>
-      </ScrollView>
+        />
+      }
+    >
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
+      {error ? <AlertBanner tone="red" title={error} onPress={() => setError(null)} /> : null}
+
+      {rooms.map((r) => (
+        <Card key={r.id}>
+          <View style={styles.cardTop}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Room Name / Number"
+                value={r.label}
+                onChangeText={(v) =>
+                  setRooms((prev) =>
+                    prev.map((x) => (x.id === r.id ? { ...x, label: v } : x)),
+                  )
+                }
+              />
+            </View>
+            <Pressable
+              onPress={() => setArchiveTarget(r)}
+              disabled={r.status === "occupied"}
+              style={[styles.trashBtn, r.status === "occupied" && { opacity: 0.4 }]}
+              accessibilityLabel={`Remove room ${r.label}`}
+            >
+              <Trash2 size={16} color={SARAI_V2_COLORS.red} />
+            </Pressable>
+          </View>
+
+          <View style={styles.chipRow}>
+            {ROOM_TIERS.map((tier) => (
+              <Pill
+                key={tier}
+                label={tier.charAt(0).toUpperCase() + tier.slice(1)}
+                tone={r.tier === tier ? "brand" : "neutral"}
+                solid={r.tier === tier}
+                onPress={() =>
+                  setRooms((prev) =>
+                    prev.map((x) => (x.id === r.id ? { ...x, tier } : x)),
+                  )
+                }
+              />
+            ))}
+          </View>
+
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Off Season Min"
+                prefix="₹"
+                value={r.floor_rate_off_season}
+                keyboardType="number-pad"
+                onChangeText={(v) =>
+                  setRooms((prev) =>
+                    prev.map((x) =>
+                      x.id === r.id
+                        ? { ...x, floor_rate_off_season: v.replace(/\D/g, "") }
+                        : x,
+                    ),
+                  )
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Peak Season Min"
+                prefix="₹"
+                value={r.floor_rate_peak_season}
+                keyboardType="number-pad"
+                onChangeText={(v) =>
+                  setRooms((prev) =>
+                    prev.map((x) =>
+                      x.id === r.id
+                        ? { ...x, floor_rate_peak_season: v.replace(/\D/g, "") }
+                        : x,
+                    ),
+                  )
+                }
+              />
+            </View>
+          </View>
+
+          <View style={styles.switchRow}>
+            <Text style={[styles.switchLabel, { fontFamily: fonts.semibold }]}>
+              Do Not Book (Maintenance)
+            </Text>
+            <ToggleSwitch
+              value={r.status === "maintenance"}
+              disabled={r.status === "occupied"}
+              onValueChange={() => void handleToggleDoNotBook(r)}
+            />
+          </View>
+        </Card>
+      ))}
+
+      <BottomSheet
+        visible={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add New Room"
+        subtitle="Creates a room + printable Wall QR automatically"
+        footer={
+          <Button
+            label={busy ? "Adding..." : "Add Room"}
+            loading={busy}
+            onPress={() => void handleAddRoom()}
+          />
+        }
+      >
+        <Input
+          label="Room Number / Name"
+          value={newLabel}
+          onChangeText={setNewLabel}
+          placeholder="e.g. 111 or Cottage 2"
+        />
+        <View style={styles.chipRow}>
+          {ROOM_TIERS.map((tier) => (
+            <Pill
+              key={tier}
+              label={tier.charAt(0).toUpperCase() + tier.slice(1)}
+              size="md"
+              tone={newTier === tier ? "brand" : "neutral"}
+              solid={newTier === tier}
+              onPress={() => setNewTier(tier)}
+            />
+          ))}
+        </View>
+        <View style={styles.twoCol}>
+          <View style={{ flex: 1 }}>
+            <Input
+              label="Off Season Min"
+              prefix="₹"
+              value={newOffRate}
+              keyboardType="number-pad"
+              onChangeText={(v) => setNewOffRate(v.replace(/\D/g, ""))}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Input
+              label="Peak Season Min"
+              prefix="₹"
+              value={newPeakRate}
+              keyboardType="number-pad"
+              onChangeText={(v) => setNewPeakRate(v.replace(/\D/g, ""))}
+            />
+          </View>
+        </View>
+      </BottomSheet>
 
       <ConfirmModal
         visible={Boolean(archiveTarget)}
-        destructive
-        eyebrow={t("rooms.removeRoom")}
-        title={t("rooms.removeTitle", { label: archiveTarget?.label ?? "" })}
-        body={t("rooms.removeBody")}
-        confirmLabel={t("rooms.removeRoom")}
-        declineLabel={t("rooms.keepRoom")}
-        busy={busy}
+        eyebrow="REMOVE ROOM"
+        title={`Remove Room ${archiveTarget?.label ?? ""}?`}
+        body="This hides the room from your live grid. All past check-ins and bills are safely kept."
+        confirmLabel="Remove"
+        declineLabel="Cancel"
         onConfirm={() => void handleConfirmArchive()}
         onDecline={() => setArchiveTarget(null)}
       />
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
+  cardTop: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  trashBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.redSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  addBtn: {
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  twoCol: { flexDirection: "row", gap: 10 },
+  switchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  addBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: "#0A0A0A",
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
-  addBox: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
-    padding: 14,
-    marginBottom: 16,
-  },
-  addTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 10,
-  },
-  tierRow: { flexDirection: "row", gap: 6, marginBottom: 10 },
-  tierPill: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
-  },
-  tierPillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  tierText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  tierTextActive: { color: "#FFFFFF" },
-  ratePair: { flexDirection: "row", gap: 8, marginBottom: 10 },
-  miniLbl: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 3,
-  },
-  addSubmitBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  colHeaders: { flexDirection: "row", gap: 8, marginBottom: 8 },
-  colHdr: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  roomCard: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FFFFFF",
-    padding: 10,
-    marginBottom: 10,
-    overflow: "hidden",
-  },
-  roomCardBlocked: {
-    borderColor: "#D97706",
-    backgroundColor: "#FFFBEB",
-  },
-  row: { flexDirection: "row", gap: 8, width: "100%" },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 9,
-    minWidth: 0,
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    borderRadius: SARAI_RADIUS.none,
-    fontVariant: ["tabular-nums"],
-  },
-  roomActions: {
-    flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-    gap: 8,
-    flexWrap: "wrap",
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
   },
-  tierMeta: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  actionBtns: { flexDirection: "row", gap: 6 },
-  dnbBtn: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
-  },
-  dnbBtnActive: {
-    backgroundColor: "#92400E",
-    borderColor: "#92400E",
-  },
-  dnbBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  dnbBtnTextActive: { color: "#FFFFFF" },
-  removeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  removeBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.crimsonBg,
-  },
-  btnDisabled: { opacity: 0.45 },
-  msg: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.emeraldAccent,
-    marginVertical: 8,
-  },
-  errorText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.crimsonBg,
-    marginVertical: 8,
-  },
-  saveBtn: {
-    marginTop: 12,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 14,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  saveBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: "#FFFFFF",
-    letterSpacing: 0.8,
-  },
+  switchLabel: { fontSize: 12.5, color: SARAI_V2_COLORS.inkPrimary },
 });

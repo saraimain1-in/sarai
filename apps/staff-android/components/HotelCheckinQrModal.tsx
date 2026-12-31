@@ -1,24 +1,19 @@
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Linking, Modal, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import Svg, { Path } from "react-native-svg";
-import { Copy, MessageCircle, Printer, X } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { Copy, MessageCircle, Printer } from "lucide-react-native";
 import {
-  buildHotelCheckinQrUrl,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
+} from "@sarai/shared";
+import {
   buildHotelCheckinShareUrl,
   buildQrSvgPathData,
 } from "../lib/qr-pdf";
 import { printHotelCheckinPosterPdf } from "../lib/qr-print-service";
 import { useI18n } from "../lib/i18n";
+import { AppHeader, Button, Card, Pill, ScreenShell } from "./ui";
 
 export interface HotelCheckinQrModalProps {
   visible: boolean;
@@ -39,14 +34,10 @@ export function HotelCheckinQrModal({
 }: HotelCheckinQrModalProps) {
   const [msg, setMsg] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
 
   const shareUrl = useMemo(
     () => (checkinShortCode ? buildHotelCheckinShareUrl(checkinShortCode) : ""),
-    [checkinShortCode],
-  );
-  const permanentUrl = useMemo(
-    () => (checkinShortCode ? buildHotelCheckinQrUrl(checkinShortCode) : ""),
     [checkinShortCode],
   );
   const qrData = useMemo(
@@ -58,7 +49,7 @@ export function HotelCheckinQrModal({
 
   const handleCopy = async () => {
     await Clipboard.setStringAsync(shareUrl);
-    setMsg("Copied Self Check-in link.");
+    setMsg(lang === "hi" ? "लिंक कॉपी हो गया।" : "Self check-in link copied.");
   };
 
   const handleWhatsApp = async () => {
@@ -78,8 +69,8 @@ export function HotelCheckinQrModal({
       });
       setMsg(
         res.mode === "web_print"
-          ? "Opened A4 poster — choose 'Save as PDF'."
-          : "Generated A4 Reception Counter QR poster.",
+          ? (lang === "hi" ? "A4 पोस्टर खुला — 'Save as PDF' चुनें।" : "Opened A4 poster — choose 'Save as PDF'.")
+          : (lang === "hi" ? "A4 रिसेप्शन QR पोस्टर तैयार है।" : "Generated A4 Reception Counter QR poster."),
       );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not print poster.");
@@ -89,191 +80,174 @@ export function HotelCheckinQrModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>{t("qrModal.eyebrow")}</Text>
-              <Text style={styles.title}>{t("qrModal.title")}</Text>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <ScreenShell
+        header={
+          <AppHeader
+            title={lang === "hi" ? "सेल्फ चेक-इन QR" : "Self Check-In QR"}
+            subtitle={lang === "hi" ? "रिसेप्शन डेस्क पर गेस्ट को दिखाएं" : "Show at reception desk"}
+            onBack={onClose}
+          />
+        }
+        footer={
+          <View style={styles.footer}>
+            <View style={styles.rowBtns}>
+              <Button
+                label={lang === "hi" ? "लिंक कॉपी" : "Copy Link"}
+                variant="outline"
+                size="md"
+                style={{ flex: 1 }}
+                fullWidth={false}
+                leftIcon={<Copy size={16} color={SARAI_V2_COLORS.inkPrimary} />}
+                onPress={() => void handleCopy()}
+              />
+              <Button
+                label="WhatsApp"
+                variant="soft"
+                size="md"
+                style={{ flex: 1 }}
+                fullWidth={false}
+                leftIcon={<MessageCircle size={16} color={SARAI_V2_COLORS.brandPrimary} />}
+                onPress={() => void handleWhatsApp()}
+              />
             </View>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
-              <X size={16} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          <View style={styles.body}>
-            <Text style={styles.sub}>{t("qrModal.sub")}</Text>
-
-            {qrData ? (
-              <View style={styles.qrFrame}>
-                <Svg
-                  width={184}
-                  height={184}
-                  viewBox={`0 0 ${qrData.size} ${qrData.size}`}
-                >
-                  <Path d={qrData.path} fill="#0A0A0A" />
-                </Svg>
-              </View>
-            ) : null}
-
-            <Text style={styles.urlText} numberOfLines={2}>
-              {shareUrl}
-            </Text>
-            {permanentUrl !== shareUrl ? (
-              <Text style={styles.permHint} numberOfLines={1}>
-                Sticker URL: {permanentUrl}
-              </Text>
-            ) : null}
-
-            {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-
-            <View style={styles.actionRow}>
-              <Pressable onPress={() => void handleCopy()} style={styles.secondaryBtn}>
-                <Copy size={13} color={SARAI_COLORS.inkPrimary} />
-                <Text style={styles.secondaryBtnText}>{t("common.copyLink")}</Text>
-              </Pressable>
-              <Pressable onPress={() => void handleWhatsApp()} style={styles.secondaryBtn}>
-                <MessageCircle size={13} color={SARAI_COLORS.emeraldAccent} />
-                <Text style={styles.secondaryBtnText}>{t("common.whatsapp")}</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              disabled={printing}
+            <Button
+              label={lang === "hi" ? "काउंटर पोस्टर प्रिंट करें (A4 PDF)" : "Print Counter Poster (A4 PDF)"}
+              variant="primary"
+              size="lg"
+              loading={printing}
+              leftIcon={<Printer size={17} color={SARAI_V2_COLORS.white} />}
               onPress={() => void handlePrint()}
-              style={[styles.primaryBtn, printing && { opacity: 0.6 }]}
-            >
-              {printing ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Printer size={14} color="#FFFFFF" />
-              )}
-              <Text style={styles.primaryBtnText}>{t("qrModal.printPoster")}</Text>
-            </Pressable>
+            />
           </View>
-        </View>
-      </View>
+        }
+      >
+        <Card style={styles.qrCard}>
+          <Pill
+            label={`${hotelName}${city ? ` · ${city}` : ""}`.toUpperCase()}
+            tone="brand"
+          />
+          <Text style={[styles.heading, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "चेक-इन के लिए स्कैन करें" : "Scan to Check In"}
+          </Text>
+          <Text style={[styles.sub, { fontFamily: fonts.regular }]}>
+            {lang === "hi"
+              ? "कोई ऐप डाउनलोड नहीं करना — सीधे ब्राउज़र में खुलता है"
+              : "No app download required · Works in browser"}
+          </Text>
+
+          {qrData ? (
+            <View style={styles.qrFrame}>
+              <Svg
+                width={200}
+                height={200}
+                viewBox={`0 0 ${qrData.size} ${qrData.size}`}
+              >
+                <Path d={qrData.path} fill={SARAI_V2_COLORS.inkPrimary} />
+              </Svg>
+            </View>
+          ) : null}
+
+          <Text style={[styles.urlText, { fontFamily: fonts.bold }]} numberOfLines={2}>
+            {shareUrl}
+          </Text>
+          {msg ? (
+            <Text style={[styles.toast, { fontFamily: fonts.semibold }]}>{msg}</Text>
+          ) : null}
+        </Card>
+
+        <Card>
+          <Text style={[styles.eyebrow, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "यह कैसे काम करता है" : "HOW IT WORKS"}
+          </Text>
+          {[
+            lang === "hi" ? "गेस्ट अपने फ़ोन कैमरे से यह QR स्कैन करेगा" : "Guest scans this QR on their phone camera",
+            lang === "hi" ? "रजिस्टर की जानकारी भरेगा और ID फोटो लगाएगा" : "Fills register details & uploads ID photo",
+            lang === "hi" ? "होम स्क्रीन पर दिखेगा — आप कमरा चुनकर मंज़ूर करें" : "Pops up on Home — you assign room(s)",
+          ].map((txt, idx) => (
+            <View key={idx} style={styles.stepRow}>
+              <View style={styles.stepNum}>
+                <Text style={[styles.stepNumText, { fontFamily: fonts.extrabold }]}>
+                  {idx + 1}
+                </Text>
+              </View>
+              <Text style={[styles.stepText, { fontFamily: fonts.medium }]}>
+                {txt}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      </ScreenShell>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(10,10,10,0.78)",
-    justifyContent: "center",
+  qrCard: {
     alignItems: "center",
-    padding: 20,
+    paddingVertical: 22,
+    gap: 10,
   },
-  sheet: {
-    width: "100%",
-    maxWidth: 390,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.5,
-    color: SARAI_COLORS.amberAccent,
-    marginBottom: 2,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 18,
-    color: "#FFFFFF",
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  body: {
-    padding: 18,
-    alignItems: "center",
+  heading: {
+    fontSize: 22,
+    color: SARAI_V2_COLORS.inkPrimary,
+    textAlign: "center",
   },
   sub: {
-    fontFamily: "PlusJakartaSans_400Regular",
     fontSize: 12,
-    lineHeight: 18,
-    color: SARAI_COLORS.inkSecondary,
+    color: SARAI_V2_COLORS.inkSecondary,
     textAlign: "center",
-    marginBottom: 14,
   },
   qrFrame: {
+    padding: 14,
+    backgroundColor: SARAI_V2_COLORS.white,
+    borderRadius: SARAI_V2_RADIUS.card,
     borderWidth: 2,
-    borderColor: SARAI_COLORS.canvasDark,
-    padding: 10,
-    backgroundColor: "#FFFFFF",
-    marginBottom: 12,
+    borderColor: SARAI_V2_COLORS.inkPrimary,
+    marginVertical: 4,
   },
   urlText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
     textAlign: "center",
   },
-  permHint: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9,
-    color: "#71717A",
-    marginTop: 4,
+  toast: {
+    fontSize: 12,
+    color: SARAI_V2_COLORS.green,
     textAlign: "center",
   },
-  msg: {
-    fontFamily: "JetBrainsMono_600SemiBold",
+  eyebrow: {
     fontSize: 10,
-    color: SARAI_COLORS.emeraldAccent,
-    marginTop: 10,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 8,
-    width: "100%",
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  secondaryBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 11,
-  },
-  secondaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  primaryBtn: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 13,
-  },
-  primaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: "#FFFFFF",
     letterSpacing: 0.6,
+    color: SARAI_V2_COLORS.inkMuted,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  stepNum: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNumText: {
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  stepText: {
+    flex: 1,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  footer: {
+    gap: 8,
+  },
+  rowBtns: {
+    flexDirection: "row",
+    gap: 10,
   },
 });

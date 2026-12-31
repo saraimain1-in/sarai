@@ -1,146 +1,69 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { LogOut } from "lucide-react-native";
+import { SARAI_V2_COLORS } from "@sarai/shared";
+import { Button, Card, Pill, ScreenShell } from "../components/ui";
 import { useAppContext } from "../lib/app-context";
+import { useI18n } from "../lib/i18n";
 
-/**
- * Step 2 Staff Handoff screen.
- * Reached when an invited Front Desk or Kitchen user signs in via Phone OTP with
- * 0 owner memberships and >= 1 active staff membership (prevents accidental hotel creation).
- */
 export default function StaffHandoffScreen() {
   const router = useRouter();
   const { profile, signOut } = useAppContext();
+  const { fonts } = useI18n();
   const primary = profile?.staff_memberships[0];
 
   const handleSignOut = async () => {
     await signOut();
-    if (router.canDismiss()) {
-      router.dismissAll();
-    }
+    if (router.canDismiss()) router.dismissAll();
     router.replace("/(auth)/welcome");
   };
 
   return (
-    <SafeAreaView style={styles.root}>
-      <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>STAFF ACCESS RECOGNIZED</Text>
-        <Text style={styles.title}>
-          Assigned as {primary?.role === "kitchen" ? "Kitchen" : "Front Desk"}
+    <ScreenShell>
+      <Card tone="brand">
+        <Pill label="Staff Access Linked" tone="blue" />
+        <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>
+          {primary?.role === "kitchen" ? "Kitchen Role" : "Front Desk Role"}
         </Text>
-        <Text style={styles.subtitle}>
-          {primary?.hotel_name ?? "Your property"}
+        <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+          {primary?.hotel_name ?? "Your Hotel"}
         </Text>
-      </View>
+      </Card>
 
-      <View style={styles.lightSheet}>
-        <Text style={styles.body}>
-          Your phone number is linked to an active staff role — you will not be
-          asked to create a new hotel.
-        </Text>
-        <Text style={styles.bodyMuted}>
-          The Front Desk operational desk &amp; Kitchen KDS screens unlock in Step 2.
-          Ask your Hotel Owner for your 6-digit device pairing code once Step 2
-          is installed.
-        </Text>
+      <Text style={[styles.body, { fontFamily: fonts.medium }]}>
+        Your phone number is linked to an active staff role — you will not be asked to create a new hotel.
+      </Text>
 
-        {(profile?.staff_memberships ?? []).map((m) => (
-          <View key={m.membership_id} style={styles.roleCard}>
-            <Text style={styles.roleHotel}>{m.hotel_name}</Text>
-            <Text style={styles.roleTag}>
-              {m.role.replace("_", " ").toUpperCase()} · ACTIVE
-            </Text>
+      {(profile?.staff_memberships ?? []).map((m) => (
+        <Card key={m.membership_id}>
+          <View style={styles.roleRow}>
+            <Text style={[styles.roleHotel, { fontFamily: fonts.bold }]}>{m.hotel_name}</Text>
+            <Pill label={m.role.replace("_", " ")} tone="green" />
           </View>
-        ))}
+        </Card>
+      ))}
 
-        <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
-          <Text style={styles.signOutText}>SIGN OUT →</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
+      <Button
+        label="Open My Hotels"
+        variant="primary"
+        size="lg"
+        onPress={() => router.replace("/portfolio-hub")}
+      />
+      <Button
+        label="Sign Out"
+        variant="outline"
+        size="md"
+        leftIcon={<LogOut size={15} color={SARAI_V2_COLORS.inkPrimary} />}
+        onPress={() => void handleSignOut()}
+      />
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
-  darkStage: {
-    paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 28,
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: SARAI_COLORS.amberAccent,
-    marginBottom: 10,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 26,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 13,
-    color: SARAI_COLORS.inkMutedOnDark,
-  },
-  lightSheet: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    padding: 24,
-  },
-  body: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 14,
-    lineHeight: 21,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 10,
-  },
-  bodyMuted: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    lineHeight: 19,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 20,
-  },
-  roleCard: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  roleHotel: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 4,
-  },
-  roleTag: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.emeraldAccent,
-  },
-  signOutBtn: {
-    marginTop: 20,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 15,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  signOutText: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 13,
-    color: "#FFFFFF",
-    letterSpacing: 0.4,
-  },
+  title: { fontSize: 24, color: SARAI_V2_COLORS.inkPrimary },
+  sub: { fontSize: 13.5, color: SARAI_V2_COLORS.inkSecondary },
+  body: { fontSize: 13.5, lineHeight: 20, color: SARAI_V2_COLORS.inkSecondary },
+  roleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  roleHotel: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
 });

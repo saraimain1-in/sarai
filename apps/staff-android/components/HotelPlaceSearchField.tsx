@@ -7,14 +7,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { MapPin, Search, X } from "lucide-react-native";
+import { Check, MapPin, Search, X } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   placesSearchResponseSchema,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   type HotelPlaceCandidate,
   type PlaceProvider,
 } from "@sarai/shared";
+import { Button, Input } from "./ui";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 
@@ -40,7 +41,7 @@ export function HotelPlaceSearchField({
   onManualCoords,
   onClearPin,
 }: HotelPlaceSearchFieldProps) {
-  const { t } = useI18n();
+  const { t, fonts, lang } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<HotelPlaceCandidate[]>([]);
   const [provider, setProvider] = useState<PlaceProvider | null>(null);
@@ -135,18 +136,20 @@ export function HotelPlaceSearchField({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>{t("place.searchLabel")}</Text>
+      <Text style={[styles.label, { fontFamily: fonts.semibold }]}>
+        {lang === "hi" ? "होटल का नाम या एरिया खोजें" : "Search Hotel Name or Area"}
+      </Text>
       <View style={styles.searchBox}>
-        <Search size={14} color={SARAI_COLORS.inkSecondary} />
+        <Search size={16} color={SARAI_V2_COLORS.brandPrimary} />
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder={t("place.searchPlaceholder")}
-          placeholderTextColor="#A1A1AA"
-          style={styles.searchInput}
+          placeholderTextColor={SARAI_V2_COLORS.inkMuted}
+          style={[styles.searchInput, { fontFamily: fonts.medium }]}
         />
         {loading ? (
-          <ActivityIndicator size="small" color={SARAI_COLORS.inkPrimary} />
+          <ActivityIndicator size="small" color={SARAI_V2_COLORS.brandPrimary} />
         ) : query.length > 0 ? (
           <Pressable
             onPress={() => {
@@ -156,14 +159,14 @@ export function HotelPlaceSearchField({
             }}
             hitSlop={8}
           >
-            <X size={14} color={SARAI_COLORS.inkSecondary} />
+            <X size={16} color={SARAI_V2_COLORS.inkSecondary} />
           </Pressable>
         ) : null}
       </View>
 
       {results.length > 0 ? (
         <View style={styles.dropdown}>
-          {results.map((item) => (
+          {results.map((item, idx) => (
             <Pressable
               key={item.place_id}
               onPress={() => {
@@ -172,50 +175,48 @@ export function HotelPlaceSearchField({
                 setResults([]);
                 setSearched(false);
               }}
-              style={styles.resultRow}
+              style={[
+                styles.resultRow,
+                idx === 0 && styles.resultRowFirst,
+              ]}
             >
-              <View style={styles.resultTop}>
-                <Text style={styles.resultName} numberOfLines={1}>
+              <MapPin
+                size={15}
+                color={idx === 0 ? SARAI_V2_COLORS.brandPrimary : SARAI_V2_COLORS.inkMuted}
+              />
+              <View style={styles.resultBody}>
+                <Text style={[styles.resultName, { fontFamily: fonts.bold }]} numberOfLines={1}>
                   {item.name}
                 </Text>
-                <Text style={styles.providerBadge}>
-                  {item.provider.toUpperCase()}
-                </Text>
+                {item.formatted_address ? (
+                  <Text style={[styles.resultAddr, { fontFamily: fonts.regular }]} numberOfLines={2}>
+                    {item.formatted_address}
+                  </Text>
+                ) : null}
               </View>
-              {item.formatted_address ? (
-                <Text style={styles.resultAddr} numberOfLines={2}>
-                  {item.formatted_address}
-                </Text>
-              ) : null}
-              <Text style={styles.resultCoords}>
-                {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
-              </Text>
             </Pressable>
           ))}
         </View>
       ) : searched && !loading ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>
+          <Text style={[styles.emptyText, { fontFamily: fonts.medium }]}>
             {provider === "manual" ? t("place.unavailable") : t("place.noResults")}
           </Text>
         </View>
       ) : null}
 
-      {results.length === 0 && !hasPin ? (
-        <Text style={styles.tipText}>{t("place.shareLinkTip")}</Text>
-      ) : null}
-
       {hasPin ? (
         <View style={styles.pinBar}>
-          <MapPin size={13} color="#15803D" />
-          <Text style={styles.pinText} numberOfLines={1}>
-            {t("place.pinnedBadge", {
-              coords: `${selectedPin.latitude!.toFixed(5)}, ${selectedPin.longitude!.toFixed(5)}`,
-              provider: (selectedPin.placeProvider ?? "manual").toUpperCase(),
-            })}
+          <Check size={14} color={SARAI_V2_COLORS.green} strokeWidth={2.5} />
+          <Text style={[styles.pinText, { fontFamily: fonts.bold }]} numberOfLines={1}>
+            {lang === "hi"
+              ? `मैप पर पिन किया गया · ${selectedPin.latitude!.toFixed(4)}, ${selectedPin.longitude!.toFixed(4)}`
+              : `Pinned · ${selectedPin.latitude!.toFixed(4)}° N, ${selectedPin.longitude!.toFixed(4)}° E`}
           </Text>
           <Pressable onPress={onClearPin} hitSlop={8}>
-            <Text style={styles.clearLink}>{t("common.clear")}</Text>
+            <Text style={[styles.clearLink, { fontFamily: fonts.bold }]}>
+              {lang === "hi" ? "हटाएं" : "Clear"}
+            </Text>
           </Pressable>
         </View>
       ) : null}
@@ -224,8 +225,10 @@ export function HotelPlaceSearchField({
         onPress={() => setShowManual((prev) => !prev)}
         style={styles.manualToggle}
       >
-        <Text style={styles.manualToggleText}>
-          {showManual ? t("place.hideManual") : t("place.manualToggle")}
+        <Text style={[styles.manualToggleText, { fontFamily: fonts.semibold }]}>
+          {showManual
+            ? (lang === "hi" ? "मैप कोऑर्डिनेट बंद करें" : "Hide manual location")
+            : (lang === "hi" ? "खुद से location डालें" : "Enter location manually")}
         </Text>
       </Pressable>
 
@@ -233,32 +236,33 @@ export function HotelPlaceSearchField({
         <View style={styles.manualBox}>
           <View style={styles.coordRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.miniLbl}>LATITUDE</Text>
-              <TextInput
-                style={styles.miniInput}
+              <Input
+                label="Latitude"
                 value={latDraft}
                 onChangeText={setLatDraft}
-                placeholder="e.g. 28.6139"
-                placeholderTextColor="#A1A1AA"
+                placeholder="30.4270"
                 keyboardType="decimal-pad"
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.miniLbl}>LONGITUDE</Text>
-              <TextInput
-                style={styles.miniInput}
+              <Input
+                label="Longitude"
                 value={lngDraft}
                 onChangeText={setLngDraft}
-                placeholder="e.g. 77.2090"
-                placeholderTextColor="#A1A1AA"
+                placeholder="78.2432"
                 keyboardType="decimal-pad"
               />
             </View>
           </View>
-          {coordErr ? <Text style={styles.errText}>{coordErr}</Text> : null}
-          <Pressable onPress={handleApplyManual} style={styles.applyBtn}>
-            <Text style={styles.applyBtnText}>{t("place.applyPin")}</Text>
-          </Pressable>
+          {coordErr ? (
+            <Text style={[styles.errText, { fontFamily: fonts.medium }]}>{coordErr}</Text>
+          ) : null}
+          <Button
+            label={lang === "hi" ? "लोकेशन सेव करें" : "Save Pin"}
+            variant="soft"
+            size="sm"
+            onPress={handleApplyManual}
+          />
         </View>
       ) : null}
     </View>
@@ -267,173 +271,104 @@ export function HotelPlaceSearchField({
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
-    padding: 12,
-    marginBottom: 14,
-    borderRadius: SARAI_RADIUS.none,
+    gap: 8,
   },
   label: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 6,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    height: 42,
-    borderRadius: SARAI_RADIUS.none,
+    borderWidth: 1.5,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingHorizontal: 12,
+    height: 44,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   searchInput: {
     flex: 1,
-    fontFamily: "PlusJakartaSans_500Medium",
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     minWidth: 0,
   },
   dropdown: {
-    borderWidth: 1.5,
-    borderTopWidth: 0,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    overflow: "hidden",
   },
   resultRow: {
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-  },
-  resultTop: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
+    padding: 10,
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+  },
+  resultRowFirst: {
+    borderTopWidth: 0,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+  },
+  resultBody: {
+    flex: 1,
+    gap: 1,
   },
   resultName: {
-    flex: 1,
-    fontFamily: "PlusJakartaSans_700Bold",
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  providerBadge: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 0.8,
-    color: "#FFFFFF",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   resultAddr: {
-    fontFamily: "PlusJakartaSans_400Regular",
     fontSize: 11,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-  },
-  resultCoords: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9.5,
-    color: "#71717A",
-    marginTop: 3,
-    fontVariant: ["tabular-nums"],
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   emptyBox: {
-    borderWidth: 1,
-    borderTopWidth: 0,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FFFFFF",
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     padding: 10,
   },
   emptyText: {
-    fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 11,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  tipText: {
-    fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 10.5,
-    color: "#71717A",
-    marginTop: 6,
-    lineHeight: 14,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   pinBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    borderWidth: 1,
-    borderColor: "#15803D",
-    backgroundColor: "#F0FDF4",
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginTop: 8,
+    paddingVertical: 8,
   },
   pinText: {
     flex: 1,
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    color: "#14532D",
-    fontVariant: ["tabular-nums"],
+    fontSize: 11,
+    color: SARAI_V2_COLORS.green,
   },
   clearLink: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    color: "#DC2626",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.red,
   },
   manualToggle: {
-    marginTop: 8,
     alignSelf: "flex-start",
   },
   manualToggleText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-    textDecorationLine: "underline",
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
   },
   manualBox: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: SARAI_COLORS.dividerLight,
+    gap: 8,
+    paddingTop: 6,
   },
-  coordRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
-  miniLbl: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 4,
-  },
-  miniInput: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    height: 36,
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+  coordRow: {
+    flexDirection: "row",
+    gap: 10,
   },
   errText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
     fontSize: 11,
-    color: "#DC2626",
-    marginBottom: 6,
-  },
-  applyBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 9,
-    alignItems: "center",
-  },
-  applyBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
-    letterSpacing: 0.7,
+    color: SARAI_V2_COLORS.red,
   },
 });

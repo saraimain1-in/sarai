@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_COLORS } from "@sarai/shared";
 
 /**
  * Statutory Indian food-type indicator:
@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderWidth: 1.5,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,19 +1,20 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { ShieldCheck } from "lucide-react-native";
+import {
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
+  SARAI_V2_SPACING,
+} from "@sarai/shared";
+import {
+  AppHeader,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+} from "../../components/ui";
 import {
   DEV_TEST_OTP_ACCOUNTS,
   supabasePhoneOtpProvider,
@@ -25,7 +26,7 @@ import { isLocalDevSupabase } from "../../lib/supabase";
 export default function PhoneOtpScreen() {
   const router = useRouter();
   const { refreshProfile } = useAppContext();
-  const { t } = useI18n();
+  const { t, fonts, lang } = useI18n();
 
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phoneInput, setPhoneInput] = useState("");
@@ -46,7 +47,13 @@ export default function PhoneOtpScreen() {
       setNormalizedPhone(phoneE164);
       setStep("otp");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send OTP");
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === "hi"
+            ? "OTP नहीं भेजा जा सका।"
+            : "Could not send OTP.",
+      );
     } finally {
       setLoading(false);
     }
@@ -63,318 +70,217 @@ export default function PhoneOtpScreen() {
       await refreshProfile();
       router.replace("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid OTP code");
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === "hi"
+            ? "गलत OTP कोड।"
+            : "Invalid OTP code.",
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.root}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={styles.darkStage}>
-            <Pressable
-              onPress={() => (step === "otp" ? setStep("phone") : router.back())}
-              style={styles.backBtn}
-            >
-              <ArrowLeft size={18} color="#FFFFFF" />
-            </Pressable>
-
-            <Text style={styles.eyebrow}>
-              {step === "phone" ? t("auth.phoneEyebrow") : t("auth.verifyEyebrow")}
+    <ScreenShell
+      keyboardAvoiding
+      header={
+        <AppHeader
+          title={step === "phone" ? t("auth.otpTitle") : lang === "hi" ? "OTP डालें" : "Verify OTP"}
+          subtitle={
+            step === "phone"
+              ? t("auth.otpEyebrow")
+              : lang === "hi"
+                ? `${normalizedPhone} पर भेजा गया`
+                : `Sent to ${normalizedPhone}`
+          }
+          onBack={() => (step === "otp" ? setStep("phone") : router.back())}
+        />
+      }
+      footer={
+        step === "phone" ? (
+          <Button
+            label={t("auth.otpSendBtn")}
+            variant="primary"
+            size="lg"
+            loading={loading}
+            onPress={() => void handleSendOtp()}
+          />
+        ) : (
+          <Button
+            label={t("auth.otpVerifyBtn")}
+            variant="primary"
+            size="lg"
+            loading={loading}
+            onPress={() => void handleVerifyOtp()}
+          />
+        )
+      }
+    >
+      {step === "phone" ? (
+        <>
+          <Card>
+            <Text style={[styles.heading, { fontFamily: fonts.extrabold }]}>
+              {t("auth.enterPhoneTitle")}
             </Text>
-            <Text style={styles.title}>
-              {step === "phone"
-                ? t("auth.enterPhoneTitle")
-                : t("auth.enterOtpTitle")}
+            <Text style={[styles.body, { fontFamily: fonts.regular }]}>
+              {lang === "hi"
+                ? "हम लॉग इन के लिए 6 अंकों का SMS कोड भेजेंगे। ओनर और स्टाफ — सभी इसी से लॉग इन करते हैं।"
+                : "We will send a 6-digit SMS code to sign you in. Owners and staff use the same login."}
             </Text>
-            {step === "otp" ? (
-              <Text style={styles.phoneEcho}>{normalizedPhone}</Text>
-            ) : null}
-          </View>
 
-          <View style={styles.lightSheet}>
-            {step === "phone" ? (
-              <>
-                <Text style={styles.label}>{t("auth.phoneFieldLabel")}</Text>
-                <View style={styles.phoneRow}>
-                  <View style={styles.prefixBox}>
-                    <Text style={styles.prefixText}>+91</Text>
-                  </View>
-                  <TextInput
-                    style={styles.phoneInput}
-                    value={phoneInput}
-                    onChangeText={setPhoneInput}
-                    placeholder="98000 00001"
-                    placeholderTextColor="#A1A1AA"
-                    keyboardType="phone-pad"
-                    maxLength={14}
-                    autoFocus
-                  />
-                </View>
+            <Input
+              label={t("auth.otpPhoneLabel")}
+              prefix="🇮🇳 +91"
+              value={phoneInput}
+              onChangeText={setPhoneInput}
+              placeholder="98765 43210"
+              keyboardType="phone-pad"
+              maxLength={14}
+              autoFocus
+              error={error}
+              style={{ fontFamily: fonts.bold, fontSize: 16, letterSpacing: 0.4 }}
+            />
 
-                {isLocal ? (
-                  <View style={styles.devBox}>
-                    <Text style={styles.devEyebrow}>
-                      LOCAL DEV TEST OTPs (ZERO SMS COST)
-                    </Text>
-                    <View style={styles.devRow}>
-                      {DEV_TEST_OTP_ACCOUNTS.map((acct) => (
-                        <Pressable
-                          key={acct.phone}
-                          onPress={() => {
-                            setPhoneInput(acct.phone.slice(3));
-                            void handleSendOtp(acct.phone);
-                          }}
-                          style={styles.devChip}
-                        >
-                          <Text style={styles.devChipText}>
-                            {acct.label}: {acct.phone.slice(3)} ({acct.otp})
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                ) : null}
+            <View style={styles.trustRow}>
+              <ShieldCheck size={16} color={SARAI_V2_COLORS.green} strokeWidth={2.2} />
+              <Text style={[styles.trustText, { fontFamily: fonts.semibold }]}>
+                {lang === "hi"
+                  ? "कोई स्पैम नहीं · केवल लॉग इन और ज़रूरी अलर्ट के लिए"
+                  : "No spam · Used only for login & urgent alerts"}
+              </Text>
+            </View>
+          </Card>
 
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-
-                <Pressable
-                  disabled={loading}
-                  onPress={() => void handleSendOtp()}
-                  style={[styles.cta, loading && { opacity: 0.6 }]}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.ctaText}>{t("auth.otpSendBtn")}</Text>
-                  )}
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text style={styles.label}>{t("auth.otpCodeLabel")}</Text>
-                <TextInput
-                  style={styles.otpInput}
-                  value={otp}
-                  onChangeText={(t) => setOtp(t.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="• • • • • •"
-                  placeholderTextColor="#A1A1AA"
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  autoFocus
-                />
-
-                {isLocal ? (
-                  <Pressable
+          {isLocal ? (
+            <Card style={styles.devCard}>
+              <Text style={[styles.devTitle, { fontFamily: fonts.bold }]}>
+                Local test numbers (no SMS cost)
+              </Text>
+              <View style={styles.devWrap}>
+                {DEV_TEST_OTP_ACCOUNTS.map((acct) => (
+                  <Pill
+                    key={acct.phone}
+                    label={`${acct.label}: ${acct.phone.slice(3)} (${acct.otp})`}
+                    tone="blue"
+                    size="md"
                     onPress={() => {
-                      setOtp("123456");
-                      void handleVerifyOtp("123456");
+                      setPhoneInput(acct.phone.slice(3));
+                      void handleSendOtp(acct.phone);
                     }}
-                    style={styles.devChip}
-                  >
-                    <Text style={styles.devChipText}>
-                      DEV QUICK FILL: OTP 123456 →
-                    </Text>
-                  </Pressable>
-                ) : null}
-
-                <Pressable
-                  onPress={() => void handleSendOtp(normalizedPhone)}
-                  style={styles.resendWrap}
-                >
-                  <Text style={styles.resendText}>
-                    {t("auth.resendPrompt")}{" "}
-                    <Text style={styles.resendLink}>{t("auth.resendLink")}</Text>
-                  </Text>
-                </Pressable>
-
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-
-                <Pressable
-                  disabled={loading}
-                  onPress={() => void handleVerifyOtp()}
-                  style={[styles.cta, loading && { opacity: 0.6 }]}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.ctaText}>{t("auth.proceedBtn")}</Text>
-                  )}
-                </Pressable>
-              </>
-            )}
+                  />
+                ))}
+              </View>
+            </Card>
+          ) : null}
+        </>
+      ) : (
+        <Card>
+          <Text style={[styles.heading, { fontFamily: fonts.extrabold }]}>
+            {t("auth.otpCodeLabel")}
+          </Text>
+          <View style={styles.sentRow}>
+            <Text style={[styles.body, { fontFamily: fonts.regular }]}>
+              {normalizedPhone}
+            </Text>
+            <Pressable onPress={() => setStep("phone")} hitSlop={8}>
+              <Text style={[styles.link, { fontFamily: fonts.bold }]}>
+                {t("auth.otpChangePhone")}
+              </Text>
+            </Pressable>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+
+          <Input
+            label={t("auth.otpCodeLabel")}
+            value={otp}
+            onChangeText={(txt) => setOtp(txt.replace(/\D/g, "").slice(0, 6))}
+            placeholder="• • • • • •"
+            keyboardType="number-pad"
+            maxLength={6}
+            autoFocus
+            error={error}
+            style={{
+              fontFamily: fonts.extrabold,
+              fontSize: 22,
+              letterSpacing: 8,
+              textAlign: "center",
+            }}
+          />
+
+          {isLocal ? (
+            <Pill
+              label="Quick Fill Test OTP: 123456 →"
+              tone="blue"
+              size="md"
+              onPress={() => {
+                setOtp("123456");
+                void handleVerifyOtp("123456");
+              }}
+            />
+          ) : null}
+
+          <View style={styles.resendRow}>
+            <Pressable onPress={() => void handleSendOtp(normalizedPhone)} hitSlop={8}>
+              <Text style={[styles.link, { fontFamily: fonts.bold }]}>
+                {lang === "hi" ? "OTP फिर से भेजें" : "Resend OTP"}
+              </Text>
+            </Pressable>
+          </View>
+        </Card>
+      )}
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
+  heading: {
+    fontSize: 21,
+    color: SARAI_V2_COLORS.inkPrimary,
+    letterSpacing: -0.3,
   },
-  darkStage: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 28,
+  body: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 28,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 8,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 28,
-    letterSpacing: -0.7,
-    color: "#FFFFFF",
-  },
-  phoneEcho: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginTop: 8,
-    fontVariant: ["tabular-nums"],
-  },
-  lightSheet: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    padding: 24,
-  },
-  label: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 8,
-  },
-  phoneRow: {
+  trustRow: {
     flexDirection: "row",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    marginBottom: 16,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  prefixBox: {
-    paddingHorizontal: 14,
-    justifyContent: "center",
-    borderRightWidth: 1,
-    borderRightColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#F4F4F5",
-  },
-  prefixText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 15,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  phoneInput: {
-    flex: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 16,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  otpInput: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 24,
-    letterSpacing: 10,
-    color: SARAI_COLORS.inkPrimary,
-    textAlign: "center",
-    marginBottom: 14,
-    borderRadius: SARAI_RADIUS.none,
-    fontVariant: ["tabular-nums"],
-  },
-  devBox: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FAFAFA",
-    padding: 12,
-    marginBottom: 16,
-  },
-  devEyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 8,
-  },
-  devRow: {
-    gap: 8,
-  },
-  devChip: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#F4F4F5",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginBottom: 10,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  devChipText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  resendWrap: {
-    marginBottom: 18,
-  },
-  resendText: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  resendLink: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    color: SARAI_COLORS.inkPrimary,
-    textDecorationLine: "underline",
-  },
-  error: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.crimsonAccent,
-    marginBottom: 14,
-  },
-  cta: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 16,
-    paddingHorizontal: 22,
-    alignSelf: "flex-start",
-    borderRadius: SARAI_RADIUS.none,
-    minWidth: 160,
     alignItems: "center",
+    gap: 8,
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
-  ctaText: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 14,
-    color: "#FFFFFF",
+  trustText: {
+    flex: 1,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.green,
+  },
+  sentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  resendRow: {
+    alignItems: "flex-start",
+    paddingTop: 4,
+  },
+  link: {
+    fontSize: 13,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  devCard: {
+    gap: SARAI_V2_SPACING.sm,
+  },
+  devTitle: {
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkSecondary,
+  },
+  devWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
   },
 });

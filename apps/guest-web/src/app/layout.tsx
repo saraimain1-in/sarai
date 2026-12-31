@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -10,10 +10,10 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["500", "700"],
-  variable: "--font-jetbrains-mono",
+const notoSansDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "600", "700", "800"],
+  variable: "--font-noto-devanagari",
   display: "swap",
 });
 
@@ -26,9 +26,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${jetBrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${notoSansDevanagari.variable}`}
     >
-      <body className="antialiased selection:bg-[#0A0A0A] selection:text-white">
+      <body className="antialiased bg-[#F4F6F9] text-[#0F172A] selection:bg-[#007BFF] selection:text-white">
         {children}
       </body>
     </html>

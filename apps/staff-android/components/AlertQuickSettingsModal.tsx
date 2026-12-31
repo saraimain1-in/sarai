@@ -1,15 +1,22 @@
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { ChevronRight, Volume2, VolumeX, X } from "lucide-react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { ChevronRight } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   memberAlertPreferencesSchema,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   type MemberAlertPreferences,
   type OwnerAlertScope,
 } from "@sarai/shared";
-import { supabase } from "../lib/supabase";
+import {
+  AlertBanner,
+  BottomSheet,
+  Button,
+  SegmentedControl,
+  ToggleSwitch,
+} from "./ui";
 import { useI18n } from "../lib/i18n";
+import { supabase } from "../lib/supabase";
 
 interface AlertQuickSettingsModalProps {
   visible: boolean;
@@ -23,9 +30,7 @@ interface AlertQuickSettingsModalProps {
 }
 
 /**
- * Sharp 0px Navbar Quick Alert Controls modal.
- * - Front Desk / Kitchen: 1-tap Mute (Leave / Sleep Mode) while Room Grid badges stay visible.
- * - Owner: Mute + `Owner Alerts Only` vs `All Alerts` (includes Desk orders & approvals) + link to Telegram/Outbox.
+ * Daylight Blue Quick Alert Controls BottomSheet.
  */
 export function AlertQuickSettingsModal({
   visible,
@@ -39,7 +44,7 @@ export function AlertQuickSettingsModal({
 }: AlertQuickSettingsModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { t } = useI18n();
+  const { fonts, t } = useI18n();
 
   const updatePref = async (patch: {
     p_muted?: boolean;
@@ -71,251 +76,79 @@ export function AlertQuickSettingsModal({
   const isOwner = role === "owner";
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              {muted ? (
-                <VolumeX size={16} color="#FCD34D" />
-              ) : (
-                <Volume2 size={16} color="#FFFFFF" />
-              )}
-              <Text style={styles.eyebrow}>
-                {t("alerts.quickEyebrow")}
-              </Text>
-            </View>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <X size={16} color="#FFFFFF" />
-            </Pressable>
-          </View>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={t("alerts.quickEyebrow")}
+      subtitle={muted ? "Sound muted on this device" : "Order & check-in alerts active"}
+    >
+      {error ? <AlertBanner tone="red" title={error} /> : null}
 
-          <View style={styles.body}>
-            {/* 1-tap Mute / Sleep Mode */}
-            <Pressable
-              disabled={busy}
-              onPress={() => void updatePref({ p_muted: !muted })}
-              style={[styles.muteRow, muted && styles.muteRowActive]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.rowTitle, muted && { color: "#92400E" }]}>
-                  {t("alerts.muteLabel")}
-                </Text>
-                <Text style={styles.rowSub}>
-                  {t("alerts.muteSub")}
-                </Text>
-              </View>
-              <View style={[styles.pill, muted && styles.pillMuted]}>
-                <Text style={[styles.pillText, muted && { color: "#FFFFFF" }]}>
-                  {muted ? t("common.muted") : t("common.on")}
-                </Text>
-              </View>
-            </Pressable>
-
-            {/* Owner Alert Scope: Owner Only vs All Alerts */}
-            {isOwner ? (
-              <View style={styles.scopeWrap}>
-                <Text style={styles.sectionLabel}>{t("alerts.scopeLabel")}</Text>
-                <View style={styles.scopeRow}>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => void updatePref({ p_alert_scope: "owner_only" })}
-                    style={[
-                      styles.scopeCard,
-                      alertScope === "owner_only" && styles.scopeCardActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.scopeTitle,
-                        alertScope === "owner_only" && { color: "#FFFFFF" },
-                      ]}
-                    >
-                      {t("alerts.scopeOwnerOnly")}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.scopeSub,
-                        alertScope === "owner_only" && { color: "#D4D4D8" },
-                      ]}
-                    >
-                      {t("alerts.scopeOwnerOnlySub")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => void updatePref({ p_alert_scope: "all_alerts" })}
-                    style={[
-                      styles.scopeCard,
-                      alertScope === "all_alerts" && styles.scopeCardActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.scopeTitle,
-                        alertScope === "all_alerts" && { color: "#FFFFFF" },
-                      ]}
-                    >
-                      {t("alerts.scopeAllAlerts")}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.scopeSub,
-                        alertScope === "all_alerts" && { color: "#D4D4D8" },
-                      ]}
-                    >
-                      {t("alerts.scopeAllAlertsSub")}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {onOpenFullSettings ? (
-                  <Pressable
-                    onPress={() => {
-                      onClose();
-                      onOpenFullSettings();
-                    }}
-                    style={styles.fullLink}
-                  >
-                    <Text style={styles.fullLinkText}>
-                      {t("alerts.openFull")}
-                    </Text>
-                    <ChevronRight size={14} color={SARAI_COLORS.inkPrimary} />
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-          </View>
+      <View style={[styles.rowBox, muted && styles.rowBoxMuted]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.rowTitle, { fontFamily: fonts.extrabold }]}>
+            {t("alerts.muteLabel")}
+          </Text>
+          <Text style={[styles.rowSub, { fontFamily: fonts.medium }]}>
+            {t("alerts.muteSub")}
+          </Text>
         </View>
+        <ToggleSwitch
+          value={!muted}
+          disabled={busy}
+          onValueChange={(nextOn) => void updatePref({ p_muted: !nextOn })}
+          accessibilityLabel={t("alerts.muteLabel")}
+        />
       </View>
-    </Modal>
+
+      {isOwner ? (
+        <View style={{ gap: 8 }}>
+          <Text style={[styles.label, { fontFamily: fonts.bold }]}>
+            {t("alerts.scopeLabel")}
+          </Text>
+          <SegmentedControl<OwnerAlertScope>
+            options={[
+              { value: "owner_only", label: "Owner Checks Only" },
+              { value: "all_alerts", label: "All Orders + Checks" },
+            ]}
+            value={alertScope}
+            onChange={(next) => void updatePref({ p_alert_scope: next })}
+          />
+        </View>
+      ) : null}
+
+      {onOpenFullSettings ? (
+        <Button
+          label="Open Full Alert & Sound Settings"
+          variant="soft"
+          size="md"
+          leftIcon={<ChevronRight size={15} color={SARAI_V2_COLORS.brandPrimary} />}
+          onPress={() => {
+            onClose();
+            onOpenFullSettings();
+          }}
+        />
+      ) : null}
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.72)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 20,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 380,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: "#FFFFFF",
-  },
-  body: { padding: 16, gap: 14 },
-  muteRow: {
+  rowBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+    padding: 14,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FAFAFA",
-    padding: 12,
+    borderColor: "#BBF7D0",
   },
-  muteRowActive: {
-    borderColor: "#D97706",
-    backgroundColor: "#FFFBEB",
+  rowBoxMuted: {
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderColor: "#FDE68A",
   },
-  rowTitle: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  rowSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 11,
-    lineHeight: 15,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-  },
-  pill: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
-  },
-  pillMuted: {
-    backgroundColor: "#92400E",
-    borderColor: "#92400E",
-  },
-  pillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  scopeWrap: { gap: 8 },
-  sectionLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  scopeRow: { flexDirection: "row", gap: 8 },
-  scopeCard: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    padding: 10,
-    backgroundColor: "#FFFFFF",
-  },
-  scopeCardActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  scopeTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 3,
-  },
-  scopeSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 10,
-    lineHeight: 14,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  fullLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 4,
-  },
-  fullLinkText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  error: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.crimsonBg,
-  },
+  rowTitle: { fontSize: 14, color: SARAI_V2_COLORS.inkPrimary },
+  rowSub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 2 },
+  label: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary },
 });

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Info, X } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
+import { Button } from "./ui";
 import { useI18n } from "../lib/i18n";
 
 export interface InfoTipButtonProps {
@@ -11,17 +12,16 @@ export interface InfoTipButtonProps {
 }
 
 /**
- * Compact 0px `(i)` info icon that opens a short, plain-language explanation modal
- * for hotel owners & staff. Fully localized via useI18n().
+ * Compact rounded (i) info button opening a clean Daylight Blue help modal.
  */
 export function InfoTipButton({
   title,
   body,
-  variant = "dark",
+  variant = "light",
 }: InfoTipButtonProps) {
   const [open, setOpen] = useState(false);
-  const { t } = useI18n();
-  const isLight = variant === "light";
+  const { fonts, t } = useI18n();
+  const isDark = variant === "dark";
 
   return (
     <>
@@ -30,9 +30,9 @@ export function InfoTipButton({
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={title}
-        style={[styles.btn, isLight ? styles.btnLight : styles.btnDark]}
+        style={[styles.btn, isDark ? styles.btnDark : styles.btnLight]}
       >
-        <Info size={14} color={isLight ? SARAI_COLORS.inkPrimary : "#FFFFFF"} />
+        <Info size={15} color={isDark ? "#FFFFFF" : SARAI_V2_COLORS.inkSecondary} />
       </Pressable>
 
       <Modal
@@ -41,29 +41,31 @@ export function InfoTipButton({
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
-                <Info size={14} color="#FCD34D" />
-                <Text style={styles.eyebrow}>{t("info.eyebrow")}</Text>
+                <Info size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                <Text style={[styles.eyebrow, { fontFamily: fonts.bold }]}>
+                  {t("info.eyebrow")}
+                </Text>
               </View>
               <Pressable onPress={() => setOpen(false)} hitSlop={8}>
-                <X size={16} color="#FFFFFF" />
+                <X size={18} color={SARAI_V2_COLORS.inkSecondary} />
               </Pressable>
             </View>
             <View style={styles.body}>
-              <Text style={styles.title}>{title}</Text>
-              <Text style={styles.desc}>{body}</Text>
-              <Pressable
+              <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>{title}</Text>
+              <Text style={[styles.desc, { fontFamily: fonts.medium }]}>{body}</Text>
+              <Button
+                label={t("info.gotIt")}
+                variant="primary"
+                size="md"
                 onPress={() => setOpen(false)}
-                style={styles.closeBtn}
-              >
-                <Text style={styles.closeBtnText}>{t("info.gotIt")}</Text>
-              </Pressable>
+              />
             </View>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </>
   );
@@ -71,80 +73,48 @@ export function InfoTipButton({
 
 const styles = StyleSheet.create({
   btn: {
-    width: 28,
-    height: 28,
-    borderWidth: 1,
-    borderRadius: SARAI_RADIUS.none,
+    width: 34,
+    height: 34,
+    borderRadius: SARAI_V2_RADIUS.md,
     alignItems: "center",
     justifyContent: "center",
-  },
-  btnDark: {
-    backgroundColor: "#18181B",
-    borderColor: SARAI_COLORS.hairlineDark,
+    borderWidth: 1,
   },
   btnLight: {
-    backgroundColor: "#FAFAFA",
-    borderColor: SARAI_COLORS.dividerLight,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+  },
+  btnDark: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderColor: "rgba(255,255,255,0.22)",
   },
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(10,10,10,0.75)",
-    justifyContent: "center",
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
     alignItems: "center",
+    justifyContent: "center",
     padding: 20,
   },
   sheet: {
     width: "100%",
-    maxWidth: 360,
-    backgroundColor: "#FFFFFF",
+    maxWidth: 380,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    borderRadius: SARAI_RADIUS.none,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
   },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: "#FFFFFF",
-  },
-  body: {
-    padding: 16,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 16,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 8,
-  },
-  desc: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    lineHeight: 20,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 16,
-  },
-  closeBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  closeBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 1,
-    color: "#FFFFFF",
-  },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
+  eyebrow: { fontSize: 11, color: SARAI_V2_COLORS.brandPrimary },
+  body: { padding: 18, gap: 10 },
+  title: { fontSize: 17, color: SARAI_V2_COLORS.inkPrimary },
+  desc: { fontSize: 13.5, lineHeight: 20, color: SARAI_V2_COLORS.inkSecondary },
 });

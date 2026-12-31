@@ -18,10 +18,30 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CalendarDays, Check, ChevronDown, MessageCircle, X } from "lucide-react-native";
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  Camera,
+  Check,
+  ChevronDown,
+  LogOut,
+  MessageCircle,
+  Plus,
+  QrCode,
+  Receipt,
+  UserPen,
+  UtensilsCrossed,
+  X,
+} from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_RADIUS,
+  SARAI_V2_COLORS,
+  SARAI_V2_FONTS,
+  SARAI_V2_RADIUS,
   roomOperationalDetailSchema,
   type Json,
   type KycIdType,
@@ -64,6 +84,7 @@ import {
 import { PhotoSourceModal, type PickedPhotoAsset } from "./PhotoSourceModal";
 import { RoomQrCard } from "./RoomQrCard";
 import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
+import { StayBillModal } from "./StayBillModal";
 import {
   StaffSignaturePad,
   type StaffSignaturePadHandle,
@@ -102,6 +123,7 @@ export interface RoomOperationalDrawerProps {
   initialBooking?: PrefillBookingInput | null;
   onClose: () => void;
   onMutated: () => Promise<void> | void;
+  onOpenSelfCheckinQr?: () => void;
   executeOrQueue: <T = Record<string, unknown>>(input: {
     type: OfflineMutationType;
     payload: Record<string, unknown>;
@@ -115,8 +137,27 @@ const SHIFT_REASONS = [
   "Upgrade",
 ] as const;
 
-const PAYMENT_MODES = ["unpaid", "upi", "cash", "ota_prepaid"] as const;
+const PAYMENT_MODES = ["upi", "cash", "ota_prepaid", "unpaid"] as const;
 type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  upi: "UPI",
+  cash: "Cash",
+  ota_prepaid: "OTA Prepaid",
+  unpaid: "Unpaid",
+};
+
+const SHORT_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+
+function formatTierLabel(raw?: string | null): string {
+  if (!raw) return "Room";
+  const cleaned = raw.replace(/[_-]+/g, " ").trim();
+  if (!cleaned) return "Room";
+  return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 interface DirectCoGuestDraft {
   localId: string;
@@ -174,9 +215,26 @@ function shiftIsoDate(dateStr: string, deltaDays: number, minDate?: string): str
 }
 
 function formatDtButtonLabel(localDt: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(localDt.trim());
-  if (m) return `${m[1]} · ${m[2]}`;
-  return localDt || "SELECT DATE & TIME";
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(localDt.trim());
+  if (m) {
+    const monthIdx = Math.max(0, Math.min(11, Number.parseInt(m[2]!, 10) - 1));
+    const dayNum = Number.parseInt(m[3]!, 10);
+    const hour24 = Number.parseInt(m[4]!, 10);
+    const minute = m[5]!;
+    const period = hour24 >= 12 ? "PM" : "AM";
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return `${dayNum} ${SHORT_MONTHS[monthIdx]} · ${hour12}:${minute} ${period}`;
+  }
+  return localDt || "Select Date & Time";
+}
+
+function formatDateOnlyLabel(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!m) return isoDate || "Select Date";
+  const year = m[1]!;
+  const monthIdx = Math.max(0, Math.min(11, Number.parseInt(m[2]!, 10) - 1));
+  const dayNum = Number.parseInt(m[3]!, 10);
+  return `${dayNum} ${SHORT_MONTHS[monthIdx]} ${year}`;
 }
 
 export function RoomOperationalDrawer({
@@ -188,6 +246,7 @@ export function RoomOperationalDrawer({
   initialBooking,
   onClose,
   onMutated,
+  onOpenSelfCheckinQr,
   executeOrQueue,
 }: RoomOperationalDrawerProps) {
   const { t } = useI18n();
@@ -199,6 +258,7 @@ export function RoomOperationalDrawer({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const sigPadRef = useRef<StaffSignaturePadHandle | null>(null);
   const sectionYRef = useRef(0);
+  const cardYRef = useRef<Record<string, number>>({});
   const rowYRef = useRef<Record<string, number>>({});
   const fieldYRef = useRef<Record<string, number>>({});
   const inputRefs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
@@ -214,7 +274,11 @@ export function RoomOperationalDrawer({
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
   const [editRecordOpen, setEditRecordOpen] = useState(false);
   const [addRoomModalOpen, setAddRoomModalOpen] = useState(false);
+  const [stayBillOpen, setStayBillOpen] = useState(false);
+  const [qrExpanded, setQrExpanded] = useState(false);
   const [directStaffNote, setDirectStaffNote] = useState("");
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [showExtraOptions, setShowExtraOptions] = useState(false);
   const [extraRooms, setExtraRooms] = useState<
     Array<{ room_id: string; room_label: string; tariff: string }>
   >([]);
@@ -325,11 +389,12 @@ export function RoomOperationalDrawer({
     waUrl: string;
   } | null>(null);
 
-  const scrollToField = useCallback((fieldKey: string, parentRowKey?: string) => {
+  const scrollToField = useCallback((fieldKey: string, parentRowKey?: string, cardKey?: string) => {
+    const cardY = cardKey ? (cardYRef.current[cardKey] ?? 0) : 0;
     const localY = parentRowKey
       ? (rowYRef.current[parentRowKey] ?? 0)
       : (fieldYRef.current[fieldKey] ?? 0);
-    const targetY = Math.max(0, sectionYRef.current + localY - 24);
+    const targetY = Math.max(0, sectionYRef.current + cardY + localY - 24);
     scrollRef.current?.scrollTo({ y: targetY, animated: true });
     const inp = inputRefs.current[fieldKey];
     if (inp && typeof inp.focus === "function") {
@@ -428,6 +493,7 @@ export function RoomOperationalDrawer({
     setWelcomeWaUrl(null);
     setCheckoutReceipt(null);
     setOccTab("orders");
+    setQrExpanded(false);
     setTargetRoomId(null);
     setAmendReason("");
     setReturnCodeInput("");
@@ -493,9 +559,6 @@ export function RoomOperationalDrawer({
       ? detail.room.floor_rate_peak_season
       : detail.room.floor_rate_off_season
     : 0;
-  const parsedTariff = Number.parseFloat(tariff) || 0;
-  const isBelowFloor =
-    activeSeasonFloor > 0 && parsedTariff > 0 && parsedTariff < activeSeasonFloor;
 
   const vacantTargets = allRooms.filter(
     (r) => r.id !== roomId && (r.status === "vacant" || r.status === "cleaning"),
@@ -641,15 +704,34 @@ export function RoomOperationalDrawer({
     if (!validation.ok) {
       if (validation.firstErrorField) {
         const parentRowMap: Partial<Record<StaffCheckinFieldKey, string>> = {
-          checkinDatetimeLocal: "datesRow",
-          checkoutDatetimeLocal: "datesRow",
-          comingFrom: "routeRow",
-          goingTo: "routeRow",
           idFrontPath: "idPhotosRow",
           idBackPath: "idPhotosRow",
-          tariff: "tariffRow",
         };
-        scrollToField(validation.firstErrorField, parentRowMap[validation.firstErrorField]);
+        const cardMap: Partial<Record<StaffCheckinFieldKey, string>> = {
+          guestPhone: "card1",
+          guestName: "card1",
+          checkinDatetimeLocal: "card1",
+          checkoutDatetimeLocal: "card1",
+          tariff: "card1",
+          advancePaid: "card1",
+          guestDemographics: "card2",
+          fatherName: "card3",
+          nationality: "card3",
+          comingFrom: "card3",
+          goingTo: "card3",
+          vehicleNumber: "card3",
+          guestAddress: "card3",
+          returnCode: "card3",
+          idType: "card4",
+          idFrontPath: "card4",
+          idBackPath: "card4",
+          signature: "card4",
+        };
+        scrollToField(
+          validation.firstErrorField,
+          parentRowMap[validation.firstErrorField],
+          cardMap[validation.firstErrorField],
+        );
       }
       return;
     }
@@ -942,11 +1024,7 @@ export function RoomOperationalDrawer({
 
     if (!validation.ok || !validation.normalizedPhoneE164) {
       if (validation.firstErrorField) {
-        const parentRowMap: Partial<Record<StaffBookingFieldKey, string>> = {
-          bookingArrivalDate: "bookingArrivalRow",
-          tariff: "bookingTariffRow",
-        };
-        scrollToField(validation.firstErrorField, parentRowMap[validation.firstErrorField]);
+        scrollToField(validation.firstErrorField);
       }
       return;
     }
@@ -1315,8 +1393,12 @@ export function RoomOperationalDrawer({
     const minDate =
       kind === "checkout" ? (extractLocalDatePart(regCheckinLocal) ?? undefined) : undefined;
     return (
-      <View style={styles.colField}>
-        <Text style={[styles.label, errText && styles.labelError]}>{label}</Text>
+      <View
+        onLayout={(e) => {
+          fieldYRef.current[field] = e.nativeEvent.layout.y;
+        }}
+      >
+        <Text style={[styles.ciFieldLabel, errText && styles.labelError]}>{label}</Text>
         <Pressable
           onPress={() => {
             setDtPicker({
@@ -1328,72 +1410,93 @@ export function RoomOperationalDrawer({
             });
           }}
           style={[
-            styles.dtPickerBtn,
+            styles.ciDtPickerBtn,
             errText && styles.inputError,
           ]}
         >
-          <CalendarDays size={13} color={errText ? "#DC2626" : SARAI_COLORS.inkPrimary} />
           <Text
             style={[
-              styles.dtPickerBtnText,
+              styles.ciDtPickerBtnText,
               errText && { color: "#DC2626" },
             ]}
             numberOfLines={1}
           >
             {formatDtButtonLabel(value)}
           </Text>
+          <CalendarDays size={16} color={errText ? "#DC2626" : "#475569"} />
         </Pressable>
         {errText ? <Text style={styles.fieldErrText}>{errText}</Text> : null}
       </View>
     );
   };
 
+  const roomStatus = detail?.room.status ?? "vacant";
+  const headerTitle = !isOccupied
+    ? vacantTab === "checkin"
+      ? `Room ${roomLabel} · Check-In`
+      : `Room ${roomLabel} · Booking`
+    : `Room ${roomLabel}`;
+  const headerSubtitle =
+    isOccupied && stay
+      ? `${formatTierLabel(detail?.room.tier)} · ${stay.guest_count} ${stay.guest_count === 1 ? "Guest" : "Guests"} · Checkout ${formatDateOnlyLabel(stay.planned_checkout_date)}`
+      : `${formatTierLabel(detail?.room.tier)} · ₹${activeSeasonFloor.toLocaleString("en-IN")} / night`;
+  const isMaintenance = roomStatus === "maintenance";
+  const isCleaning = roomStatus === "cleaning";
+  const extraOptionsVisible =
+    showExtraOptions || returnCodeInput.trim().length > 0 || directStaffNote.trim().length > 0;
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.root}>
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>
-              {detail?.active_season === "peak_season" ? "PEAK FLOOR" : "OFF FLOOR"} ₹
-              {activeSeasonFloor}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={styles.backBtn}
+          >
+            <ArrowLeft size={18} color={SARAI_V2_COLORS.inkPrimary} />
+          </Pressable>
+          <View style={styles.headerCenter}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {headerTitle}
             </Text>
-            <Text style={styles.title}>Room {roomLabel}</Text>
-            {isOccupied ? (
-              <View style={[styles.inlineStatusPill, { borderColor: "#4ADE80" }]}>
-                <Text style={[styles.inlineStatusText, { color: "#4ADE80" }]}>
-                  OCCUPIED
-                </Text>
-              </View>
-            ) : (
-              <Pressable
-                disabled={submitting}
-                onPress={() => setStatusPickerOpen(true)}
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {headerSubtitle}
+            </Text>
+          </View>
+          {isOccupied ? (
+            <View style={[styles.statusBadge, styles.statusBadgeOccupied]}>
+              <Text style={[styles.statusBadgeText, styles.statusBadgeTextOccupied]}>
+                Occupied
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              disabled={submitting}
+              onPress={() => setStatusPickerOpen(true)}
+              style={[
+                styles.statusBadge,
+                isMaintenance || isCleaning
+                  ? styles.statusBadgeAmber
+                  : styles.statusBadgeVacant,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.inlineStatusPill,
-                  detail?.room.status === "maintenance" && {
-                    borderColor: "#F59E0B",
-                    backgroundColor: "#451A03",
-                  },
+                  styles.statusBadgeText,
+                  isMaintenance || isCleaning
+                    ? styles.statusBadgeTextAmber
+                    : styles.statusBadgeTextVacant,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.inlineStatusText,
-                    detail?.room.status === "maintenance" && { color: "#FCD34D" },
-                  ]}
-                >
-                  {formatRoomStatusDisplay(detail?.room.status ?? "vacant")}
-                </Text>
-                <ChevronDown
-                  size={12}
-                  color={detail?.room.status === "maintenance" ? "#FCD34D" : "#FFFFFF"}
-                />
-              </Pressable>
-            )}
-          </View>
-          <Pressable onPress={onClose} style={styles.closeBtn}>
-            <X size={18} color="#FFFFFF" />
-          </Pressable>
+                {formatRoomStatusDisplay(roomStatus)}
+              </Text>
+              {(isMaintenance || isCleaning) ? (
+                <ChevronDown size={12} color="#B45309" />
+              ) : null}
+            </Pressable>
+          )}
         </View>
 
         <ScrollView
@@ -1437,8 +1540,134 @@ export function RoomOperationalDrawer({
           ) : null}
 
           {isOccupied && stay && !checkoutReceipt ? (
-            <>
-              {detail?.room.short_code ? (
+            <View style={styles.ciFormWrap}>
+              {/* ── Guest Summary Card (Screen 15 · Daylight Blue) ── */}
+              <View style={styles.ciCard}>
+                <View style={styles.occGuestTop}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.occNameRow}>
+                      <Text style={styles.occGuestName} numberOfLines={2}>
+                        {stay.guest_name}
+                      </Text>
+                      {stay.is_backfilled ? (
+                        <View style={styles.occBackfillPill}>
+                          <Text style={styles.occBackfillPillText}>Backfilled</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.occGuestPhone}>{stay.guest_phone_e164}</Text>
+                  </View>
+
+                  {detail?.room.short_code ? (
+                    <Pressable
+                      onPress={() => setQrExpanded((prev) => !prev)}
+                      accessibilityRole="button"
+                      style={[
+                        styles.occQrToggleBtn,
+                        qrExpanded && styles.occQrToggleBtnActive,
+                      ]}
+                    >
+                      <QrCode
+                        size={14}
+                        color={qrExpanded ? "#FFFFFF" : SARAI_V2_COLORS.brandPrimary}
+                      />
+                      <Text
+                        style={[
+                          styles.occQrToggleText,
+                          qrExpanded && styles.occQrToggleTextActive,
+                        ]}
+                      >
+                        {qrExpanded ? "Hide QR" : "Room QR"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.occKpiRow}>
+                  <View style={[styles.occKpiTile, { backgroundColor: "#EFF6FF" }]}>
+                    <Text style={[styles.occKpiLabel, { color: "#1D4ED8" }]}>
+                      Rate / Night
+                    </Text>
+                    <Text style={[styles.occKpiValue, { color: "#007BFF" }]}>
+                      ₹{Math.round(stay.nightly_tariff).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                  <View style={[styles.occKpiTile, { backgroundColor: "#ECFDF5" }]}>
+                    <Text style={[styles.occKpiLabel, { color: "#15803D" }]}>
+                      Advance Paid
+                    </Text>
+                    <Text style={[styles.occKpiValue, { color: "#16A34A" }]}>
+                      ₹{Math.round(stay.advance_paid).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.occKpiTile,
+                      {
+                        backgroundColor: balanceDue > 0 ? "#FEF2F2" : "#ECFDF5",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.occKpiLabel,
+                        { color: balanceDue > 0 ? "#B91C1C" : "#15803D" },
+                      ]}
+                    >
+                      Est. Balance
+                    </Text>
+                    <Text
+                      style={[
+                        styles.occKpiValue,
+                        { color: balanceDue > 0 ? "#DC2626" : "#16A34A" },
+                      ]}
+                    >
+                      ₹{Math.round(balanceDue).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.occMetaRow}>
+                  <Text style={styles.occMetaText}>
+                    Checkout {formatDateOnlyLabel(stay.planned_checkout_date)} · {stayNights}{" "}
+                    {stayNights === 1 ? "Night" : "Nights"} · Orders ₹
+                    {Math.round(ordersTotal).toLocaleString("en-IN")}
+                  </Text>
+                  {detail?.group_billing_summary || (stay.additional_guests?.length ?? 0) > 0 ? (
+                    <View style={styles.occMetaPills}>
+                      {detail?.group_billing_summary ? (
+                        <View style={styles.occSoftPillBlue}>
+                          <Text style={styles.occSoftPillBlueText}>
+                            {t("m6.groupBadge", {
+                              count: detail.group_billing_summary.total_rooms_count,
+                            })}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {(stay.additional_guests?.length ?? 0) > 0 ? (
+                        <View style={styles.occSoftPillSlate}>
+                          <Text style={styles.occSoftPillSlateText}>
+                            {t("m6.coGuestCount", {
+                              count: stay.additional_guests.length,
+                            })}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+
+                {stay.staff_note ? (
+                  <View style={styles.occStaffNoteBox}>
+                    <Text style={styles.occStaffNoteLabel}>
+                      {t("m6.staffNoteLabel")}
+                    </Text>
+                    <Text style={styles.occStaffNoteBody}>{stay.staff_note}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {qrExpanded && detail?.room.short_code ? (
                 <RoomQrCard
                   roomLabel={roomLabel}
                   shortCode={detail.room.short_code}
@@ -1450,168 +1679,224 @@ export function RoomOperationalDrawer({
                 />
               ) : null}
 
-              <View style={styles.stayCard}>
-                <View style={styles.stayTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.guestName}>{stay.guest_name}</Text>
-                    <Text style={styles.guestPhone}>{stay.guest_phone_e164}</Text>
-                  </View>
-                  {stay.is_backfilled ? (
-                    <View style={styles.backfillBadge}>
-                      <Text style={styles.backfillText}>BACKFILLED</Text>
+              {/* ── 2×3 Quick Action Grid ── */}
+              <View style={styles.occActionGrid}>
+                <View style={styles.occActionRow}>
+                  <Pressable
+                    onPress={() => setManualOrderOpen(true)}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#EFF6FF" },
+                      ]}
+                    >
+                      <UtensilsCrossed size={18} color="#007BFF" />
                     </View>
-                  ) : null}
+                    <Text style={styles.occActionLabel} numberOfLines={1}>
+                      Take Order
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setStayBillOpen(true)}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#EEF2FF" },
+                      ]}
+                    >
+                      <Receipt size={18} color="#4F46E5" />
+                    </View>
+                    <Text style={styles.occActionLabel} numberOfLines={1}>
+                      Stay Bill
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setServerError(null);
+                      setOccTab((prev) => (prev === "shift" ? "orders" : "shift"));
+                    }}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      occTab === "shift" && styles.occActionTileActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#FFFBEB" },
+                      ]}
+                    >
+                      <ArrowRightLeft size={18} color="#D97706" />
+                    </View>
+                    <Text
+                      style={[
+                        styles.occActionLabel,
+                        occTab === "shift" && styles.occActionLabelActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Shift Room
+                    </Text>
+                  </Pressable>
                 </View>
 
-                <View style={styles.stayStats}>
-                  <View style={styles.stayStatCell}>
-                    <Text style={styles.statLabel}>TARIFF/NT</Text>
-                    <Text style={styles.statVal}>₹{stay.nightly_tariff}</Text>
-                  </View>
-                  <View style={styles.stayStatCell}>
-                    <Text style={styles.statLabel}>ADVANCE</Text>
-                    <Text style={styles.statVal}>₹{stay.advance_paid}</Text>
-                  </View>
-                  <View style={styles.stayStatCell}>
-                    <Text style={styles.statLabel}>EST. BALANCE</Text>
-                    <Text style={styles.statVal}>₹{balanceDue}</Text>
-                  </View>
-                </View>
-                <Text style={styles.checkoutLine}>
-                  CHECKOUT: {stay.planned_checkout_date} · {stayNights} NIGHT
-                  {stayNights === 1 ? "" : "S"} · ORDERS ₹{ordersTotal}
-                  {detail?.group_billing_summary
-                    ? ` · ${t("m6.groupBadge", { count: detail.group_billing_summary.total_rooms_count })}`
-                    : ""}
-                  {(stay.additional_guests?.length ?? 0) > 0
-                    ? ` · ${t("m6.coGuestCount", { count: stay.additional_guests.length })}`
-                    : ""}
-                </Text>
-                {stay.staff_note ? (
-                  <View
-                    style={{
-                      marginTop: 8,
-                      borderWidth: 1,
-                      borderColor: "#FDE68A",
-                      backgroundColor: "#FFFBEB",
-                      padding: 8,
+                <View style={styles.occActionRow}>
+                  <Pressable
+                    onPress={() => {
+                      setServerError(null);
+                      setOccTab((prev) => (prev === "amend" ? "orders" : "amend"));
                     }}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      occTab === "amend" && styles.occActionTileActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
                   >
-                    <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 8.5, color: "#92400E" }}>
-                      {t("m6.staffNoteLabel")}
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#F0F9FF" },
+                      ]}
+                    >
+                      <CalendarClock size={18} color="#0284C7" />
+                    </View>
+                    <Text
+                      style={[
+                        styles.occActionLabel,
+                        occTab === "amend" && styles.occActionLabelActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Extend / Edit
                     </Text>
-                    <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary, marginTop: 2 }}>
-                      {stay.staff_note}
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setServerError(null);
+                      if (occTab === "book") {
+                        setOccTab("orders");
+                        return;
+                      }
+                      const todayIst = addDaysToIstDate(0);
+                      const minArrival =
+                        stay.planned_checkout_date >= todayIst
+                          ? stay.planned_checkout_date
+                          : addDaysToIstDate(1);
+                      setBookingArrivalDate(minArrival);
+                      setBookingArrivalTime("14:00");
+                      setNights(1);
+                      setGuestName("");
+                      setGuestPhone("");
+                      setAdvancePaid("0");
+                      setAdvanceMode("unpaid");
+                      setTariff(
+                        String(activeSeasonFloor || stay.nightly_tariff || 2000),
+                      );
+                      setBookingErrors({});
+                      setOccTab("book");
+                    }}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      occTab === "book" && styles.occActionTileActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#ECFDF5" },
+                      ]}
+                    >
+                      <CalendarPlus size={18} color="#16A34A" />
+                    </View>
+                    <Text
+                      style={[
+                        styles.occActionLabel,
+                        occTab === "book" && styles.occActionLabelActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Book Next
                     </Text>
-                  </View>
-                ) : null}
-                <Pressable
-                  onPress={() => setEditRecordOpen(true)}
-                  style={{
-                    marginTop: 8,
-                    borderWidth: 1,
-                    borderColor: SARAI_COLORS.canvasDark,
-                    backgroundColor: "#FFFFFF",
-                    paddingVertical: 8,
-                    alignItems: "center",
-                  }}
-                >
-                  <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
-                    {t("m6.editRecordBtn")}
-                  </Text>
-                </Pressable>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setEditRecordOpen(true)}
+                    style={({ pressed }) => [
+                      styles.occActionTile,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.occActionIconWrap,
+                        { backgroundColor: "#F1F5F9" },
+                      ]}
+                    >
+                      <UserPen size={18} color="#475569" />
+                    </View>
+                    <Text style={styles.occActionLabel} numberOfLines={1}>
+                      Edit Details
+                    </Text>
+                  </Pressable>
+                </View>
+
                 {(detail?.available_rooms?.length ?? 0) > 0 ? (
                   <Pressable
                     onPress={() => setAddRoomModalOpen(true)}
-                    style={{
-                      marginTop: 6,
-                      borderWidth: 1,
-                      borderColor: SARAI_COLORS.canvasDark,
-                      backgroundColor: SARAI_COLORS.canvasDark,
-                      paddingVertical: 8,
-                      alignItems: "center",
-                    }}
+                    style={({ pressed }) => [
+                      styles.occAddGroupStrip,
+                      pressed && { opacity: 0.85 },
+                    ]}
                   >
-                    <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: "#FFFFFF" }}>
-                      {t("m6.addRoomToGroupBtn")}
+                    <Plus size={15} color={SARAI_V2_COLORS.brandPrimary} />
+                    <Text style={styles.occAddGroupStripText}>
+                      Add Another Room to This Group
                     </Text>
                   </Pressable>
                 ) : null}
               </View>
 
-              <View style={styles.tabRow}>
-                {(["orders", "book", "shift", "amend", "checkout"] as const).map((tabId) => (
-                  <Pressable
-                    key={tabId}
-                    onPress={() => {
-                      setOccTab(tabId);
-                      setServerError(null);
-                      if (tabId === "book" && stay) {
-                        const todayIst = addDaysToIstDate(0);
-                        const minArrival =
-                          stay.planned_checkout_date >= todayIst
-                            ? stay.planned_checkout_date
-                            : addDaysToIstDate(1);
-                        setBookingArrivalDate(minArrival);
-                        setBookingArrivalTime("14:00");
-                        setNights(1);
-                        setGuestName("");
-                        setGuestPhone("");
-                        setAdvancePaid("0");
-                        setAdvanceMode("unpaid");
-                        setTariff(
-                          String(activeSeasonFloor || stay.nightly_tariff || 2000),
-                        );
-                        setBookingErrors({});
-                      }
-                    }}
-                    style={[styles.tabPill, occTab === tabId && styles.tabPillActive]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.tabPillText,
-                        occTab === tabId && styles.tabPillTextActive,
-                      ]}
-                    >
-                      {tabId === "book" ? t("drawer.tabBook") : tabId.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
+              {/* ── Inline Sub-Panel: Book Next ── */}
               {occTab === "book" ? (
-                <View style={styles.sectionBox}>
-                  <View
-                    style={{
-                      borderWidth: 1,
-                      borderColor: "#FDE68A",
-                      backgroundColor: "#FFFBEB",
-                      padding: 10,
-                      marginBottom: 8,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: "JetBrainsMono_700Bold",
-                        fontSize: 9,
-                        letterSpacing: 1,
-                        color: "#92400E",
-                        marginBottom: 2,
+                <View style={styles.ciCard}>
+                  <View style={styles.ciCardHeaderRow}>
+                    <Text style={[styles.ciCardTitle, { marginBottom: 0 }]}>
+                      Book Next Stay
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        setServerError(null);
+                        setOccTab("orders");
                       }}
+                      style={styles.occClosePill}
                     >
+                      <Text style={styles.occClosePillText}>Close</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.occHintBox}>
+                    <Text style={styles.occHintTitle}>
                       {t("drawer.futureBookingEyebrow", { room: roomLabel })}
                     </Text>
-                    <Text
-                      style={{
-                        fontFamily: "PlusJakartaSans_500Medium",
-                        fontSize: 11.5,
-                        color: SARAI_COLORS.inkPrimary,
-                      }}
-                    >
+                    <Text style={styles.occHintBody}>
                       {t("drawer.futureBookingHint", {
                         room: roomLabel,
-                        date: stay.planned_checkout_date,
+                        date: formatDateOnlyLabel(stay.planned_checkout_date),
                       })}
                     </Text>
                   </View>
@@ -1622,53 +1907,25 @@ export function RoomOperationalDrawer({
                     );
                     if (roomBookings.length === 0) return null;
                     return (
-                      <View style={{ marginBottom: 10, gap: 6 }}>
-                        <Text style={styles.label}>
+                      <View style={{ marginBottom: 12, gap: 6 }}>
+                        <Text style={styles.ciFieldLabel}>
                           {t("drawer.upcomingOnRoom", {
                             room: roomLabel,
                             count: roomBookings.length,
                           })}
                         </Text>
                         {roomBookings.map((b) => (
-                          <View
-                            key={b.id}
-                            style={{
-                              borderWidth: 1,
-                              borderColor: SARAI_COLORS.dividerLight,
-                              backgroundColor: "#FAFAFA",
-                              padding: 9,
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                            }}
-                          >
+                          <View key={b.id} style={styles.ciExistingBookingRow}>
                             <View style={{ flex: 1 }}>
-                              <Text
-                                style={{
-                                  fontFamily: "PlusJakartaSans_700Bold",
-                                  fontSize: 12,
-                                  color: SARAI_COLORS.inkPrimary,
-                                }}
-                              >
+                              <Text style={styles.ciExistingBookingName}>
                                 {b.guest_name}
                               </Text>
-                              <Text
-                                style={{
-                                  fontFamily: "JetBrainsMono_500Medium",
-                                  fontSize: 10,
-                                  color: SARAI_COLORS.inkSecondary,
-                                }}
-                              >
-                                {b.check_in_date} → {b.planned_checkout_date}
+                              <Text style={styles.ciExistingBookingMeta}>
+                                {formatDateOnlyLabel(b.check_in_date)} →{" "}
+                                {formatDateOnlyLabel(b.planned_checkout_date)}
                               </Text>
                             </View>
-                            <Text
-                              style={{
-                                fontFamily: "JetBrainsMono_700Bold",
-                                fontSize: 10.5,
-                                color: SARAI_COLORS.inkPrimary,
-                              }}
-                            >
+                            <Text style={styles.ciExistingBookingAmt}>
                               ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
                             </Text>
                           </View>
@@ -1679,198 +1936,235 @@ export function RoomOperationalDrawer({
 
                   <Text
                     style={[
-                      styles.label,
+                      styles.ciFieldLabel,
+                      bookingErrors.guestPhone && styles.labelError,
+                    ]}
+                  >
+                    Guest Mobile Number *
+                  </Text>
+                  <View
+                    style={[
+                      styles.ciPhoneRow,
+                      focusedField === "occBookPhone" && styles.ciPhoneRowFocused,
+                      bookingErrors.guestPhone && styles.inputError,
+                    ]}
+                  >
+                    <Text style={styles.ciPhonePrefix}>+91</Text>
+                    <TextInput
+                      style={styles.ciPhoneInput}
+                      value={guestPhone}
+                      onFocus={() => setFocusedField("occBookPhone")}
+                      onBlur={() => setFocusedField(null)}
+                      onChangeText={(v) => {
+                        setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                        clearBookingError("guestPhone");
+                      }}
+                      placeholder="98765 43210"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                  </View>
+                  {bookingErrors.guestPhone ? (
+                    <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
+                  ) : null}
+
+                  <Text
+                    style={[
+                      styles.ciFieldLabel,
                       bookingErrors.guestName && styles.labelError,
                     ]}
                   >
-                    {t("drawer.guestName")}
+                    Guest Full Name *
                   </Text>
                   <TextInput
                     style={[
-                      styles.input,
+                      styles.ciInput,
+                      focusedField === "occBookName" && styles.ciInputFocused,
                       bookingErrors.guestName && styles.inputError,
                     ]}
                     value={guestName}
+                    onFocus={() => setFocusedField("occBookName")}
+                    onBlur={() => setFocusedField(null)}
                     onChangeText={(v) => {
                       setGuestName(v);
                       clearBookingError("guestName");
                     }}
-                    placeholder="Full name"
-                    placeholderTextColor="#A1A1AA"
+                    placeholder="Full name as per ID"
+                    placeholderTextColor="#94A3B8"
                   />
                   {bookingErrors.guestName ? (
                     <Text style={styles.fieldErrText}>{bookingErrors.guestName}</Text>
                   ) : null}
 
-                  <Text
-                    style={[
-                      styles.label,
-                      bookingErrors.guestPhone && styles.labelError,
-                    ]}
-                  >
-                    {t("drawer.phone")}
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      bookingErrors.guestPhone && styles.inputError,
-                    ]}
-                    value={guestPhone}
-                    onChangeText={(v) => {
-                      setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
-                      clearBookingError("guestPhone");
-                    }}
-                    placeholder="9876543210"
-                    placeholderTextColor="#A1A1AA"
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                  />
-                  {bookingErrors.guestPhone ? (
-                    <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
-                  ) : null}
-
-                  <View style={styles.twoCol}>
-                    <View style={styles.colField}>
+                  <View>
+                    <Text
+                      style={[
+                        styles.ciFieldLabel,
+                        bookingErrors.bookingArrivalDate && styles.labelError,
+                      ]}
+                    >
+                      Arrival Date
+                    </Text>
+                    <Pressable
+                      onPress={() =>
+                        setDtPicker({
+                          kind: "bookingArrival",
+                          mode: "date",
+                          title: "Arrival Date",
+                          value: bookingArrivalDate || stay.planned_checkout_date,
+                          minDate:
+                            stay.planned_checkout_date >= addDaysToIstDate(0)
+                              ? stay.planned_checkout_date
+                              : addDaysToIstDate(0),
+                        })
+                      }
+                      style={[
+                        styles.ciDtPickerBtn,
+                        bookingErrors.bookingArrivalDate && styles.inputError,
+                      ]}
+                    >
                       <Text
                         style={[
-                          styles.label,
-                          bookingErrors.bookingArrivalDate && styles.labelError,
+                          styles.ciDtPickerBtnText,
+                          bookingErrors.bookingArrivalDate && { color: "#DC2626" },
                         ]}
+                        numberOfLines={1}
                       >
-                        ARRIVAL DATE
+                        {formatDateOnlyLabel(
+                          bookingArrivalDate || stay.planned_checkout_date,
+                        )}
                       </Text>
-                      <Pressable
-                        onPress={() =>
-                          setDtPicker({
-                            kind: "bookingArrival",
-                            mode: "date",
-                            title: "ARRIVAL DATE",
-                            value: bookingArrivalDate || stay.planned_checkout_date,
-                            minDate:
-                              stay.planned_checkout_date >= addDaysToIstDate(0)
-                                ? stay.planned_checkout_date
-                                : addDaysToIstDate(0),
-                          })
+                      <CalendarDays
+                        size={15}
+                        color={
+                          bookingErrors.bookingArrivalDate ? "#DC2626" : "#475569"
                         }
-                        style={[
-                          styles.dtPickerBtn,
-                          bookingErrors.bookingArrivalDate && styles.inputError,
-                        ]}
-                      >
-                        <CalendarDays
-                          size={13}
-                          color={
-                            bookingErrors.bookingArrivalDate
-                              ? "#DC2626"
-                              : SARAI_COLORS.inkPrimary
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.dtPickerBtnText,
-                            bookingErrors.bookingArrivalDate && { color: "#DC2626" },
-                          ]}
-                        >
-                          {bookingArrivalDate || stay.planned_checkout_date}
-                        </Text>
-                      </Pressable>
-                      {bookingErrors.bookingArrivalDate ? (
-                        <Text style={styles.fieldErrText}>
-                          {bookingErrors.bookingArrivalDate}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <View style={{ width: 96 }}>
-                      <Text style={styles.label}>TIME</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={bookingArrivalTime}
-                        onChangeText={setBookingArrivalTime}
-                        placeholder="14:00"
                       />
-                    </View>
-                  </View>
-
-                  <View style={styles.twoCol}>
-                    <View style={styles.colField}>
-                      <Text style={styles.label}>{t("drawer.nights")}</Text>
-                      <View style={styles.stepper}>
-                        <Pressable
-                          onPress={() => setNights((n) => Math.max(1, n - 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.stepVal}>{nights}</Text>
-                        <Pressable
-                          onPress={() => setNights((n) => Math.min(30, n + 1))}
-                          style={styles.stepBtn}
-                        >
-                          <Text style={styles.stepText}>+</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                    <View style={styles.colField}>
-                      <Text
-                        style={[
-                          styles.label,
-                          bookingErrors.tariff && styles.labelError,
-                        ]}
-                      >
-                        {t("drawer.tariff")}
+                    </Pressable>
+                    {bookingErrors.bookingArrivalDate ? (
+                      <Text style={styles.fieldErrText}>
+                        {bookingErrors.bookingArrivalDate}
                       </Text>
-                      <TextInput
-                        style={[
-                          styles.input,
-                          bookingErrors.tariff && styles.inputError,
-                        ]}
-                        value={tariff}
-                        onChangeText={(v) => {
-                          setTariff(v);
-                          clearBookingError("tariff");
-                        }}
-                        keyboardType="numeric"
-                        placeholder="2000"
-                      />
-                      {bookingErrors.tariff ? (
-                        <Text style={styles.fieldErrText}>{bookingErrors.tariff}</Text>
-                      ) : null}
+                    ) : null}
+                  </View>
+
+                  <View>
+                    <Text style={styles.ciFieldLabel}>Time</Text>
+                    <TextInput
+                      style={[
+                        styles.ciInput,
+                        focusedField === "occBookTime" && styles.ciInputFocused,
+                      ]}
+                      value={bookingArrivalTime}
+                      onFocus={() => setFocusedField("occBookTime")}
+                      onBlur={() => setFocusedField(null)}
+                      onChangeText={setBookingArrivalTime}
+                      placeholder="14:00"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+
+                  <View>
+                    <Text style={styles.ciFieldLabel}>Nights</Text>
+                    <View style={styles.ciBookingStepper}>
+                      <Pressable
+                        onPress={() => setNights((n) => Math.max(1, n - 1))}
+                        style={styles.ciGuestStepBtn}
+                      >
+                        <Text style={styles.ciGuestMinus}>−</Text>
+                      </Pressable>
+                      <Text style={styles.ciGuestVal}>{nights}</Text>
+                      <Pressable
+                        onPress={() => setNights((n) => Math.min(30, n + 1))}
+                        style={styles.ciGuestStepBtn}
+                      >
+                        <Text style={styles.ciGuestPlus}>+</Text>
+                      </Pressable>
                     </View>
                   </View>
 
-                  <Text style={styles.label}>{t("drawer.advance")}</Text>
+                  <View>
+                    <Text
+                      style={[
+                        styles.ciFieldLabel,
+                        bookingErrors.tariff && styles.labelError,
+                      ]}
+                    >
+                      Rate / Night (₹) *
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.ciInputBold,
+                        focusedField === "occBookTariff" && styles.ciInputFocused,
+                        bookingErrors.tariff && styles.inputError,
+                      ]}
+                      value={tariff}
+                      onFocus={() => setFocusedField("occBookTariff")}
+                      onBlur={() => setFocusedField(null)}
+                      onChangeText={(v) => {
+                        setTariff(v);
+                        clearBookingError("tariff");
+                      }}
+                      keyboardType="numeric"
+                      placeholder="2000"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    {bookingErrors.tariff ? (
+                      <Text style={styles.fieldErrText}>{bookingErrors.tariff}</Text>
+                    ) : null}
+                  </View>
+
+                  <Text style={styles.ciFieldLabel}>Advance Paid (₹)</Text>
                   <TextInput
-                    style={styles.input}
+                    style={[
+                      styles.ciInputBold,
+                      focusedField === "occBookAdv" && styles.ciInputFocused,
+                    ]}
                     value={advancePaid}
+                    onFocus={() => setFocusedField("occBookAdv")}
+                    onBlur={() => setFocusedField(null)}
                     onChangeText={setAdvancePaid}
                     keyboardType="numeric"
                     placeholder="0"
+                    placeholderTextColor="#94A3B8"
                   />
 
-                  <View style={styles.chipsWrap}>
-                    {PAYMENT_MODES.map((m) => (
-                      <Pressable
-                        key={m}
-                        onPress={() => setAdvanceMode(m)}
-                        style={[
-                          styles.chip,
-                          advanceMode === m && styles.chipActive,
-                        ]}
-                      >
-                        <Text
+                  <Text style={styles.ciEyebrow}>PAYMENT MODE</Text>
+                  <View style={[styles.chipsWrap, { marginBottom: 12 }]}>
+                    {PAYMENT_MODES.map((m) => {
+                      const active = advanceMode === m;
+                      return (
+                        <Pressable
+                          key={m}
+                          onPress={() => setAdvanceMode(m)}
                           style={[
-                            styles.chipText,
-                            advanceMode === m && styles.chipTextActive,
+                            styles.ciPayChip,
+                            active && styles.ciPayChipActive,
                           ]}
                         >
-                          {m.replace("_", " ").toUpperCase()}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Text
+                            style={[
+                              styles.ciPayChipText,
+                              active && styles.ciPayChipTextActive,
+                            ]}
+                          >
+                            {m === "ota_prepaid"
+                              ? "OTA Prepaid"
+                              : m === "upi"
+                                ? "UPI"
+                                : m === "cash"
+                                  ? "Cash"
+                                  : "Unpaid"}
+                            {active ? " ✓" : ""}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
 
                   {serverError ? (
-                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                    <View style={styles.errorBox}>
                       <Text style={styles.errorText}>{serverError}</Text>
                     </View>
                   ) : null}
@@ -1878,256 +2172,340 @@ export function RoomOperationalDrawer({
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleCreateRoomBooking()}
-                    style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                    style={[styles.ciBookingSubmitBtn, submitting && { opacity: 0.6 }]}
                   >
                     {submitting ? (
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.primaryBtnText}>
-                        {t("drawer.saveBookingBtn", { room: roomLabel })}
+                      <Text style={styles.ciSubmitBtnText}>
+                        Save Booking · Room {roomLabel}
                       </Text>
                     )}
                   </Pressable>
                 </View>
               ) : null}
 
+              {/* ── Inline Sub-Panel: Stay Orders (Default) ── */}
               {occTab === "orders" ? (
-                <View style={{ gap: 8 }}>
-                  {detail?.active_stay ? (
+                <View style={styles.ciCard}>
+                  <View style={styles.ciCardHeaderRow}>
+                    <Text style={[styles.ciCardTitle, { marginBottom: 0 }]}>
+                      Stay Orders ({(detail?.room_orders ?? []).length})
+                    </Text>
                     <Pressable
                       onPress={() => setManualOrderOpen(true)}
-                      style={[
-                        styles.deliverBtn,
-                        {
-                          backgroundColor: SARAI_COLORS.canvasDark,
-                          marginTop: 0,
-                          marginBottom: 4,
-                        },
-                      ]}
+                      style={styles.occAddOrderPill}
                     >
-                      <Text style={styles.deliverBtnText}>{t("manual.openBtn")}</Text>
+                      <Plus size={13} color={SARAI_V2_COLORS.brandPrimary} />
+                      <Text style={styles.occAddOrderPillText}>Add Order</Text>
                     </Pressable>
-                  ) : null}
+                  </View>
+
                   {(detail?.room_orders ?? []).length === 0 ? (
-                    <Text style={styles.muted}>No orders placed for this stay yet.</Text>
+                    <View style={styles.occEmptyOrders}>
+                      <Text style={styles.occEmptyOrdersText}>
+                        No orders placed for this stay yet.
+                      </Text>
+                    </View>
                   ) : (
-                    (detail?.room_orders ?? []).map((ord) => (
-                      <View
-                        key={ord.id}
-                        style={[
-                          styles.orderCard,
-                          ord.contest_status === "contested" && {
-                            borderColor: SARAI_COLORS.crimsonBg,
-                            borderWidth: 1.5,
-                          },
-                        ]}
-                      >
-                        <View style={styles.orderTop}>
-                          <Text style={styles.orderDept}>
-                            {ord.department === "room_service" ? "RM SVC" : "KITCHEN"} ·{" "}
-                            {ord.status.toUpperCase()} · {formatElapsedLabel(ord.created_at)}
-                            {ord.delivery_mode === "live" &&
-                            ord.eta_minutes != null &&
-                            ord.status !== "delivered" &&
-                            ord.status !== "cancelled"
-                              ? ` · ${t("kds.etaTag", { mins: ord.eta_minutes })}`
-                              : ""}
-                          </Text>
-                          <Text style={styles.orderAmt}>₹{ord.total_amount}</Text>
-                        </View>
-                        {ord.source === "staff_manual" ? (
+                    <View style={{ gap: 10 }}>
+                      {(detail?.room_orders ?? []).map((ord) => {
+                        const isCancelled = ord.status === "cancelled";
+                        const isDelivered = ord.status === "delivered";
+                        const isReady = ord.status === "ready";
+                        const isPreparing = ord.status === "preparing";
+                        const statusBg = isDelivered
+                          ? "#DCFCE7"
+                          : isCancelled
+                            ? "#FEE2E2"
+                            : isReady
+                              ? "#DCFCE7"
+                              : isPreparing
+                                ? "#FEF3C7"
+                                : "#FEE2E2";
+                        const statusColor = isDelivered
+                          ? "#15803D"
+                          : isCancelled
+                            ? "#B91C1C"
+                            : isReady
+                              ? "#15803D"
+                              : isPreparing
+                                ? "#B45309"
+                                : "#DC2626";
+                        const statusLabel = isDelivered
+                          ? "Delivered"
+                          : isCancelled
+                            ? "Cancelled"
+                            : isReady
+                              ? "Ready"
+                              : isPreparing
+                                ? "Preparing"
+                                : "New";
+                        return (
                           <View
+                            key={ord.id}
                             style={[
-                              styles.movedBadge,
-                              { backgroundColor: "#F4F4F5", borderColor: SARAI_COLORS.inkPrimary },
-                            ]}
-                          >
-                            <Text style={[styles.movedBadgeText, { color: SARAI_COLORS.inkPrimary }]}>
-                              {t("manual.badge")}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {ord.contest_status === "contested" ? (
-                          <View
-                            style={[
-                              styles.movedBadge,
-                              { backgroundColor: "#FEF2F2", borderColor: SARAI_COLORS.crimsonBg },
-                            ]}
-                          >
-                            <Text style={[styles.movedBadgeText, { color: SARAI_COLORS.crimsonBg }]}>
-                              {t("contest.badge")}: {ord.contest_reason ?? ""}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {ord.is_held ? (
-                          <View style={styles.movedBadge}>
-                            <Text style={styles.movedBadgeText}>{t("kds.heldBadge")}</Text>
-                          </View>
-                        ) : null}
-                        {ord.moved_from_room_label ? (
-                          <View style={styles.movedBadge}>
-                            <Text style={styles.movedBadgeText}>
-                              MOVED: {ord.moved_from_room_label} → {roomLabel}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {ord.items.map((it, idx) => (
-                          <Text key={idx} style={styles.orderItem}>
-                            {it.quantity}× {it.name}
-                            {it.notes ? ` (${it.notes})` : ""}
-                          </Text>
-                        ))}
-                        {(ord.removed_items ?? []).map((rm, rIdx) => (
-                          <Text
-                            key={`rm-${rIdx}`}
-                            style={[
-                              styles.orderItem,
-                              {
-                                color: "#991B1B",
-                                textDecorationLine: "line-through",
+                              styles.occOrderCard,
+                              ord.contest_status === "contested" && {
+                                borderColor: "#FCA5A5",
+                                backgroundColor: "#FEF2F2",
                               },
                             ]}
                           >
-                            {t("kds.removedPrefix")} {rm.quantity}× {rm.name} ({rm.reason})
-                          </Text>
-                        ))}
-                        {ord.note ? (
-                          <Text style={styles.orderNote}>Note: {ord.note}</Text>
-                        ) : null}
-                        {ord.status !== "delivered" && ord.status !== "cancelled" ? (
-                          <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
-                            <Pressable
-                              onPress={() => void handleMarkOrderDelivered(ord.id)}
-                              style={[styles.deliverBtn, { flex: 1, marginTop: 0 }]}
-                            >
-                              <Check size={13} color="#FFFFFF" />
-                              <Text style={styles.deliverBtnText}>MARK DELIVERED</Text>
-                            </Pressable>
-                            <Pressable
-                              onPress={() =>
-                                setMoreOrderTarget({
-                                  orderId: ord.id,
-                                  roomLabel,
-                                  status: ord.status,
-                                  deliveryMode: ord.delivery_mode,
-                                  etaMinutes: ord.eta_minutes ?? null,
-                                  isHeld: Boolean(ord.is_held),
-                                  source: ord.source,
-                                  contestStatus: ord.contest_status,
-                                  contestReason: ord.contest_reason,
-                                  items: ord.items,
-                                })
-                              }
-                              style={[
-                                styles.deliverBtn,
-                                {
-                                  flex: 0,
-                                  paddingHorizontal: 14,
-                                  marginTop: 0,
-                                  backgroundColor: "#FFFFFF",
-                                  borderWidth: 1,
-                                  borderColor: SARAI_COLORS.inkPrimary,
-                                },
-                              ]}
-                            >
-                              <Text
+                            <View style={styles.occOrderTop}>
+                              <View style={styles.occOrderPills}>
+                                <View
+                                  style={[
+                                    styles.occOrderPill,
+                                    { backgroundColor: statusBg },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.occOrderPillText,
+                                      { color: statusColor },
+                                    ]}
+                                  >
+                                    {statusLabel}
+                                  </Text>
+                                </View>
+                                <View style={styles.occSoftPillSlate}>
+                                  <Text style={styles.occSoftPillSlateText}>
+                                    {ord.department === "room_service"
+                                      ? "Room Service"
+                                      : "Kitchen"}
+                                  </Text>
+                                </View>
+                                {ord.source === "staff_manual" ? (
+                                  <View style={styles.occSoftPillBlue}>
+                                    <Text style={styles.occSoftPillBlueText}>
+                                      Added by Desk
+                                    </Text>
+                                  </View>
+                                ) : null}
+                                <Text style={styles.occOrderElapsed}>
+                                  {formatElapsedLabel(ord.created_at)}
+                                  {ord.delivery_mode === "live" &&
+                                  ord.eta_minutes != null &&
+                                  !isDelivered &&
+                                  !isCancelled
+                                    ? ` · ${ord.eta_minutes}m ETA`
+                                    : ""}
+                                </Text>
+                              </View>
+                              <Text style={styles.occOrderAmt}>
+                                ₹{Math.round(ord.total_amount).toLocaleString("en-IN")}
+                              </Text>
+                            </View>
+
+                            {ord.contest_status === "contested" ? (
+                              <View style={styles.occContestBanner}>
+                                <Text style={styles.occContestBannerText}>
+                                  {t("contest.badge")}: {ord.contest_reason ?? ""}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            {ord.is_held ? (
+                              <View style={styles.occSoftPillAmber}>
+                                <Text style={styles.occSoftPillAmberText}>
+                                  {t("kds.heldBadge")}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            {ord.moved_from_room_label ? (
+                              <View style={styles.occSoftPillAmber}>
+                                <Text style={styles.occSoftPillAmberText}>
+                                  Moved from Room {ord.moved_from_room_label} →{" "}
+                                  {roomLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            <View style={{ gap: 2, marginTop: 2 }}>
+                              {ord.items.map((it, idx) => (
+                                <Text
+                                  key={idx}
+                                  style={[
+                                    styles.occOrderItem,
+                                    isCancelled && {
+                                      textDecorationLine: "line-through",
+                                      color: "#94A3B8",
+                                    },
+                                  ]}
+                                >
+                                  {it.quantity} × {it.name}
+                                  {it.notes ? ` (${it.notes})` : ""}
+                                </Text>
+                              ))}
+                              {(ord.removed_items ?? []).map((rm, rIdx) => (
+                                <Text
+                                  key={`rm-${rIdx}`}
+                                  style={[
+                                    styles.occOrderItem,
+                                    {
+                                      color: "#DC2626",
+                                      textDecorationLine: "line-through",
+                                    },
+                                  ]}
+                                >
+                                  {t("kds.removedPrefix")} {rm.quantity} × {rm.name} (
+                                  {rm.reason})
+                                </Text>
+                              ))}
+                            </View>
+
+                            {ord.note ? (
+                              <Text style={styles.occOrderNote}>Note: {ord.note}</Text>
+                            ) : null}
+
+                            {!isDelivered && !isCancelled ? (
+                              <View style={styles.occOrderActions}>
+                                <Pressable
+                                  onPress={() => void handleMarkOrderDelivered(ord.id)}
+                                  style={styles.occMarkDeliveredBtn}
+                                >
+                                  <Check size={14} color="#FFFFFF" strokeWidth={2.5} />
+                                  <Text style={styles.occMarkDeliveredText}>
+                                    Mark Delivered
+                                  </Text>
+                                </Pressable>
+                                <Pressable
+                                  onPress={() =>
+                                    setMoreOrderTarget({
+                                      orderId: ord.id,
+                                      roomLabel,
+                                      status: ord.status,
+                                      deliveryMode: ord.delivery_mode,
+                                      etaMinutes: ord.eta_minutes ?? null,
+                                      isHeld: Boolean(ord.is_held),
+                                      source: ord.source,
+                                      contestStatus: ord.contest_status,
+                                      contestReason: ord.contest_reason,
+                                      items: ord.items,
+                                    })
+                                  }
+                                  style={styles.occOrderMoreBtn}
+                                >
+                                  <Text style={styles.occOrderMoreText}>More</Text>
+                                </Pressable>
+                              </View>
+                            ) : isDelivered && ord.contest_status === "contested" ? (
+                              <Pressable
+                                onPress={() =>
+                                  setMoreOrderTarget({
+                                    orderId: ord.id,
+                                    roomLabel,
+                                    status: ord.status,
+                                    deliveryMode: ord.delivery_mode,
+                                    etaMinutes: ord.eta_minutes ?? null,
+                                    isHeld: Boolean(ord.is_held),
+                                    source: ord.source,
+                                    contestStatus: ord.contest_status,
+                                    contestReason: ord.contest_reason,
+                                    items: ord.items,
+                                  })
+                                }
                                 style={[
-                                  styles.deliverBtnText,
-                                  { color: SARAI_COLORS.inkPrimary },
+                                  styles.occMarkDeliveredBtn,
+                                  {
+                                    backgroundColor: SARAI_V2_COLORS.red,
+                                    marginTop: 8,
+                                  },
                                 ]}
                               >
-                                {t("common.more")}
-                              </Text>
-                            </Pressable>
+                                <Text style={styles.occMarkDeliveredText}>
+                                  Resolve Contest
+                                </Text>
+                              </Pressable>
+                            ) : null}
                           </View>
-                        ) : ord.status === "delivered" &&
-                          ord.contest_status === "contested" ? (
-                          <Pressable
-                            onPress={() =>
-                              setMoreOrderTarget({
-                                orderId: ord.id,
-                                roomLabel,
-                                status: ord.status,
-                                deliveryMode: ord.delivery_mode,
-                                etaMinutes: ord.eta_minutes ?? null,
-                                isHeld: Boolean(ord.is_held),
-                                source: ord.source,
-                                contestStatus: ord.contest_status,
-                                contestReason: ord.contest_reason,
-                                items: ord.items,
-                              })
-                            }
-                            style={[
-                              styles.deliverBtn,
-                              {
-                                backgroundColor: SARAI_COLORS.crimsonBg,
-                                marginTop: 6,
-                              },
-                            ]}
-                          >
-                            <Text style={styles.deliverBtnText}>RESOLVE CONTEST</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    ))
+                        );
+                      })}
+                    </View>
                   )}
                 </View>
               ) : null}
 
+              {/* ── Inline Sub-Panel: Shift Room ── */}
               {occTab === "shift" ? (
-                <View style={styles.sectionBox}>
-                  <Text style={styles.label}>SHIFT TO VACANT ROOM</Text>
-                  <View style={styles.chipsWrap}>
+                <View style={styles.ciCard}>
+                  <View style={styles.ciCardHeaderRow}>
+                    <Text style={[styles.ciCardTitle, { marginBottom: 0 }]}>
+                      Shift Guest to Another Room
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        setServerError(null);
+                        setOccTab("orders");
+                      }}
+                      style={styles.occClosePill}
+                    >
+                      <Text style={styles.occClosePillText}>Close</Text>
+                    </Pressable>
+                  </View>
+
+                  <Text style={styles.ciFieldLabel}>Select Vacant Room</Text>
+                  <View style={[styles.chipsWrap, { marginBottom: 12 }]}>
                     {vacantTargets.length === 0 ? (
                       <Text style={styles.muted}>No vacant rooms available.</Text>
                     ) : (
-                      vacantTargets.map((r) => (
+                      vacantTargets.map((r) => {
+                        const active = targetRoomId === r.id;
+                        return (
+                          <Pressable
+                            key={r.id}
+                            onPress={() => setTargetRoomId(r.id)}
+                            style={[
+                              styles.ciIdChip,
+                              active && styles.ciIdChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciIdChipText,
+                                active && styles.ciIdChipTextActive,
+                              ]}
+                            >
+                              Room {r.label}
+                              {active ? " ✓" : ""}
+                            </Text>
+                          </Pressable>
+                        );
+                      })
+                    )}
+                  </View>
+
+                  <Text style={styles.ciFieldLabel}>Reason</Text>
+                  <View style={[styles.chipsWrap, { marginBottom: 12 }]}>
+                    {SHIFT_REASONS.map((reason) => {
+                      const active = shiftReason === reason;
+                      return (
                         <Pressable
-                          key={r.id}
-                          onPress={() => setTargetRoomId(r.id)}
+                          key={reason}
+                          onPress={() => setShiftReason(reason)}
                           style={[
-                            styles.chip,
-                            targetRoomId === r.id && styles.chipActive,
+                            styles.ciPayChip,
+                            active && styles.ciPayChipActive,
                           ]}
                         >
                           <Text
                             style={[
-                              styles.chipText,
-                              targetRoomId === r.id && styles.chipTextActive,
+                              styles.ciPayChipText,
+                              active && styles.ciPayChipTextActive,
                             ]}
                           >
-                            {r.label}
+                            {reason}
+                            {active ? " ✓" : ""}
                           </Text>
                         </Pressable>
-                      ))
-                    )}
-                  </View>
-
-                  <Text style={[styles.label, { marginTop: 12 }]}>REASON</Text>
-                  <View style={styles.chipsWrap}>
-                    {SHIFT_REASONS.map((reason) => (
-                      <Pressable
-                        key={reason}
-                        onPress={() => setShiftReason(reason)}
-                        style={[
-                          styles.chip,
-                          shiftReason === reason && styles.chipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            shiftReason === reason && styles.chipTextActive,
-                          ]}
-                        >
-                          {reason}
-                        </Text>
-                      </Pressable>
-                    ))}
+                      );
+                    })}
                   </View>
 
                   {serverError ? (
-                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                    <View style={styles.errorBox}>
                       <Text style={styles.errorText}>{serverError}</Text>
                     </View>
                   ) : null}
@@ -2136,22 +2514,38 @@ export function RoomOperationalDrawer({
                     disabled={submitting || !targetRoomId}
                     onPress={() => void handleShiftRoom()}
                     style={[
-                      styles.primaryBtn,
+                      styles.ciBookingSubmitBtn,
                       (submitting || !targetRoomId) && { opacity: 0.5 },
                     ]}
                   >
-                    <Text style={styles.primaryBtnText}>CONFIRM ROOM SHIFT →</Text>
+                    <Text style={styles.ciSubmitBtnText}>Confirm Room Shift</Text>
                   </Pressable>
                 </View>
               ) : null}
 
+              {/* ── Inline Sub-Panel: Extend / Edit Stay ── */}
               {occTab === "amend" ? (
                 <View
-                  style={styles.sectionBox}
+                  style={styles.ciCard}
                   onLayout={(e) => {
                     sectionYRef.current = e.nativeEvent.layout.y;
                   }}
                 >
+                  <View style={styles.ciCardHeaderRow}>
+                    <Text style={[styles.ciCardTitle, { marginBottom: 0 }]}>
+                      Extend / Edit Stay
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        setServerError(null);
+                        setOccTab("orders");
+                      }}
+                      style={styles.occClosePill}
+                    >
+                      <Text style={styles.occClosePillText}>Close</Text>
+                    </Pressable>
+                  </View>
+
                   <View
                     onLayout={(e) => {
                       fieldYRef.current.amendCheckoutDate = e.nativeEvent.layout.y;
@@ -2159,7 +2553,7 @@ export function RoomOperationalDrawer({
                   >
                     <Text
                       style={[
-                        styles.label,
+                        styles.ciFieldLabel,
                         amendErrors.amendCheckoutDate && styles.labelError,
                       ]}
                     >
@@ -2173,18 +2567,24 @@ export function RoomOperationalDrawer({
                           );
                           clearAmendError("amendCheckoutDate");
                         }}
-                        style={styles.nightAdjustBtn}
+                        style={styles.occNightAdjustBtn}
                       >
-                        <Text style={styles.nightAdjustText}>{t("drawer.minusNight")}</Text>
+                        <Text style={styles.occNightAdjustText}>
+                          {t("drawer.minusNight")}
+                        </Text>
                       </Pressable>
                       <Pressable
                         onPress={() => {
-                          setAmendCheckoutDate((d) => shiftIsoDate(d, 1, stayCheckinDatePart));
+                          setAmendCheckoutDate((d) =>
+                            shiftIsoDate(d, 1, stayCheckinDatePart),
+                          );
                           clearAmendError("amendCheckoutDate");
                         }}
-                        style={styles.nightAdjustBtn}
+                        style={styles.occNightAdjustBtn}
                       >
-                        <Text style={styles.nightAdjustText}>{t("drawer.plusNight")}</Text>
+                        <Text style={styles.occNightAdjustText}>
+                          {t("drawer.plusNight")}
+                        </Text>
                       </Pressable>
                     </View>
 
@@ -2199,34 +2599,32 @@ export function RoomOperationalDrawer({
                         })
                       }
                       style={[
-                        styles.dtPickerBtn,
+                        styles.ciDtPickerBtn,
                         { marginBottom: amendErrors.amendCheckoutDate ? 4 : 6 },
                         amendErrors.amendCheckoutDate && styles.inputError,
                       ]}
                     >
-                      <CalendarDays
-                        size={13}
-                        color={
-                          amendErrors.amendCheckoutDate
-                            ? "#DC2626"
-                            : SARAI_COLORS.inkPrimary
-                        }
-                      />
                       <Text
                         style={[
-                          styles.dtPickerBtnText,
+                          styles.ciDtPickerBtnText,
                           amendErrors.amendCheckoutDate && { color: "#DC2626" },
                         ]}
                       >
-                        {amendCheckoutDate || "YYYY-MM-DD"}
+                        {formatDateOnlyLabel(amendCheckoutDate || stayCheckinDatePart)}
                       </Text>
+                      <CalendarDays
+                        size={15}
+                        color={
+                          amendErrors.amendCheckoutDate ? "#DC2626" : "#475569"
+                        }
+                      />
                     </Pressable>
                     {amendErrors.amendCheckoutDate ? (
                       <Text style={styles.fieldErrText}>
                         {amendErrors.amendCheckoutDate}
                       </Text>
                     ) : (
-                      <Text style={styles.helperMono}>
+                      <Text style={styles.occHelperText}>
                         {t("drawer.amendUpdatedNights", {
                           nights: amendNightsPreview,
                           balance: amendBalancePreview,
@@ -2242,21 +2640,24 @@ export function RoomOperationalDrawer({
                   >
                     <Text
                       style={[
-                        styles.label,
+                        styles.ciFieldLabel,
                         amendErrors.amendTariff && styles.labelError,
                       ]}
                     >
-                      {t("drawer.tariff")}
+                      Rate / Night (₹)
                     </Text>
                     <TextInput
                       ref={(el) => {
                         inputRefs.current.amendTariff = el;
                       }}
                       style={[
-                        styles.input,
+                        styles.ciInputBold,
+                        focusedField === "amendTariff" && styles.ciInputFocused,
                         amendErrors.amendTariff && styles.inputError,
                       ]}
                       value={amendTariff}
+                      onFocus={() => setFocusedField("amendTariff")}
+                      onBlur={() => setFocusedField(null)}
                       keyboardType="number-pad"
                       onChangeText={(v) => {
                         setAmendTariff(v.replace(/[^0-9.]/g, ""));
@@ -2264,7 +2665,9 @@ export function RoomOperationalDrawer({
                       }}
                     />
                     {amendErrors.amendTariff ? (
-                      <Text style={styles.fieldErrText}>{amendErrors.amendTariff}</Text>
+                      <Text style={styles.fieldErrText}>
+                        {amendErrors.amendTariff}
+                      </Text>
                     ) : null}
                   </View>
 
@@ -2275,21 +2678,24 @@ export function RoomOperationalDrawer({
                   >
                     <Text
                       style={[
-                        styles.label,
+                        styles.ciFieldLabel,
                         amendErrors.amendAdvance && styles.labelError,
                       ]}
                     >
-                      {t("drawer.advance")}
+                      Advance Paid (₹)
                     </Text>
                     <TextInput
                       ref={(el) => {
                         inputRefs.current.amendAdvance = el;
                       }}
                       style={[
-                        styles.input,
+                        styles.ciInputBold,
+                        focusedField === "amendAdvance" && styles.ciInputFocused,
                         amendErrors.amendAdvance && styles.inputError,
                       ]}
                       value={amendAdvance}
+                      onFocus={() => setFocusedField("amendAdvance")}
+                      onBlur={() => setFocusedField(null)}
                       keyboardType="number-pad"
                       onChangeText={(v) => {
                         setAmendAdvance(v.replace(/[^0-9.]/g, ""));
@@ -2297,7 +2703,9 @@ export function RoomOperationalDrawer({
                       }}
                     />
                     {amendErrors.amendAdvance ? (
-                      <Text style={styles.fieldErrText}>{amendErrors.amendAdvance}</Text>
+                      <Text style={styles.fieldErrText}>
+                        {amendErrors.amendAdvance}
+                      </Text>
                     ) : null}
                   </View>
 
@@ -2308,7 +2716,7 @@ export function RoomOperationalDrawer({
                   >
                     <Text
                       style={[
-                        styles.label,
+                        styles.ciFieldLabel,
                         amendErrors.amendReason && styles.labelError,
                       ]}
                     >
@@ -2319,19 +2727,24 @@ export function RoomOperationalDrawer({
                         inputRefs.current.amendReason = el;
                       }}
                       style={[
-                        styles.input,
+                        styles.ciInput,
+                        focusedField === "amendReason" && styles.ciInputFocused,
                         amendErrors.amendReason && styles.inputError,
                       ]}
                       value={amendReason}
+                      onFocus={() => setFocusedField("amendReason")}
+                      onBlur={() => setFocusedField(null)}
                       onChangeText={(v) => {
                         setAmendReason(v);
                         clearAmendError("amendReason");
                       }}
                       placeholder={t("drawer.amendReasonPlaceholder")}
-                      placeholderTextColor="#A1A1AA"
+                      placeholderTextColor="#94A3B8"
                     />
                     {amendErrors.amendReason ? (
-                      <Text style={styles.fieldErrText}>{amendErrors.amendReason}</Text>
+                      <Text style={styles.fieldErrText}>
+                        {amendErrors.amendReason}
+                      </Text>
                     ) : null}
                   </View>
 
@@ -2344,142 +2757,212 @@ export function RoomOperationalDrawer({
                   <Pressable
                     disabled={submitting}
                     onPress={() => void handleAmendFinancials()}
-                    style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                    style={[styles.ciBookingSubmitBtn, submitting && { opacity: 0.6 }]}
                   >
-                    <Text style={styles.primaryBtnText}>{t("drawer.amendSaveBtn")}</Text>
+                    <Text style={styles.ciSubmitBtnText}>Save Stay Changes</Text>
                   </Pressable>
                 </View>
               ) : null}
 
+              {/* ── Inline Sub-Panel: Checkout & Billing ── */}
               {occTab === "checkout" ? (
-                <View style={styles.sectionBox}>
-                  {detail?.group_billing_summary ? (
-                    <View
-                      style={{
-                        borderWidth: 2,
-                        borderColor: SARAI_COLORS.inkPrimary,
-                        backgroundColor: "#FFFFFF",
-                        padding: 12,
-                        marginBottom: 14,
-                        gap: 6,
+                <View style={styles.ciCard}>
+                  <View style={styles.ciCardHeaderRow}>
+                    <Text style={[styles.ciCardTitle, { marginBottom: 0 }]}>
+                      Checkout & Billing
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        setServerError(null);
+                        setOccTab("orders");
                       }}
+                      style={styles.occClosePill}
                     >
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                        <Text style={[styles.label, { marginBottom: 0 }]}>
-                          {t("m6.cumulativeBillTitle", { count: detail.group_billing_summary.total_rooms_count })}
+                      <Text style={styles.occClosePillText}>Close</Text>
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    onPress={() => setStayBillOpen(true)}
+                    style={({ pressed }) => [
+                      styles.occAddGroupStrip,
+                      { marginBottom: 12 },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <Receipt size={15} color={SARAI_V2_COLORS.brandPrimary} />
+                    <Text style={styles.occAddGroupStripText}>
+                      Open Full Stay Bill (Edit Items / PDF)
+                    </Text>
+                  </Pressable>
+
+                  {detail?.group_billing_summary ? (
+                    <View style={styles.occBillBox}>
+                      <View style={styles.occBillHeaderRow}>
+                        <Text style={styles.occBillTitle}>
+                          {t("m6.cumulativeBillTitle", {
+                            count: detail.group_billing_summary.total_rooms_count,
+                          })}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 8, color: SARAI_COLORS.inkSecondary }}>
-                          {t("bill.nonGst")}
+                        <View style={styles.occSoftPillSlate}>
+                          <Text style={styles.occSoftPillSlateText}>
+                            {t("bill.nonGst")}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.occBillLine}>
+                        <Text style={styles.occBillLabel}>{t("m6.combinedTariff")}</Text>
+                        <Text style={styles.occBillVal}>
+                          ₹{Math.round(detail.group_billing_summary.combined_room_tariff_total).toLocaleString("en-IN")}
                         </Text>
                       </View>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          {t("m6.combinedTariff")}
-                        </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{detail.group_billing_summary.combined_room_tariff_total}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          {t("m6.combinedOrders")}
-                        </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{detail.group_billing_summary.combined_delivered_orders_total}
+                      <View style={styles.occBillLine}>
+                        <Text style={styles.occBillLabel}>{t("m6.combinedOrders")}</Text>
+                        <Text style={styles.occBillVal}>
+                          ₹{Math.round(detail.group_billing_summary.combined_delivered_orders_total).toLocaleString("en-IN")}
                         </Text>
                       </View>
                       {detail.group_billing_summary.combined_adjustments_total !== 0 ? (
-                        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                          <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                            {t("m6.combinedAdj")}
-                          </Text>
-                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: detail.group_billing_summary.combined_adjustments_total < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary }}>
-                            {detail.group_billing_summary.combined_adjustments_total < 0 ? "−" : "+"}₹{Math.abs(detail.group_billing_summary.combined_adjustments_total)}
+                        <View style={styles.occBillLine}>
+                          <Text style={styles.occBillLabel}>{t("m6.combinedAdj")}</Text>
+                          <Text
+                            style={[
+                              styles.occBillVal,
+                              detail.group_billing_summary.combined_adjustments_total < 0 && {
+                                color: "#DC2626",
+                              },
+                            ]}
+                          >
+                            {detail.group_billing_summary.combined_adjustments_total < 0
+                              ? "−"
+                              : "+"}
+                            ₹
+                            {Math.round(
+                              Math.abs(
+                                detail.group_billing_summary.combined_adjustments_total,
+                              ),
+                            ).toLocaleString("en-IN")}
                           </Text>
                         </View>
                       ) : null}
                       {detail.group_billing_summary.separately_settled_total > 0 ? (
-                        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                          <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                        <View style={styles.occBillLine}>
+                          <Text style={[styles.occBillLabel, { color: "#15803D" }]}>
                             {t("m6.separatelySettled")}
                           </Text>
-                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
-                            −₹{detail.group_billing_summary.separately_settled_total}
+                          <Text style={[styles.occBillVal, { color: "#15803D" }]}>
+                            −₹
+                            {Math.round(
+                              detail.group_billing_summary.separately_settled_total,
+                            ).toLocaleString("en-IN")}
                           </Text>
                         </View>
                       ) : null}
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                      <View style={styles.occBillLine}>
+                        <Text style={[styles.occBillLabel, { color: "#15803D" }]}>
                           {t("m6.combinedAdvance")}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
-                          −₹{detail.group_billing_summary.combined_advance_paid}
+                        <Text style={[styles.occBillVal, { color: "#15803D" }]}>
+                          −₹
+                          {Math.round(
+                            detail.group_billing_summary.combined_advance_paid,
+                          ).toLocaleString("en-IN")}
                         </Text>
                       </View>
-                      <View style={{ borderTopWidth: 1, borderTopColor: SARAI_COLORS.inkPrimary, paddingTop: 8, marginTop: 2, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: SARAI_COLORS.inkPrimary }}>
+                      <View style={styles.occBillTotalRow}>
+                        <Text style={styles.occBillTotalLabel}>
                           {t("m6.groupBalanceDue")}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 18, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{Math.max(0, detail.group_billing_summary.estimated_group_balance_due + (adjMode === "discount" ? -(Number.parseFloat(adjAmount) || 0) : adjMode === "extra" ? (Number.parseFloat(adjAmount) || 0) : 0))}
+                        <Text style={styles.occBillTotalVal}>
+                          ₹
+                          {Math.round(
+                            Math.max(
+                              0,
+                              detail.group_billing_summary.estimated_group_balance_due +
+                                (adjMode === "discount"
+                                  ? -(Number.parseFloat(adjAmount) || 0)
+                                  : adjMode === "extra"
+                                    ? Number.parseFloat(adjAmount) || 0
+                                    : 0),
+                            ),
+                          ).toLocaleString("en-IN")}
                         </Text>
                       </View>
 
                       <Pressable
                         onPress={() => setGroupBillExpanded((p) => !p)}
-                        style={{
-                          marginTop: 6,
-                          borderWidth: 1,
-                          borderColor: SARAI_COLORS.canvasDark,
-                          backgroundColor: "#FAFAFA",
-                          paddingVertical: 8,
-                          alignItems: "center",
-                        }}
+                        style={styles.occExpandBtn}
                       >
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
-                          {groupBillExpanded ? t("m6.roomWiseHide") : t("m6.roomWiseShow")}
+                        <Text style={styles.occExpandBtnText}>
+                          {groupBillExpanded
+                            ? t("m6.roomWiseHide")
+                            : t("m6.roomWiseShow")}
                         </Text>
                       </Pressable>
 
                       {groupBillExpanded ? (
-                        <View style={{ marginTop: 6, gap: 8 }}>
+                        <View style={{ marginTop: 8, gap: 8 }}>
                           {detail.group_billing_summary.rooms.map((rm) => (
-                            <View
-                              key={rm.stay_id}
-                              style={{
-                                borderWidth: 1,
-                                borderColor: "#D4D4D8",
-                                backgroundColor: "#FAFAFA",
-                                padding: 8,
-                                gap: 3,
-                              }}
-                            >
-                              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                                <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary }}>
-                                  RM {rm.room_label} {rm.is_group_primary ? "(PRIMARY)" : ""}
+                            <View key={rm.stay_id} style={styles.occSubRoomCard}>
+                              <View style={styles.occBillHeaderRow}>
+                                <Text style={styles.occSubRoomTitle}>
+                                  Room {rm.room_label}
+                                  {rm.is_group_primary ? " (Primary)" : ""}
                                 </Text>
-                                <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: rm.status === "checked_out" ? "#166534" : SARAI_COLORS.inkSecondary }}>
-                                  {rm.status === "checked_out"
-                                    ? rm.group_settlement_mode === "settled_separately"
-                                      ? "CHECKED OUT · PAID"
-                                      : "CHECKED OUT · ON GROUP"
-                                    : "IN-HOUSE"}
-                                </Text>
+                                <View
+                                  style={
+                                    rm.status === "checked_out"
+                                      ? styles.occSoftPillGreen
+                                      : styles.occSoftPillSlate
+                                  }
+                                >
+                                  <Text
+                                    style={
+                                      rm.status === "checked_out"
+                                        ? styles.occSoftPillGreenText
+                                        : styles.occSoftPillSlateText
+                                    }
+                                  >
+                                    {rm.status === "checked_out"
+                                      ? rm.group_settlement_mode ===
+                                        "settled_separately"
+                                        ? "Checked Out · Paid"
+                                        : "Checked Out · Group"
+                                      : "In-House"}
+                                  </Text>
+                                </View>
                               </View>
-                              <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
-                                {rm.nights} night(s) × ₹{rm.nightly_tariff} = ₹{rm.room_tariff_total}
+                              <Text style={styles.occSubRoomMeta}>
+                                {rm.nights} {rm.nights === 1 ? "night" : "nights"} × ₹
+                                {rm.nightly_tariff} = ₹{rm.room_tariff_total}
                               </Text>
                               {rm.orders.map((ord) => (
-                                <Text key={ord.id} style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 9.5, color: SARAI_COLORS.inkSecondary }}>
-                                  • {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} — ₹{ord.total_amount} ({ord.status})
+                                <Text key={ord.id} style={styles.occSubRoomOrder}>
+                                  •{" "}
+                                  {ord.items
+                                    .map((i) => `${i.quantity} × ${i.name}`)
+                                    .join(", ")}{" "}
+                                  — ₹{ord.total_amount} ({ord.status})
                                 </Text>
                               ))}
                               {rm.bill_adjustment_amount !== 0 ? (
-                                <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 9.5, color: rm.bill_adjustment_amount < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary }}>
-                                  Adj: {rm.bill_adjustment_amount < 0 ? "−" : "+"}₹{Math.abs(rm.bill_adjustment_amount)} ({rm.bill_adjustment_reason})
+                                <Text
+                                  style={[
+                                    styles.occSubRoomOrder,
+                                    {
+                                      color:
+                                        rm.bill_adjustment_amount < 0
+                                          ? "#DC2626"
+                                          : SARAI_V2_COLORS.inkPrimary,
+                                    },
+                                  ]}
+                                >
+                                  Adj: {rm.bill_adjustment_amount < 0 ? "−" : "+"}₹
+                                  {Math.abs(rm.bill_adjustment_amount)} (
+                                  {rm.bill_adjustment_reason})
                                 </Text>
                               ) : null}
-                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary, marginTop: 2 }}>
+                              <Text style={styles.occSubRoomSubtotal}>
                                 Room Subtotal: ₹{rm.room_total}
                               </Text>
                             </View>
@@ -2488,45 +2971,38 @@ export function RoomOperationalDrawer({
                       ) : null}
                     </View>
                   ) : detail?.billing_summary ? (
-                    <View
-                      style={{
-                        borderWidth: 1,
-                        borderColor: SARAI_COLORS.inkPrimary,
-                        backgroundColor: "#FAFAFA",
-                        padding: 12,
-                        marginBottom: 14,
-                        gap: 6,
-                      }}
-                    >
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                        <Text style={[styles.label, { marginBottom: 0 }]}>{t("bill.title")}</Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 8, color: SARAI_COLORS.inkSecondary }}>
-                          {t("bill.nonGst")}
-                        </Text>
+                    <View style={styles.occBillBox}>
+                      <View style={styles.occBillHeaderRow}>
+                        <Text style={styles.occBillTitle}>{t("bill.title")}</Text>
+                        <View style={styles.occSoftPillSlate}>
+                          <Text style={styles.occSoftPillSlateText}>
+                            {t("bill.nonGst")}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                      <View style={styles.occBillLine}>
+                        <Text style={styles.occBillLabel}>
                           {t("bill.roomStay", {
                             nights: detail.billing_summary.nights,
                             rate: stay.nightly_tariff,
                           })}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{detail.billing_summary.room_tariff_total}
+                        <Text style={styles.occBillVal}>
+                          ₹{Math.round(detail.billing_summary.room_tariff_total).toLocaleString("en-IN")}
                         </Text>
                       </View>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
+                      <View style={styles.occBillLine}>
+                        <Text style={styles.occBillLabel}>
                           {t("bill.deliveredOrders", {
                             count: detail.billing_summary.delivered_orders_count,
                           })}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{detail.billing_summary.delivered_orders_total}
+                        <Text style={styles.occBillVal}>
+                          ₹{Math.round(detail.billing_summary.delivered_orders_total).toLocaleString("en-IN")}
                         </Text>
                       </View>
                       {detail.billing_summary.pending_orders_count > 0 ? (
-                        <Text style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: "#92400E" }}>
+                        <Text style={styles.occBillAmberNote}>
                           {t("bill.pendingNote", {
                             count: detail.billing_summary.pending_orders_count,
                             amt: detail.billing_summary.pending_orders_total,
@@ -2534,137 +3010,159 @@ export function RoomOperationalDrawer({
                         </Text>
                       ) : null}
                       {detail.billing_summary.contested_orders_count > 0 ? (
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.crimsonBg }}>
+                        <Text style={styles.occBillRedNote}>
                           {t("bill.contestedWarn", {
                             count: detail.billing_summary.contested_orders_count,
                           })}
                         </Text>
                       ) : null}
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, color: "#166534" }}>
+                      <View style={styles.occBillLine}>
+                        <Text style={[styles.occBillLabel, { color: "#15803D" }]}>
                           {t("bill.advancePaid")}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 12, color: "#166534" }}>
-                          -₹{detail.billing_summary.advance_paid}
+                        <Text style={[styles.occBillVal, { color: "#15803D" }]}>
+                          −₹{Math.round(detail.billing_summary.advance_paid).toLocaleString("en-IN")}
                         </Text>
                       </View>
-                      <View style={{ borderTopWidth: 1, borderTopColor: SARAI_COLORS.inkPrimary, paddingTop: 8, marginTop: 2, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: SARAI_COLORS.inkPrimary }}>
+                      <View style={styles.occBillTotalRow}>
+                        <Text style={styles.occBillTotalLabel}>
                           {t("bill.balanceDue")}
                         </Text>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 18, color: SARAI_COLORS.inkPrimary }}>
-                          ₹{Math.max(0, detail.billing_summary.estimated_balance_due + (adjMode === "discount" ? -(Number.parseFloat(adjAmount) || 0) : adjMode === "extra" ? (Number.parseFloat(adjAmount) || 0) : 0))}
+                        <Text style={styles.occBillTotalVal}>
+                          ₹
+                          {Math.round(
+                            Math.max(
+                              0,
+                              detail.billing_summary.estimated_balance_due +
+                                (adjMode === "discount"
+                                  ? -(Number.parseFloat(adjAmount) || 0)
+                                  : adjMode === "extra"
+                                    ? Number.parseFloat(adjAmount) || 0
+                                    : 0),
+                            ),
+                          ).toLocaleString("en-IN")}
                         </Text>
                       </View>
 
                       <Pressable
                         onPress={() => setSingleBillExpanded((p) => !p)}
-                        style={{
-                          marginTop: 6,
-                          borderWidth: 1,
-                          borderColor: SARAI_COLORS.canvasDark,
-                          backgroundColor: "#FFFFFF",
-                          paddingVertical: 8,
-                          alignItems: "center",
-                        }}
+                        style={styles.occExpandBtn}
                       >
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
-                          {singleBillExpanded ? t("m6.fullBillHide") : t("m6.fullBillShow")}
+                        <Text style={styles.occExpandBtnText}>
+                          {singleBillExpanded
+                            ? t("m6.fullBillHide")
+                            : t("m6.fullBillShow")}
                         </Text>
                       </Pressable>
 
-                      {singleBillExpanded ? (() => {
-                        const nonCancelledOrders = detail.room_orders.filter((o) => o.status !== "cancelled");
-                        const savedAdj = detail.billing_summary.bill_adjustment_amount ?? 0;
-                        const liveAdj =
-                          adjMode === "discount"
-                            ? -(Number.parseFloat(adjAmount) || 0)
-                            : adjMode === "extra"
-                              ? (Number.parseFloat(adjAmount) || 0)
-                              : 0;
-                        const netBalance = Math.max(
-                          0,
-                          detail.billing_summary.estimated_balance_due + liveAdj,
-                        );
-                        return (
-                          <View
-                            style={{
-                              marginTop: 6,
-                              borderWidth: 1,
-                              borderColor: "#D4D4D8",
-                              backgroundColor: "#FFFFFF",
-                              padding: 10,
-                              gap: 4,
-                            }}
-                          >
-                            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
-                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: SARAI_COLORS.inkPrimary }}>
-                                RM {roomLabel}
-                              </Text>
-                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkSecondary }}>
-                                IN-HOUSE
-                              </Text>
-                            </View>
-                            <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
-                              {detail.billing_summary.nights} night(s) × ₹{stay.nightly_tariff} = ₹{detail.billing_summary.room_tariff_total}
-                            </Text>
-                            {nonCancelledOrders.length === 0 ? (
-                              <Text style={{ fontFamily: "PlusJakartaSans_400Regular", fontSize: 11, color: SARAI_COLORS.inkSecondary }}>
-                                {t("m6.noBillOrders")}
-                              </Text>
-                            ) : (
-                              nonCancelledOrders.map((ord) => (
-                                <Text
-                                  key={ord.id}
-                                  style={{ fontFamily: "JetBrainsMono_500Medium", fontSize: 9.5, color: SARAI_COLORS.inkSecondary }}
-                                >
-                                  • {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} — ₹{ord.total_amount} ({ord.status})
+                      {singleBillExpanded
+                        ? (() => {
+                            const nonCancelledOrders = detail.room_orders.filter(
+                              (o) => o.status !== "cancelled",
+                            );
+                            const savedAdj =
+                              detail.billing_summary.bill_adjustment_amount ?? 0;
+                            const liveAdj =
+                              adjMode === "discount"
+                                ? -(Number.parseFloat(adjAmount) || 0)
+                                : adjMode === "extra"
+                                  ? Number.parseFloat(adjAmount) || 0
+                                  : 0;
+                            const netBalance = Math.max(
+                              0,
+                              detail.billing_summary.estimated_balance_due + liveAdj,
+                            );
+                            return (
+                              <View style={[styles.occSubRoomCard, { marginTop: 8 }]}>
+                                <View style={styles.occBillHeaderRow}>
+                                  <Text style={styles.occSubRoomTitle}>
+                                    Room {roomLabel}
+                                  </Text>
+                                  <View style={styles.occSoftPillSlate}>
+                                    <Text style={styles.occSoftPillSlateText}>
+                                      In-House
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text style={styles.occSubRoomMeta}>
+                                  {detail.billing_summary.nights}{" "}
+                                  {detail.billing_summary.nights === 1
+                                    ? "night"
+                                    : "nights"}{" "}
+                                  × ₹{stay.nightly_tariff} = ₹
+                                  {detail.billing_summary.room_tariff_total}
                                 </Text>
-                              ))
-                            )}
-                            {savedAdj !== 0 ? (
-                              <Text
-                                style={{
-                                  fontFamily: "JetBrainsMono_600SemiBold",
-                                  fontSize: 9.5,
-                                  color: savedAdj < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary,
-                                }}
-                              >
-                                Saved Adj: {savedAdj < 0 ? "−" : "+"}₹{Math.abs(savedAdj)}
-                                {detail.billing_summary.bill_adjustment_reason
-                                  ? ` (${detail.billing_summary.bill_adjustment_reason})`
-                                  : ""}
-                              </Text>
-                            ) : null}
-                            {liveAdj !== 0 ? (
-                              <Text
-                                style={{
-                                  fontFamily: "JetBrainsMono_600SemiBold",
-                                  fontSize: 9.5,
-                                  color: liveAdj < 0 ? SARAI_COLORS.crimsonAccent : SARAI_COLORS.inkPrimary,
-                                }}
-                              >
-                                Preview Adj: {liveAdj < 0 ? "−" : "+"}₹{Math.abs(liveAdj)}
-                                {adjReason.trim() ? ` (${adjReason.trim()})` : ""}
-                              </Text>
-                            ) : null}
-                            <View style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", marginTop: 4, paddingTop: 4, gap: 2 }}>
-                              <Text style={{ fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, color: "#166534" }}>
-                                Advance Paid: −₹{detail.billing_summary.advance_paid}
-                              </Text>
-                              <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10.5, color: SARAI_COLORS.inkPrimary }}>
-                                Net Balance Due: ₹{netBalance}
-                              </Text>
-                            </View>
-                          </View>
-                        );
-                      })() : null}
+                                {nonCancelledOrders.length === 0 ? (
+                                  <Text style={styles.occSubRoomMeta}>
+                                    {t("m6.noBillOrders")}
+                                  </Text>
+                                ) : (
+                                  nonCancelledOrders.map((ord) => (
+                                    <Text key={ord.id} style={styles.occSubRoomOrder}>
+                                      •{" "}
+                                      {ord.items
+                                        .map((i) => `${i.quantity} × ${i.name}`)
+                                        .join(", ")}{" "}
+                                      — ₹{ord.total_amount} ({ord.status})
+                                    </Text>
+                                  ))
+                                )}
+                                {savedAdj !== 0 ? (
+                                  <Text
+                                    style={[
+                                      styles.occSubRoomOrder,
+                                      {
+                                        color:
+                                          savedAdj < 0
+                                            ? "#DC2626"
+                                            : SARAI_V2_COLORS.inkPrimary,
+                                      },
+                                    ]}
+                                  >
+                                    Saved Adj: {savedAdj < 0 ? "−" : "+"}₹
+                                    {Math.abs(savedAdj)}
+                                    {detail.billing_summary.bill_adjustment_reason
+                                      ? ` (${detail.billing_summary.bill_adjustment_reason})`
+                                      : ""}
+                                  </Text>
+                                ) : null}
+                                {liveAdj !== 0 ? (
+                                  <Text
+                                    style={[
+                                      styles.occSubRoomOrder,
+                                      {
+                                        color:
+                                          liveAdj < 0
+                                            ? "#DC2626"
+                                            : SARAI_V2_COLORS.inkPrimary,
+                                      },
+                                    ]}
+                                  >
+                                    Preview Adj: {liveAdj < 0 ? "−" : "+"}₹
+                                    {Math.abs(liveAdj)}
+                                    {adjReason.trim() ? ` (${adjReason.trim()})` : ""}
+                                  </Text>
+                                ) : null}
+                                <View style={styles.occSubRoomFooter}>
+                                  <Text
+                                    style={[styles.occBillLabel, { color: "#15803D" }]}
+                                  >
+                                    Advance Paid: −₹{detail.billing_summary.advance_paid}
+                                  </Text>
+                                  <Text style={styles.occSubRoomSubtotal}>
+                                    Net Balance Due: ₹{netBalance}
+                                  </Text>
+                                </View>
+                              </View>
+                            );
+                          })()
+                        : null}
                     </View>
                   ) : null}
 
                   {/* Bill Adjustment / Discount Section */}
-                  <View style={{ borderWidth: 1, borderColor: "#D4D4D8", backgroundColor: "#FAFAFA", padding: 10, marginBottom: 14 }}>
-                    <Text style={styles.label}>{t("m6.adjSection")}</Text>
+                  <View style={styles.occAdjCard}>
+                    <Text style={styles.ciFieldLabel}>{t("m6.adjSection")}</Text>
                     <View style={styles.chipsWrap}>
                       {(
                         [
@@ -2672,116 +3170,166 @@ export function RoomOperationalDrawer({
                           { id: "discount", label: t("m6.adjDiscount") },
                           { id: "extra", label: t("m6.adjExtra") },
                         ] as const
-                      ).map((opt) => (
-                        <Pressable
-                          key={opt.id}
-                          onPress={() => setAdjMode(opt.id)}
-                          style={[styles.chip, adjMode === opt.id && styles.chipActive]}
-                        >
-                          <Text style={[styles.chipText, adjMode === opt.id && styles.chipTextActive]}>
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      ))}
+                      ).map((opt) => {
+                        const active = adjMode === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            onPress={() => setAdjMode(opt.id)}
+                            style={[
+                              styles.ciPayChip,
+                              active && styles.ciPayChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciPayChipText,
+                                active && styles.ciPayChipTextActive,
+                              ]}
+                            >
+                              {opt.label}
+                              {active ? " ✓" : ""}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
                     </View>
                     {adjMode !== "none" ? (
-                      <View style={{ marginTop: 8, gap: 8 }}>
-                        <Text style={styles.label}>{t("m6.adjAmountLabel")}</Text>
+                      <View style={{ marginTop: 10, gap: 2 }}>
+                        <Text style={styles.ciFieldLabel}>{t("m6.adjAmountLabel")}</Text>
                         <TextInput
                           value={adjAmount}
+                          onFocus={() => setFocusedField("adjAmount")}
+                          onBlur={() => setFocusedField(null)}
                           onChangeText={setAdjAmount}
                           keyboardType="numeric"
                           placeholder="0"
-                          style={styles.input}
+                          placeholderTextColor="#94A3B8"
+                          style={[
+                            styles.ciInputBold,
+                            focusedField === "adjAmount" && styles.ciInputFocused,
+                          ]}
                         />
-                        <Text style={styles.label}>{t("m6.adjReasonLabel")}</Text>
+                        <Text style={styles.ciFieldLabel}>{t("m6.adjReasonLabel")}</Text>
                         <TextInput
                           value={adjReason}
+                          onFocus={() => setFocusedField("adjReason")}
+                          onBlur={() => setFocusedField(null)}
                           onChangeText={setAdjReason}
                           placeholder={t("m6.adjReasonPlaceholder")}
-                          style={styles.input}
+                          placeholderTextColor="#94A3B8"
+                          style={[
+                            styles.ciInput,
+                            focusedField === "adjReason" && styles.ciInputFocused,
+                          ]}
                         />
-                        {adjMode === "discount" ? (
-                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.crimsonAccent }}>
-                            {t("m6.adjDiscountWarn")}
-                          </Text>
-                        ) : null}
                       </View>
                     ) : null}
                   </View>
 
-                  <Text style={styles.label}>NEXT ROOM STATUS</Text>
-                  <View style={styles.chipsWrap}>
-                    {(["cleaning", "vacant"] as const).map((s) => (
-                      <Pressable
-                        key={s}
-                        onPress={() => setNextRoomStatus(s)}
-                        style={[
-                          styles.chip,
-                          nextRoomStatus === s && styles.chipActive,
-                        ]}
-                      >
-                        <Text
+                  <Text style={styles.ciFieldLabel}>Next Room Status</Text>
+                  <View style={[styles.chipsWrap, { marginBottom: 14 }]}>
+                    {(
+                      [
+                        { id: "cleaning", label: "Needs Cleaning" },
+                        { id: "vacant", label: "Mark Vacant" },
+                      ] as const
+                    ).map((s) => {
+                      const active = nextRoomStatus === s.id;
+                      return (
+                        <Pressable
+                          key={s.id}
+                          onPress={() => setNextRoomStatus(s.id)}
                           style={[
-                            styles.chipText,
-                            nextRoomStatus === s && styles.chipTextActive,
+                            styles.ciPayChip,
+                            active && styles.ciPayChipActive,
                           ]}
                         >
-                          {s.toUpperCase()}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Text
+                            style={[
+                              styles.ciPayChipText,
+                              active && styles.ciPayChipTextActive,
+                            ]}
+                          >
+                            {s.label}
+                            {active ? " ✓" : ""}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
 
-                  {detail?.group_billing_summary && detail.group_billing_summary.active_rooms_count > 1 ? (
-                    <View style={{ marginTop: 14, gap: 8 }}>
+                  {detail?.group_billing_summary &&
+                  detail.group_billing_summary.active_rooms_count > 1 ? (
+                    <View style={{ gap: 10 }}>
                       <Pressable
                         disabled={submitting}
                         onPress={() => void handleCheckout("group")}
-                        style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                        style={[styles.ciSubmitBtn, submitting && { opacity: 0.6 }]}
                       >
-                        <Text style={styles.primaryBtnText}>
-                          {t("m6.checkoutAllBtn", {
-                            count: detail.group_billing_summary.active_rooms_count,
-                          })}
+                        <Text style={styles.ciSubmitBtnText}>
+                          Checkout All{" "}
+                          {detail.group_billing_summary.active_rooms_count} Rooms
                         </Text>
                       </Pressable>
 
-                      <View style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", paddingTop: 10, gap: 6 }}>
-                        <Text style={styles.label}>
+                      <View style={styles.occSubDivider}>
+                        <Text style={styles.ciFieldLabel}>
                           {t("m6.settlementModeLabel", { room: roomLabel })}
                         </Text>
-                        <Pressable
-                          onPress={() => setSingleSettlementMode("in_group")}
-                          style={[
-                            styles.chip,
-                            singleSettlementMode === "in_group" && styles.chipActive,
-                          ]}
-                        >
-                          <Text style={[styles.chipText, singleSettlementMode === "in_group" && styles.chipTextActive]}>
-                            {t("m6.settleInGroup")}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => setSingleSettlementMode("settled_separately")}
-                          style={[
-                            styles.chip,
-                            singleSettlementMode === "settled_separately" && styles.chipActive,
-                          ]}
-                        >
-                          <Text style={[styles.chipText, singleSettlementMode === "settled_separately" && styles.chipTextActive]}>
-                            {t("m6.settleSeparately")}
-                          </Text>
-                        </Pressable>
+                        <View style={{ gap: 6, marginBottom: 8 }}>
+                          <Pressable
+                            onPress={() => setSingleSettlementMode("in_group")}
+                            style={[
+                              styles.ciPayChip,
+                              singleSettlementMode === "in_group" &&
+                                styles.ciPayChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciPayChipText,
+                                singleSettlementMode === "in_group" &&
+                                  styles.ciPayChipTextActive,
+                              ]}
+                            >
+                              {t("m6.settleInGroup")}
+                              {singleSettlementMode === "in_group" ? " ✓" : ""}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() =>
+                              setSingleSettlementMode("settled_separately")
+                            }
+                            style={[
+                              styles.ciPayChip,
+                              singleSettlementMode === "settled_separately" &&
+                                styles.ciPayChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciPayChipText,
+                                singleSettlementMode === "settled_separately" &&
+                                  styles.ciPayChipTextActive,
+                              ]}
+                            >
+                              {t("m6.settleSeparately")}
+                              {singleSettlementMode === "settled_separately"
+                                ? " ✓"
+                                : ""}
+                            </Text>
+                          </Pressable>
+                        </View>
                         <Pressable
                           disabled={submitting}
                           onPress={() => void handleCheckout("single")}
                           style={[
-                            { borderColor: SARAI_COLORS.canvasDark, borderWidth: 1, paddingVertical: 12, alignItems: "center" },
+                            styles.occOutlineSubmitBtn,
                             submitting && { opacity: 0.6 },
                           ]}
                         >
-                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10.5, color: SARAI_COLORS.inkPrimary }}>
+                          <Text style={styles.occOutlineSubmitBtnText}>
                             {t("m6.checkoutSingleBtn", { room: roomLabel })}
                           </Text>
                         </Pressable>
@@ -2789,18 +3337,19 @@ export function RoomOperationalDrawer({
                     </View>
                   ) : (
                     <>
-                      <Text style={[styles.muted, { marginTop: 12 }]}>
+                      <Text style={[styles.muted, { marginBottom: 10 }]}>
                         Generates a single-use direct-repeat Return Code for{" "}
-                        {stay.guest_name} (estimated balance ₹{balanceDue}).
+                        {stay.guest_name} (estimated balance ₹
+                        {Math.round(balanceDue).toLocaleString("en-IN")}).
                       </Text>
 
                       <Pressable
                         disabled={submitting}
                         onPress={() => void handleCheckout("single")}
-                        style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                        style={[styles.ciSubmitBtn, submitting && { opacity: 0.6 }]}
                       >
-                        <Text style={styles.primaryBtnText}>
-                          {t("drawer.completeCheckout")}
+                        <Text style={styles.ciSubmitBtnText}>
+                          Complete Checkout · Room {roomLabel}
                         </Text>
                       </Pressable>
                     </>
@@ -2813,7 +3362,29 @@ export function RoomOperationalDrawer({
                   ) : null}
                 </View>
               ) : null}
-            </>
+
+              {/* ── Primary Bottom CTA: Checkout ── */}
+              {occTab !== "checkout" ? (
+                <Pressable
+                  onPress={() => {
+                    setServerError(null);
+                    setOccTab("checkout");
+                    setTimeout(() => {
+                      scrollRef.current?.scrollToEnd({ animated: true });
+                    }, 120);
+                  }}
+                  style={({ pressed }) => [
+                    styles.occCheckoutCtaBtn,
+                    pressed && { opacity: 0.9 },
+                  ]}
+                >
+                  <LogOut size={17} color="#FFFFFF" />
+                  <Text style={styles.ciSubmitBtnText}>
+                    Checkout & Send Return Code
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : !checkoutReceipt ? (
             <>
               {detail?.pending_self_checkin ? (
@@ -2847,33 +3418,56 @@ export function RoomOperationalDrawer({
                 </View>
               ) : null}
 
-              <View style={styles.tabRow}>
+              <View style={styles.ciSegWrap}>
                 {(
                   [
-                    { id: "checkin", label: t("drawer.tabCheckin") },
-                    { id: "booking", label: t("drawer.tabBooking") },
+                    { id: "checkin", label: "Walk-In Guest" },
+                    { id: "booking", label: "Upcoming Booking" },
                   ] as const
-                ).map((tab) => (
-                  <Pressable
-                    key={tab.id}
-                    onPress={() => {
-                      setVacantTab(tab.id);
-                      setCheckinStep("form");
-                      setServerError(null);
-                    }}
-                    style={[styles.tabPill, vacantTab === tab.id && styles.tabPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.tabPillText,
-                        vacantTab === tab.id && styles.tabPillTextActive,
-                      ]}
+                ).map((tab) => {
+                  const active = vacantTab === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      onPress={() => {
+                        setVacantTab(tab.id);
+                        setCheckinStep("form");
+                        setServerError(null);
+                      }}
+                      style={[styles.ciSegTab, active && styles.ciSegTabActive]}
                     >
-                      {tab.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={[
+                          styles.ciSegText,
+                          active && styles.ciSegTextActive,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
+
+              {vacantTab === "checkin" && onOpenSelfCheckinQr ? (
+                <Pressable
+                  onPress={onOpenSelfCheckinQr}
+                  style={({ pressed }) => [
+                    styles.ciQrBanner,
+                    pressed && { opacity: 0.9 },
+                  ]}
+                >
+                  <View style={styles.ciQrIconBox}>
+                    <QrCode size={22} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.ciQrTitle}>Show Guest Self Check-In QR</Text>
+                    <Text style={styles.ciQrSub}>
+                      Guest fills this form on their own phone →
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
 
               {/* ================= CHECK-IN REVIEW PAGE (NO APPROVAL NEEDED) ================= */}
               {vacantTab === "checkin" && checkinStep === "review" ? (
@@ -2905,12 +3499,6 @@ export function RoomOperationalDrawer({
                         </Text>
                       </View>
                     </View>
-
-                    {isBelowFloor ? (
-                      <Text style={styles.floorWarn}>
-                        {t("drawer.floorWarn", { floor: activeSeasonFloor })}
-                      </Text>
-                    ) : null}
 
                     <View style={styles.reviewMetaGrid}>
                       <ReviewItem label={t("drawer.guestName")} value={guestName.trim()} />
@@ -3109,9 +3697,9 @@ export function RoomOperationalDrawer({
                   </View>
                 </View>
               ) : vacantTab === "checkin" ? (
-                /* ================= FULL STAFF CHECK-IN FORM ================= */
+                /* ================= FULL STAFF CHECK-IN FORM (4-CARD LAYOUT) ================= */
                 <View
-                  style={styles.sectionBox}
+                  style={styles.ciFormWrap}
                   onLayout={(e) => {
                     sectionYRef.current = e.nativeEvent.layout.y;
                   }}
@@ -3119,1037 +3707,1109 @@ export function RoomOperationalDrawer({
                   {selectedBookingId ? (
                     <View style={styles.bookingBadge}>
                       <Text style={styles.bookingBadgeText}>
-                        CONVERTING CONFIRMED BOOKING TO CHECK-IN
+                        Converting confirmed booking to check-in
                       </Text>
                     </View>
                   ) : null}
 
-                  <Text style={styles.sectionDivider}>
-                    {t("drawer.registerSection")}
-                  </Text>
-
+                  {/* ── Card 1: Primary Guest & Stay ── */}
                   <View
+                    style={styles.ciCard}
                     onLayout={(e) => {
-                      fieldYRef.current.guestName = e.nativeEvent.layout.y;
+                      cardYRef.current.card1 = e.nativeEvent.layout.y;
                     }}
                   >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.guestName && styles.labelError,
-                      ]}
+                    <Text style={styles.ciCardTitle}>1. Primary Guest &amp; Stay</Text>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
+                      }}
                     >
-                      {t("drawer.guestName")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.guestName = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.guestName && styles.inputError,
-                      ]}
-                      value={guestName}
-                      onChangeText={(v) => {
-                        setGuestName(v);
-                        clearCheckinError("guestName");
-                      }}
-                      placeholder="Full name as per ID"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.guestName ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.guestName}</Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.fatherName = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.fatherName && styles.labelError,
-                      ]}
-                    >
-                      {t("records.father")} *
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.fatherName = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.fatherName && styles.inputError,
-                      ]}
-                      value={regFatherName}
-                      onChangeText={(v) => {
-                        setRegFatherName(v);
-                        clearCheckinError("fatherName");
-                      }}
-                      placeholder="Father / Guardian full name"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.fatherName ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.fatherName}</Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.guestPhone && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.phone")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.guestPhone = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.guestPhone && styles.inputError,
-                      ]}
-                      value={guestPhone}
-                      onChangeText={(v) => {
-                        setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
-                        clearCheckinError("guestPhone");
-                      }}
-                      placeholder="9876543210"
-                      placeholderTextColor="#A1A1AA"
-                      keyboardType="phone-pad"
-                      maxLength={10}
-                    />
-                    {checkinErrors.guestPhone ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.guestPhone}</Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.nationality = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.nationality && styles.labelError,
-                      ]}
-                    >
-                      {t("records.nationality")} *
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.nationality = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.nationality && styles.inputError,
-                      ]}
-                      value={regNationality}
-                      onChangeText={(v) => {
-                        setRegNationality(v);
-                        clearCheckinError("nationality");
-                      }}
-                      placeholder="Indian"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.nationality ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.nationality}</Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    style={[
-                      styles.demoBox,
-                      Boolean(checkinErrors.guestDemographics) && styles.demoBoxError,
-                    ]}
-                    onLayout={(e) => {
-                      fieldYRef.current.guestDemographics = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.demoHeader}>
                       <Text
                         style={[
-                          styles.label,
-                          { marginTop: 0, marginBottom: 0 },
-                          Boolean(checkinErrors.guestDemographics) && styles.labelError,
+                          styles.ciFieldLabel,
+                          checkinErrors.guestPhone && styles.labelError,
                         ]}
                       >
-                        {t("drawer.guestCountTitle")}
+                        Guest Mobile Number *
                       </Text>
                       <View
                         style={[
-                          styles.demoTotalBadge,
+                          styles.ciPhoneRow,
+                          focusedField === "guestPhone" && styles.ciPhoneRowFocused,
+                          checkinErrors.guestPhone && styles.inputError,
+                        ]}
+                      >
+                        <Text style={styles.ciPhonePrefix}>+91</Text>
+                        <TextInput
+                          ref={(el) => {
+                            inputRefs.current.guestPhone = el;
+                          }}
+                          style={styles.ciPhoneInput}
+                          selectionColor="#93C5FD"
+                          value={guestPhone}
+                          onFocus={() => setFocusedField("guestPhone")}
+                          onBlur={() => setFocusedField((curr) => (curr === "guestPhone" ? null : curr))}
+                          onChangeText={(v) => {
+                            setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                            clearCheckinError("guestPhone");
+                          }}
+                          placeholder="98765 43210"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="phone-pad"
+                          maxLength={10}
+                        />
+                      </View>
+                      {checkinErrors.guestPhone ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.guestPhone}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.guestName = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
+                          checkinErrors.guestName && styles.labelError,
+                        ]}
+                      >
+                        Guest Full Name *
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.guestName = el;
+                        }}
+                        style={[
+                          styles.ciInput,
+                          focusedField === "guestName" && styles.ciInputFocused,
+                          checkinErrors.guestName && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("guestName")}
+                        onBlur={() => setFocusedField((curr) => (curr === "guestName" ? null : curr))}
+                        value={guestName}
+                        onChangeText={(v) => {
+                          setGuestName(v);
+                          clearCheckinError("guestName");
+                        }}
+                        placeholder="Full name as per ID"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {checkinErrors.guestName ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.guestName}</Text>
+                      ) : null}
+                    </View>
+
+                    {renderCheckinDtInput(
+                      "checkinDatetimeLocal",
+                      "Check-In Date & Time *",
+                      regCheckinLocal,
+                    )}
+                    {renderCheckinDtInput(
+                      "checkoutDatetimeLocal",
+                      "Check-Out Date & Time *",
+                      regCheckoutLocal,
+                    )}
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.tariff = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
+                          checkinErrors.tariff && styles.labelError,
+                        ]}
+                      >
+                        Room Rate / Night (₹) *
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.tariff = el;
+                        }}
+                        style={[
+                          styles.ciInputBold,
+                          focusedField === "tariff" && styles.ciInputFocused,
+                          checkinErrors.tariff && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("tariff")}
+                        onBlur={() => setFocusedField((curr) => (curr === "tariff" ? null : curr))}
+                        value={tariff}
+                        keyboardType="number-pad"
+                        placeholder="1,400"
+                        placeholderTextColor="#94A3B8"
+                        onChangeText={(v) => {
+                          setTariff(v.replace(/[^0-9.]/g, ""));
+                          clearCheckinError("tariff");
+                        }}
+                      />
+                      {checkinErrors.tariff ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.tariff}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
+                          checkinErrors.advancePaid && styles.labelError,
+                        ]}
+                      >
+                        Advance Paid (₹)
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.advancePaid = el;
+                        }}
+                        style={[
+                          styles.ciInputBold,
+                          focusedField === "advancePaid" && styles.ciInputFocused,
+                          checkinErrors.advancePaid && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("advancePaid")}
+                        onBlur={() => setFocusedField((curr) => (curr === "advancePaid" ? null : curr))}
+                        value={advancePaid}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        onChangeText={(v) => {
+                          setAdvancePaid(v.replace(/[^0-9.]/g, ""));
+                          clearCheckinError("advancePaid");
+                        }}
+                      />
+                      {checkinErrors.advancePaid ? (
+                        <Text style={styles.fieldErrText}>
+                          {checkinErrors.advancePaid}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    <Text style={styles.ciEyebrow}>PAYMENT MODE</Text>
+                    <View style={styles.chipsWrap}>
+                      {PAYMENT_MODES.map((m) => {
+                        const active = advanceMode === m;
+                        return (
+                          <Pressable
+                            key={m}
+                            onPress={() => setAdvanceMode(m)}
+                            style={[
+                              styles.ciPayChip,
+                              active && styles.ciPayChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciPayChipText,
+                                active && styles.ciPayChipTextActive,
+                              ]}
+                            >
+                              {PAYMENT_MODE_LABELS[m]}
+                              {active ? " ✓" : ""}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {extraRooms.length > 0 ? (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        {extraRooms.map((er, idx) => (
+                          <View key={er.room_id} style={styles.ciExtraRoomCard}>
+                            <View style={styles.ciExtraRoomTop}>
+                              <Text style={styles.ciExtraRoomTitle}>
+                                Room {er.room_label}
+                              </Text>
+                              <Pressable
+                                onPress={() =>
+                                  setExtraRooms((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                              >
+                                <Text style={styles.ciRemoveText}>
+                                  {t("m6.removeRoom")}
+                                </Text>
+                              </Pressable>
+                            </View>
+                            <Text style={styles.ciFieldLabel}>
+                              {t("m6.roomTariffLabel", { room: er.room_label })}
+                            </Text>
+                            <TextInput
+                              style={[styles.ciInputBold, { marginBottom: 0 }]}
+                              value={er.tariff}
+                              keyboardType="numeric"
+                              onChangeText={(val) =>
+                                setExtraRooms((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, tariff: val } : item,
+                                  ),
+                                )
+                              }
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {(detail?.available_rooms ?? []).filter(
+                      (r) => r.id !== roomId && !extraRooms.some((er) => er.room_id === r.id),
+                    ).length > 0 ? (
+                      <View style={{ marginTop: 12 }}>
+                        <Pressable
+                          onPress={() => setShowAddExtraRoom((p) => !p)}
+                          style={styles.ciAddRoomBtn}
+                        >
+                          <Text style={styles.ciAddRoomBtnText}>
+                            {showAddExtraRoom ? t("common.close") : t("m6.addAnotherRoom")}
+                          </Text>
+                        </Pressable>
+                        {showAddExtraRoom ? (
+                          <View style={[styles.chipsWrap, { marginTop: 8 }]}>
+                            {(detail?.available_rooms ?? [])
+                              .filter(
+                                (r) =>
+                                  r.id !== roomId &&
+                                  !extraRooms.some((er) => er.room_id === r.id),
+                              )
+                              .map((r) => {
+                                const fl =
+                                  detail?.active_season === "peak_season"
+                                    ? r.floor_rate_peak_season
+                                    : r.floor_rate_off_season;
+                                return (
+                                  <Pressable
+                                    key={r.id}
+                                    onPress={() => {
+                                      setExtraRooms((prev) => [
+                                        ...prev,
+                                        {
+                                          room_id: r.id,
+                                          room_label: r.label,
+                                          tariff: String(fl || Number.parseFloat(tariff) || 2000),
+                                        },
+                                      ]);
+                                      setShowAddExtraRoom(false);
+                                    }}
+                                    style={styles.ciPayChip}
+                                  >
+                                    <Text style={styles.ciPayChipText}>RM {r.label}</Text>
+                                  </Pressable>
+                                );
+                              })}
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* ── Card 2: Number of Guests ── */}
+                  <View
+                    style={[
+                      styles.ciCard,
+                      Boolean(checkinErrors.guestDemographics) && styles.demoBoxError,
+                    ]}
+                    onLayout={(e) => {
+                      cardYRef.current.card2 = e.nativeEvent.layout.y;
+                      fieldYRef.current.guestDemographics = 0;
+                    }}
+                  >
+                    <View style={styles.ciCardHeaderRow}>
+                      <Text
+                        style={[
+                          styles.ciCardTitle,
+                          { marginBottom: 0 },
+                          Boolean(checkinErrors.guestDemographics) && styles.labelError,
+                        ]}
+                      >
+                        2. Number of Guests
+                      </Text>
+                      <View
+                        style={[
+                          styles.ciTotalPill,
                           Boolean(checkinErrors.guestDemographics) && {
                             backgroundColor: "#DC2626",
                           },
                         ]}
                       >
-                        <Text style={styles.demoTotalText}>
-                          {t("drawer.totalGuests", { count: totalGuests })}
+                        <Text
+                          style={[
+                            styles.ciTotalPillText,
+                            Boolean(checkinErrors.guestDemographics) && {
+                              color: "#FFFFFF",
+                            },
+                          ]}
+                        >
+                          Total: {totalGuests} {totalGuests === 1 ? "Guest" : "Guests"}
                         </Text>
                       </View>
                     </View>
-                    <View style={styles.demoGrid}>
+                    <View style={{ gap: 8 }}>
                       {(
                         [
-                          { label: t("drawer.men"), val: menCount, set: setMenCount },
-                          { label: t("drawer.women"), val: womenCount, set: setWomenCount },
-                          { label: t("drawer.boys"), val: boysCount, set: setBoysCount },
-                          { label: t("drawer.girls"), val: girlsCount, set: setGirlsCount },
+                          [
+                            { label: "Men", val: menCount, set: setMenCount },
+                            { label: "Women", val: womenCount, set: setWomenCount },
+                          ],
+                          [
+                            { label: "Boys", val: boysCount, set: setBoysCount },
+                            { label: "Girls", val: girlsCount, set: setGirlsCount },
+                          ],
                         ] as const
-                      ).map((item) => (
-                        <View key={item.label} style={styles.demoCell}>
-                          <Text style={styles.demoCellLbl}>{item.label}</Text>
-                          <View style={styles.stepper}>
-                            <Pressable
-                              onPress={() => {
-                                item.set((c) => Math.max(0, c - 1));
-                                clearCheckinError("guestDemographics");
-                              }}
-                              style={styles.stepBtn}
-                            >
-                              <Text style={styles.stepText}>−</Text>
-                            </Pressable>
-                            <Text style={styles.stepVal}>{item.val}</Text>
-                            <Pressable
-                              onPress={() => {
-                                item.set((c) => Math.min(20, c + 1));
-                                clearCheckinError("guestDemographics");
-                              }}
-                              style={styles.stepBtn}
-                            >
-                              <Text style={styles.stepText}>+</Text>
-                            </Pressable>
-                          </View>
+                      ).map((row, rowIdx) => (
+                        <View key={rowIdx} style={styles.ciGuestRow}>
+                          {row.map((item) => (
+                            <View key={item.label} style={styles.ciGuestTile}>
+                              <Text style={styles.ciGuestLbl}>{item.label}</Text>
+                              <View style={styles.ciGuestStepper}>
+                                <Pressable
+                                  hitSlop={6}
+                                  onPress={() => {
+                                    item.set((c) => Math.max(0, c - 1));
+                                    clearCheckinError("guestDemographics");
+                                  }}
+                                  style={styles.ciGuestStepBtn}
+                                >
+                                  <Text style={styles.ciGuestMinus}>−</Text>
+                                </Pressable>
+                                <Text style={styles.ciGuestVal}>{item.val}</Text>
+                                <Pressable
+                                  hitSlop={6}
+                                  onPress={() => {
+                                    item.set((c) => Math.min(20, c + 1));
+                                    clearCheckinError("guestDemographics");
+                                  }}
+                                  style={styles.ciGuestStepBtn}
+                                >
+                                  <Text style={styles.ciGuestPlus}>+</Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          ))}
                         </View>
                       ))}
                     </View>
                     {checkinErrors.guestDemographics ? (
-                      <Text style={[styles.fieldErrText, { marginBottom: 0, marginTop: 4 }]}>
+                      <Text style={[styles.fieldErrText, { marginBottom: 0, marginTop: 8 }]}>
                         {checkinErrors.guestDemographics}
                       </Text>
                     ) : null}
                   </View>
 
+                  {/* ── Card 3: Register Details (Police / Hotel Register) ── */}
                   <View
+                    style={styles.ciCard}
                     onLayout={(e) => {
-                      fieldYRef.current.guestAddress = e.nativeEvent.layout.y;
+                      cardYRef.current.card3 = e.nativeEvent.layout.y;
                     }}
                   >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.guestAddress && styles.labelError,
-                      ]}
-                    >
-                      {t("records.homeAddress")} *
+                    <Text style={styles.ciCardTitle}>
+                      3. Register Details (Police / Hotel Register)
                     </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.guestAddress = el;
-                      }}
-                      style={[
-                        styles.input,
-                        { minHeight: 60, textAlignVertical: "top" },
-                        checkinErrors.guestAddress && styles.inputError,
-                      ]}
-                      multiline
-                      value={regAddress}
-                      onChangeText={(v) => {
-                        setRegAddress(v);
-                        clearCheckinError("guestAddress");
-                      }}
-                      placeholder="House/Street, City, State, PIN"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.guestAddress ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.guestAddress}</Text>
-                    ) : null}
-                  </View>
 
-                  <View
-                    style={styles.twoCol}
-                    onLayout={(e) => {
-                      rowYRef.current.datesRow = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    {renderCheckinDtInput(
-                      "checkinDatetimeLocal",
-                      `${t("records.checkin")} *`,
-                      regCheckinLocal,
-                    )}
-                    {renderCheckinDtInput(
-                      "checkoutDatetimeLocal",
-                      `${t("records.checkout")} *`,
-                      regCheckoutLocal,
-                    )}
-                  </View>
-
-                  <View
-                    style={styles.twoCol}
-                    onLayout={(e) => {
-                      rowYRef.current.routeRow = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.colField}>
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.fatherName = e.nativeEvent.layout.y;
+                      }}
+                    >
                       <Text
                         style={[
-                          styles.label,
+                          styles.ciFieldLabel,
+                          checkinErrors.fatherName && styles.labelError,
+                        ]}
+                      >
+                        Father / Guardian Name
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.fatherName = el;
+                        }}
+                        style={[
+                          styles.ciInput,
+                          focusedField === "fatherName" && styles.ciInputFocused,
+                          checkinErrors.fatherName && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("fatherName")}
+                        onBlur={() => setFocusedField((curr) => (curr === "fatherName" ? null : curr))}
+                        value={regFatherName}
+                        onChangeText={(v) => {
+                          setRegFatherName(v);
+                          clearCheckinError("fatherName");
+                        }}
+                        placeholder="Full name"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {checkinErrors.fatherName ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.fatherName}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.nationality = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
+                          checkinErrors.nationality && styles.labelError,
+                        ]}
+                      >
+                        Nationality
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.nationality = el;
+                        }}
+                        style={[
+                          styles.ciInput,
+                          focusedField === "nationality" && styles.ciInputFocused,
+                          checkinErrors.nationality && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("nationality")}
+                        onBlur={() => setFocusedField((curr) => (curr === "nationality" ? null : curr))}
+                        value={regNationality}
+                        onChangeText={(v) => {
+                          setRegNationality(v);
+                          clearCheckinError("nationality");
+                        }}
+                        placeholder="Indian"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {checkinErrors.nationality ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.nationality}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.comingFrom = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
                           checkinErrors.comingFrom && styles.labelError,
                         ]}
                       >
-                        {t("records.comingFrom")} *
+                        Coming From
                       </Text>
                       <TextInput
                         ref={(el) => {
                           inputRefs.current.comingFrom = el;
                         }}
                         style={[
-                          styles.input,
+                          styles.ciInput,
+                          focusedField === "comingFrom" && styles.ciInputFocused,
                           checkinErrors.comingFrom && styles.inputError,
                         ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("comingFrom")}
+                        onBlur={() => setFocusedField((curr) => (curr === "comingFrom" ? null : curr))}
                         value={regComingFrom}
                         onChangeText={(v) => {
                           setRegComingFrom(v);
                           clearCheckinError("comingFrom");
                         }}
                         placeholder="City"
-                        placeholderTextColor="#A1A1AA"
+                        placeholderTextColor="#94A3B8"
                       />
                       {checkinErrors.comingFrom ? (
                         <Text style={styles.fieldErrText}>{checkinErrors.comingFrom}</Text>
                       ) : null}
                     </View>
 
-                    <View style={styles.colField}>
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.goingTo = e.nativeEvent.layout.y;
+                      }}
+                    >
                       <Text
                         style={[
-                          styles.label,
+                          styles.ciFieldLabel,
                           checkinErrors.goingTo && styles.labelError,
                         ]}
                       >
-                        {t("records.goingTo")} *
+                        Going To
                       </Text>
                       <TextInput
                         ref={(el) => {
                           inputRefs.current.goingTo = el;
                         }}
                         style={[
-                          styles.input,
+                          styles.ciInput,
+                          focusedField === "goingTo" && styles.ciInputFocused,
                           checkinErrors.goingTo && styles.inputError,
                         ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("goingTo")}
+                        onBlur={() => setFocusedField((curr) => (curr === "goingTo" ? null : curr))}
                         value={regGoingTo}
                         onChangeText={(v) => {
                           setRegGoingTo(v);
                           clearCheckinError("goingTo");
                         }}
                         placeholder="Next stop"
-                        placeholderTextColor="#A1A1AA"
+                        placeholderTextColor="#94A3B8"
                       />
                       {checkinErrors.goingTo ? (
                         <Text style={styles.fieldErrText}>{checkinErrors.goingTo}</Text>
                       ) : null}
                     </View>
-                  </View>
 
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.vehicleNumber = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.vehHeader}>
-                      <Text
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.vehicleNumber = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <View style={styles.ciVehHeader}>
+                        <Text
+                          style={[
+                            styles.ciFieldLabel,
+                            { marginTop: 0, marginBottom: 0 },
+                            checkinErrors.vehicleNumber && styles.labelError,
+                          ]}
+                        >
+                          {regNoVehicle ? "Vehicle Number" : "Vehicle Number *"}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: regNoVehicle }}
+                          onPress={() => {
+                            const next = !regNoVehicle;
+                            setRegNoVehicle(next);
+                            if (next) setRegVehicle("");
+                            clearCheckinError("vehicleNumber");
+                          }}
+                          style={styles.ciNoVehCheckboxRow}
+                        >
+                          <View
+                            style={[
+                              styles.ciNoVehBox,
+                              regNoVehicle && styles.ciNoVehBoxChecked,
+                            ]}
+                          >
+                            {regNoVehicle ? (
+                              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+                            ) : null}
+                          </View>
+                          <Text style={styles.ciNoVehCheckboxText}>
+                            No Vehicle / Taxi / Bus
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.vehicleNumber = el;
+                        }}
+                        editable={!regNoVehicle}
                         style={[
-                          styles.label,
-                          { marginTop: 0, marginBottom: 0 },
-                          checkinErrors.vehicleNumber && styles.labelError,
+                          styles.ciInput,
+                          focusedField === "vehicleNumber" && !regNoVehicle && styles.ciInputFocused,
+                          regNoVehicle && { backgroundColor: "#F8FAFC", color: "#94A3B8" },
+                          checkinErrors.vehicleNumber && styles.inputError,
                         ]}
-                      >
-                        {regNoVehicle ? t("records.vehicle") : `${t("records.vehicle")} *`}
-                      </Text>
-                      <Pressable
-                        onPress={() => {
-                          const next = !regNoVehicle;
-                          setRegNoVehicle(next);
-                          if (next) setRegVehicle("");
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("vehicleNumber")}
+                        onBlur={() => setFocusedField((curr) => (curr === "vehicleNumber" ? null : curr))}
+                        value={regVehicle}
+                        autoCapitalize="characters"
+                        onChangeText={(v) => {
+                          setRegVehicle(v.toUpperCase());
                           clearCheckinError("vehicleNumber");
                         }}
-                        style={styles.noVehCheckRow}
-                      >
-                        <View
-                          style={[
-                            styles.checkbox,
-                            regNoVehicle && styles.checkboxChecked,
-                          ]}
-                        >
-                          {regNoVehicle ? <Check size={10} color="#FFFFFF" /> : null}
-                        </View>
-                        <Text style={styles.noVehText}>{t("drawer.noVehicle")}</Text>
-                      </Pressable>
-                    </View>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.vehicleNumber = el;
-                      }}
-                      editable={!regNoVehicle}
-                      style={[
-                        styles.input,
-                        regNoVehicle && { backgroundColor: "#F4F4F5", color: "#71717A" },
-                        checkinErrors.vehicleNumber && styles.inputError,
-                      ]}
-                      value={regVehicle}
-                      autoCapitalize="characters"
-                      onChangeText={(v) => {
-                        setRegVehicle(v.toUpperCase());
-                        clearCheckinError("vehicleNumber");
-                      }}
-                      placeholder={regNoVehicle ? t("records.noVehicle") : "UK07AB1234"}
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.vehicleNumber ? (
-                      <Text style={styles.fieldErrText}>
-                        {checkinErrors.vehicleNumber}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.idType = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.idType && styles.labelError,
-                      ]}
-                    >
-                      {t("records.idType")} *
-                    </Text>
-                    <View style={styles.chipsWrap}>
-                      {REGISTER_ID_TYPES.map((opt) => (
-                        <Pressable
-                          key={opt.value}
-                          onPress={() => {
-                            setRegIdType(opt.value);
-                            clearCheckinError("idType");
-                            if (!isStaffIdBackRequired(opt.value)) {
-                              clearCheckinError("idBackPath");
-                            }
-                          }}
-                          style={[
-                            styles.chip,
-                            regIdType === opt.value && styles.chipActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              regIdType === opt.value && styles.chipTextActive,
-                            ]}
-                          >
-                            {opt.label.toUpperCase()}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                    {checkinErrors.idType ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.idType}</Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    style={[styles.twoCol, { marginTop: 10, marginBottom: 10 }]}
-                    onLayout={(e) => {
-                      rowYRef.current.idPhotosRow = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.colField}>
-                      <Pressable
-                        disabled={uploadingKyc !== null}
-                        onPress={() => setPhotoPromptSide("front")}
-                        style={[
-                          styles.uploadCard,
-                          Boolean(checkinErrors.idFrontPath) && styles.uploadCardError,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.uploadLbl,
-                            Boolean(checkinErrors.idFrontPath) && styles.labelError,
-                          ]}
-                        >
-                          {t("drawer.idFront")}
-                        </Text>
-                        {idFrontPreviewUri ? (
-                          <Image
-                            source={{ uri: idFrontPreviewUri }}
-                            style={styles.uploadPreview}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={styles.uploadPlaceholder}>
-                            <Text style={styles.uploadPlaceholderTxt}>
-                              {uploadingKyc === "front"
-                                ? t("drawer.uploading")
-                                : t("drawer.tapUpload")}
-                            </Text>
-                          </View>
-                        )}
-                        <Text style={styles.uploadStatus}>
-                          {uploadingKyc === "front"
-                            ? t("drawer.uploading")
-                            : regIdFrontPath
-                              ? t("drawer.uploaded")
-                              : t("drawer.choosePhoto")}
-                        </Text>
-                      </Pressable>
-                      {checkinErrors.idFrontPath ? (
+                        placeholder={regNoVehicle ? "No private vehicle" : "UK07AB1234"}
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {checkinErrors.vehicleNumber ? (
                         <Text style={styles.fieldErrText}>
-                          {checkinErrors.idFrontPath}
+                          {checkinErrors.vehicleNumber}
                         </Text>
                       ) : null}
                     </View>
 
-                    <View style={styles.colField}>
-                      <Pressable
-                        disabled={uploadingKyc !== null}
-                        onPress={() => setPhotoPromptSide("back")}
-                        style={[
-                          styles.uploadCard,
-                          Boolean(checkinErrors.idBackPath) && styles.uploadCardError,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.uploadLbl,
-                            Boolean(checkinErrors.idBackPath) && styles.labelError,
-                          ]}
-                        >
-                          {isStaffIdBackRequired(regIdType)
-                            ? t("drawer.idBackReq")
-                            : t("drawer.idBackOpt")}
-                        </Text>
-                        {idBackPreviewUri ? (
-                          <Image
-                            source={{ uri: idBackPreviewUri }}
-                            style={styles.uploadPreview}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={styles.uploadPlaceholder}>
-                            <Text style={styles.uploadPlaceholderTxt}>
-                              {uploadingKyc === "back"
-                                ? t("drawer.uploading")
-                                : t("drawer.tapUpload")}
-                            </Text>
-                          </View>
-                        )}
-                        <Text style={styles.uploadStatus}>
-                          {uploadingKyc === "back"
-                            ? t("drawer.uploading")
-                            : regIdBackPath
-                              ? t("drawer.uploaded")
-                              : t("drawer.choosePhoto")}
-                        </Text>
-                      </Pressable>
-                      {checkinErrors.idBackPath ? (
-                        <Text style={styles.fieldErrText}>
-                          {checkinErrors.idBackPath}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.signature = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <StaffSignaturePad
-                      ref={sigPadRef}
-                      strokes={sigStrokes}
-                      onChangeStrokes={(next) => {
-                        setSigStrokes(next);
-                        setSigDirty(true);
-                        if (next.length > 0) clearCheckinError("signature");
-                      }}
-                      label={t("drawer.signatureLabel")}
-                      clearLabel={t("drawer.signatureClear")}
-                      hint={t("drawer.signatureHint")}
-                      hasError={Boolean(checkinErrors.signature)}
-                      errorText={checkinErrors.signature}
-                    />
-                  </View>
-
-                  {/* Additional Co-Guests (Unmarried Couples / Groups) */}
-                  <View style={{ marginTop: 12, gap: 10 }}>
-                    {directCoGuests.map((cg, idx) => (
-                      <View
-                        key={cg.localId}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: SARAI_COLORS.canvasDark,
-                          backgroundColor: "#FAFAFA",
-                          padding: 12,
-                          gap: 8,
-                        }}
-                      >
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            borderBottomWidth: 1,
-                            borderBottomColor: "#E4E4E7",
-                            paddingBottom: 6,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontFamily: "JetBrainsMono_700Bold",
-                              fontSize: 10,
-                              letterSpacing: 1.1,
-                              color: SARAI_COLORS.inkPrimary,
-                            }}
-                          >
-                            {t("m6.guestNum", { num: idx + 2 })}
-                          </Text>
-                          <Pressable onPress={() => handleRemoveDirectCoGuest(cg.localId)}>
-                            <Text
-                              style={{
-                                fontFamily: "JetBrainsMono_700Bold",
-                                fontSize: 9,
-                                color: SARAI_COLORS.crimsonAccent,
-                              }}
-                            >
-                              {t("m6.removeGuest")}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        <View>
-                          <Text style={styles.label}>{t("m6.coGuestName")}</Text>
-                          <TextInput
-                            style={styles.input}
-                            value={cg.fullName}
-                            onChangeText={(txt) =>
-                              updateDirectCoGuest(cg.localId, { fullName: txt })
-                            }
-                            placeholder="Full Name"
-                            placeholderTextColor="#A1A1AA"
-                          />
-                        </View>
-
-                        <View>
-                          <Text style={styles.label}>{t("records.idType")}</Text>
-                          <View style={styles.chipsWrap}>
-                            {REGISTER_ID_TYPES.map((opt) => (
-                              <Pressable
-                                key={opt.value}
-                                onPress={() =>
-                                  updateDirectCoGuest(cg.localId, { idType: opt.value })
-                                }
-                                style={[
-                                  styles.chip,
-                                  cg.idType === opt.value && styles.chipActive,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.chipText,
-                                    cg.idType === opt.value && styles.chipTextActive,
-                                  ]}
-                                >
-                                  {opt.label}
-                                </Text>
-                              </Pressable>
-                            ))}
-                          </View>
-                        </View>
-
-                        <View style={styles.twoCol}>
-                          <Pressable
-                            disabled={uploadingCoKyc}
-                            onPress={() =>
-                              setCoPhotoPrompt({ localId: cg.localId, side: "front" })
-                            }
-                            style={[
-                              styles.colField,
-                              {
-                                borderWidth: 1,
-                                borderColor: SARAI_COLORS.canvasDark,
-                                backgroundColor: "#FFFFFF",
-                                padding: 8,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                minHeight: 54,
-                              },
-                            ]}
-                          >
-                            {cg.idFrontPreview ? (
-                              <Image
-                                source={{ uri: cg.idFrontPreview }}
-                                style={{ width: "100%", height: 52, marginBottom: 4 }}
-                                resizeMode="cover"
-                              />
-                            ) : null}
-                            <Text
-                              style={{
-                                fontFamily: "JetBrainsMono_700Bold",
-                                fontSize: 9,
-                                color: SARAI_COLORS.inkPrimary,
-                              }}
-                            >
-                              {cg.idFrontPath ? `✓ ${t("records.idFront")}` : t("records.idFront")}
-                            </Text>
-                          </Pressable>
-
-                          <Pressable
-                            disabled={uploadingCoKyc}
-                            onPress={() =>
-                              setCoPhotoPrompt({ localId: cg.localId, side: "back" })
-                            }
-                            style={[
-                              styles.colField,
-                              {
-                                borderWidth: 1,
-                                borderColor: SARAI_COLORS.canvasDark,
-                                backgroundColor: "#FFFFFF",
-                                padding: 8,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                minHeight: 54,
-                              },
-                            ]}
-                          >
-                            {cg.idBackPreview ? (
-                              <Image
-                                source={{ uri: cg.idBackPreview }}
-                                style={{ width: "100%", height: 52, marginBottom: 4 }}
-                                resizeMode="cover"
-                              />
-                            ) : null}
-                            <Text
-                              style={{
-                                fontFamily: "JetBrainsMono_700Bold",
-                                fontSize: 9,
-                                color: SARAI_COLORS.inkPrimary,
-                              }}
-                            >
-                              {cg.idBackPath ? `✓ ${t("records.idBack")}` : t("records.idBack")}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        <StaffSignaturePad
-                          ref={(el) => {
-                            directCoSigRefs.current[cg.localId] = el;
-                          }}
-                          strokes={cg.sigStrokes}
-                          onChangeStrokes={(next) =>
-                            updateDirectCoGuest(cg.localId, {
-                              sigStrokes: next,
-                              sigDirty: next.length > 0,
-                            })
-                          }
-                          label={t("drawer.signatureLabel")}
-                          clearLabel={t("drawer.signatureClear")}
-                          hint={t("drawer.signatureHint")}
-                        />
-                      </View>
-                    ))}
-
-                    <Text
-                      style={{
-                        fontFamily: "JetBrainsMono_500Medium",
-                        fontSize: 9.5,
-                        color: SARAI_COLORS.inkSecondary,
-                      }}
-                    >
-                      {t("m6.coGuestHint")}
-                    </Text>
-                    <Pressable
-                      onPress={handleAddDirectCoGuest}
-                      style={{
-                        borderWidth: 1,
-                        borderColor: SARAI_COLORS.canvasDark,
-                        backgroundColor: "#FFFFFF",
-                        paddingVertical: 11,
-                        alignItems: "center",
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.guestAddress = e.nativeEvent.layout.y;
                       }}
                     >
                       <Text
-                        style={{
-                          fontFamily: "JetBrainsMono_700Bold",
-                          fontSize: 10.5,
-                          letterSpacing: 1,
-                          color: SARAI_COLORS.inkPrimary,
-                        }}
-                      >
-                        {t("m6.addGuestBtn")}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  <Text style={styles.sectionDivider}>
-                    {t("drawer.financialsSection")}
-                  </Text>
-
-                  <View
-                    onLayout={(e) => {
-                      rowYRef.current.tariffRow = e.nativeEvent.layout.y;
-                      fieldYRef.current.tariff = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.tariff && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.tariff")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.tariff = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.tariff && styles.inputError,
-                      ]}
-                      value={tariff}
-                      keyboardType="number-pad"
-                      onChangeText={(v) => {
-                        setTariff(v.replace(/[^0-9.]/g, ""));
-                        clearCheckinError("tariff");
-                      }}
-                    />
-                    {checkinErrors.tariff ? (
-                      <Text style={styles.fieldErrText}>{checkinErrors.tariff}</Text>
-                    ) : null}
-                  </View>
-
-                  {isBelowFloor ? (
-                    <Text style={styles.floorWarn}>
-                      {t("drawer.floorWarn", { floor: activeSeasonFloor })}
-                    </Text>
-                  ) : null}
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        checkinErrors.advancePaid && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.advance")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.advancePaid = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.advancePaid && styles.inputError,
-                      ]}
-                      value={advancePaid}
-                      keyboardType="number-pad"
-                      onChangeText={(v) => {
-                        setAdvancePaid(v.replace(/[^0-9.]/g, ""));
-                        clearCheckinError("advancePaid");
-                      }}
-                    />
-                    {checkinErrors.advancePaid ? (
-                      <Text style={styles.fieldErrText}>
-                        {checkinErrors.advancePaid}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.chipsWrap}>
-                    {PAYMENT_MODES.map((m) => (
-                      <Pressable
-                        key={m}
-                        onPress={() => setAdvanceMode(m)}
                         style={[
-                          styles.chip,
-                          advanceMode === m && styles.chipActive,
+                          styles.ciFieldLabel,
+                          checkinErrors.guestAddress && styles.labelError,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            advanceMode === m && styles.chipTextActive,
-                          ]}
-                        >
-                          {m.replace("_", " ").toUpperCase()}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.returnCode = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        { marginTop: 10 },
-                        checkinErrors.returnCode && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.returnCode")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.returnCode = el;
-                      }}
-                      style={[
-                        styles.input,
-                        checkinErrors.returnCode && styles.inputError,
-                      ]}
-                      value={returnCodeInput}
-                      autoCapitalize="characters"
-                      onChangeText={(v) => {
-                        setReturnCodeInput(v);
-                        clearCheckinError("returnCode");
-                      }}
-                      placeholder="SARAI-XXXXXX"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {checkinErrors.returnCode ? (
-                      <Text style={styles.fieldErrText}>
-                        {checkinErrors.returnCode}
+                        Home Address
                       </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.guestAddress = el;
+                        }}
+                        style={[
+                          styles.ciInput,
+                          { minHeight: 68, textAlignVertical: "top", marginBottom: 4 },
+                          focusedField === "guestAddress" && styles.ciInputFocused,
+                          checkinErrors.guestAddress && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("guestAddress")}
+                        onBlur={() => setFocusedField((curr) => (curr === "guestAddress" ? null : curr))}
+                        multiline
+                        value={regAddress}
+                        onChangeText={(v) => {
+                          setRegAddress(v);
+                          clearCheckinError("guestAddress");
+                        }}
+                        placeholder="House / Street, City, State, PIN"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {checkinErrors.guestAddress ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.guestAddress}</Text>
+                      ) : null}
+                    </View>
+
+                    <Pressable
+                      onPress={() => setShowExtraOptions((p) => !p)}
+                      style={styles.ciExtraToggle}
+                    >
+                      <Text style={styles.ciExtraToggleText}>
+                        {extraOptionsVisible
+                          ? "Hide Return Code & Staff Note"
+                          : "+ Add Return Code or Staff Note (optional)"}
+                      </Text>
+                    </Pressable>
+
+                    {extraOptionsVisible ? (
+                      <View style={{ marginTop: 8 }}>
+                        <View
+                          onLayout={(e) => {
+                            fieldYRef.current.returnCode = e.nativeEvent.layout.y;
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.ciFieldLabel,
+                              checkinErrors.returnCode && styles.labelError,
+                            ]}
+                          >
+                            {t("drawer.returnCode")}
+                          </Text>
+                          <TextInput
+                            ref={(el) => {
+                              inputRefs.current.returnCode = el;
+                            }}
+                            style={[
+                              styles.ciInput,
+                              focusedField === "returnCode" && styles.ciInputFocused,
+                              checkinErrors.returnCode && styles.inputError,
+                            ]}
+                            selectionColor="#93C5FD"
+                            onFocus={() => setFocusedField("returnCode")}
+                            onBlur={() => setFocusedField((curr) => (curr === "returnCode" ? null : curr))}
+                            value={returnCodeInput}
+                            autoCapitalize="characters"
+                            onChangeText={(v) => {
+                              setReturnCodeInput(v);
+                              clearCheckinError("returnCode");
+                            }}
+                            placeholder="SARAI-XXXXXX"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          {checkinErrors.returnCode ? (
+                            <Text style={styles.fieldErrText}>
+                              {checkinErrors.returnCode}
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        <View>
+                          <Text style={styles.ciFieldLabel}>
+                            {t("m6.staffNoteLabel")} · {t("m6.staffNotePrivate")}
+                          </Text>
+                          <TextInput
+                            style={[
+                              styles.ciInput,
+                              { minHeight: 48, marginBottom: 0 },
+                              focusedField === "directStaffNote" && styles.ciInputFocused,
+                            ]}
+                            selectionColor="#93C5FD"
+                            onFocus={() => setFocusedField("directStaffNote")}
+                            onBlur={() => setFocusedField((curr) => (curr === "directStaffNote" ? null : curr))}
+                            value={directStaffNote}
+                            onChangeText={setDirectStaffNote}
+                            multiline
+                            placeholder={t("m6.staffNotePlaceholder")}
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
+                      </View>
                     ) : null}
                   </View>
 
-                  {/* Internal Staff Note & Multi-Room Group Allocation */}
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={styles.label}>
-                      {t("m6.staffNoteLabel")} · {t("m6.staffNotePrivate")}
-                    </Text>
-                    <TextInput
-                      style={[styles.input, { minHeight: 46 }]}
-                      value={directStaffNote}
-                      onChangeText={setDirectStaffNote}
-                      multiline
-                      placeholder={t("m6.staffNotePlaceholder")}
-                      placeholderTextColor="#A1A1AA"
-                    />
-                  </View>
+                  {/* ── Card 4: ID Proof & Guest Signature ── */}
+                  <View
+                    style={styles.ciCard}
+                    onLayout={(e) => {
+                      cardYRef.current.card4 = e.nativeEvent.layout.y;
+                    }}
+                  >
+                    <View style={styles.ciCardHeaderRow}>
+                      <Text
+                        style={[
+                          styles.ciCardTitle,
+                          { flex: 1, marginBottom: 0, paddingRight: 8 },
+                        ]}
+                      >
+                        4. ID Proof &amp; Guest Signature
+                      </Text>
+                      <Pressable
+                        onPress={handleAddDirectCoGuest}
+                        style={({ pressed }) => [
+                          styles.ciAddGuestBtn,
+                          pressed && { opacity: 0.85 },
+                        ]}
+                      >
+                        <Text style={styles.ciAddGuestBtnText}>+ Add Guest ID</Text>
+                      </Pressable>
+                    </View>
 
-                  {extraRooms.map((er, idx) => (
                     <View
-                      key={er.room_id}
-                      style={{
-                        borderWidth: 1,
-                        borderColor: SARAI_COLORS.canvasDark,
-                        backgroundColor: "#FAFAFA",
-                        padding: 8,
-                        marginBottom: 8,
-                        gap: 6,
+                      style={{ marginBottom: 12 }}
+                      onLayout={(e) => {
+                        fieldYRef.current.idType = e.nativeEvent.layout.y;
                       }}
                     >
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 10 }}>
-                          RM {er.room_label}
-                        </Text>
-                        <Pressable
-                          onPress={() =>
-                            setExtraRooms((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                        >
-                          <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.crimsonAccent }}>
-                            {t("m6.removeRoom")}
-                          </Text>
-                        </Pressable>
+                      <View style={styles.chipsWrap}>
+                        {REGISTER_ID_TYPES.map((opt) => {
+                          const active = regIdType === opt.value;
+                          return (
+                            <Pressable
+                              key={opt.value}
+                              onPress={() => {
+                                setRegIdType(opt.value);
+                                clearCheckinError("idType");
+                                if (!isStaffIdBackRequired(opt.value)) {
+                                  clearCheckinError("idBackPath");
+                                }
+                              }}
+                              style={[
+                                styles.ciIdChip,
+                                active && styles.ciIdChipActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.ciIdChipText,
+                                  active && styles.ciIdChipTextActive,
+                                ]}
+                              >
+                                {opt.label}
+                                {active ? " ✓" : ""}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
                       </View>
-                      <Text style={styles.label}>
-                        {t("m6.roomTariffLabel", { room: er.room_label })}
-                      </Text>
-                      <TextInput
-                        style={styles.input}
-                        value={er.tariff}
-                        keyboardType="numeric"
-                        onChangeText={(val) =>
-                          setExtraRooms((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, tariff: val } : item)),
-                          )
-                        }
-                      />
-                    </View>
-                  ))}
-
-                  {(detail?.available_rooms ?? []).filter(
-                    (r) => r.id !== roomId && !extraRooms.some((er) => er.room_id === r.id),
-                  ).length > 0 ? (
-                    <View style={{ marginBottom: 12 }}>
-                      <Pressable
-                        onPress={() => setShowAddExtraRoom((p) => !p)}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: SARAI_COLORS.canvasDark,
-                          paddingVertical: 9,
-                          alignItems: "center",
-                        }}
-                      >
-                        <Text style={{ fontFamily: "JetBrainsMono_700Bold", fontSize: 9.5, color: SARAI_COLORS.inkPrimary }}>
-                          {showAddExtraRoom ? t("common.close") : t("m6.addAnotherRoom")}
-                        </Text>
-                      </Pressable>
-                      {showAddExtraRoom ? (
-                        <View style={[styles.chipsWrap, { marginTop: 8 }]}>
-                          {(detail?.available_rooms ?? [])
-                            .filter(
-                              (r) =>
-                                r.id !== roomId && !extraRooms.some((er) => er.room_id === r.id),
-                            )
-                            .map((r) => {
-                              const fl =
-                                detail?.active_season === "peak_season"
-                                  ? r.floor_rate_peak_season
-                                  : r.floor_rate_off_season;
-                              return (
-                                <Pressable
-                                  key={r.id}
-                                  onPress={() => {
-                                    setExtraRooms((prev) => [
-                                      ...prev,
-                                      {
-                                        room_id: r.id,
-                                        room_label: r.label,
-                                        tariff: String(fl || Number.parseFloat(tariff) || 2000),
-                                      },
-                                    ]);
-                                    setShowAddExtraRoom(false);
-                                  }}
-                                  style={styles.chip}
-                                >
-                                  <Text style={styles.chipText}>RM {r.label}</Text>
-                                </Pressable>
-                              );
-                            })}
-                        </View>
+                      {checkinErrors.idType ? (
+                        <Text style={styles.fieldErrText}>{checkinErrors.idType}</Text>
                       ) : null}
                     </View>
-                  ) : null}
+
+                    <View
+                      style={[styles.twoCol, { marginBottom: 14 }]}
+                      onLayout={(e) => {
+                        rowYRef.current.idPhotosRow = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <View style={styles.colField}>
+                        <Pressable
+                          disabled={uploadingKyc !== null}
+                          onPress={() => setPhotoPromptSide("front")}
+                          style={[
+                            styles.ciPhotoCard,
+                            Boolean(regIdFrontPath) && styles.ciPhotoCardDone,
+                            Boolean(checkinErrors.idFrontPath) && styles.ciPhotoCardError,
+                          ]}
+                        >
+                          {idFrontPreviewUri ? (
+                            <Image
+                              source={{ uri: idFrontPreviewUri }}
+                              style={styles.ciPhotoThumb}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <Camera
+                              size={20}
+                              color={
+                                checkinErrors.idFrontPath
+                                  ? "#DC2626"
+                                  : regIdFrontPath
+                                    ? "#16A34A"
+                                    : "#475569"
+                              }
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.ciPhotoTitle,
+                              Boolean(regIdFrontPath) && styles.ciPhotoTitleDone,
+                              Boolean(checkinErrors.idFrontPath) && styles.labelError,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {uploadingKyc === "front"
+                              ? "Uploading..."
+                              : regIdFrontPath
+                                ? "ID Front Captured ✓"
+                                : "ID Front Photo"}
+                          </Text>
+                          <Text style={styles.ciPhotoSub}>
+                            {regIdFrontPath ? "Tap to retake" : "Tap to capture"}
+                          </Text>
+                        </Pressable>
+                        {checkinErrors.idFrontPath ? (
+                          <Text style={styles.fieldErrText}>
+                            {checkinErrors.idFrontPath}
+                          </Text>
+                        ) : null}
+                      </View>
+
+                      <View style={styles.colField}>
+                        <Pressable
+                          disabled={uploadingKyc !== null}
+                          onPress={() => setPhotoPromptSide("back")}
+                          style={[
+                            styles.ciPhotoCard,
+                            Boolean(regIdBackPath) && styles.ciPhotoCardDone,
+                            Boolean(checkinErrors.idBackPath) && styles.ciPhotoCardError,
+                          ]}
+                        >
+                          {idBackPreviewUri ? (
+                            <Image
+                              source={{ uri: idBackPreviewUri }}
+                              style={styles.ciPhotoThumb}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <Camera
+                              size={20}
+                              color={
+                                checkinErrors.idBackPath
+                                  ? "#DC2626"
+                                  : regIdBackPath
+                                    ? "#16A34A"
+                                    : "#475569"
+                              }
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.ciPhotoTitle,
+                              Boolean(regIdBackPath) && styles.ciPhotoTitleDone,
+                              Boolean(checkinErrors.idBackPath) && styles.labelError,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {uploadingKyc === "back"
+                              ? "Uploading..."
+                              : regIdBackPath
+                                ? "ID Back Captured ✓"
+                                : isStaffIdBackRequired(regIdType)
+                                  ? "ID Back Photo"
+                                  : "ID Back (Optional)"}
+                          </Text>
+                          <Text style={styles.ciPhotoSub}>
+                            {regIdBackPath ? "Tap to retake" : "Tap to capture"}
+                          </Text>
+                        </Pressable>
+                        {checkinErrors.idBackPath ? (
+                          <Text style={styles.fieldErrText}>
+                            {checkinErrors.idBackPath}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+
+                    {directCoGuests.length > 0 ? (
+                      <View style={{ marginBottom: 14, gap: 10 }}>
+                        {directCoGuests.map((cg, idx) => (
+                          <View key={cg.localId} style={styles.ciCoGuestCard}>
+                            <View style={styles.ciCoGuestHeader}>
+                              <Text style={styles.ciCoGuestTitle}>
+                                Guest #{idx + 2} ID
+                              </Text>
+                              <Pressable onPress={() => handleRemoveDirectCoGuest(cg.localId)}>
+                                <Text style={styles.ciRemoveText}>
+                                  {t("m6.removeGuest")}
+                                </Text>
+                              </Pressable>
+                            </View>
+
+                            <View>
+                              <Text style={styles.ciFieldLabel}>{t("m6.coGuestName")}</Text>
+                              <TextInput
+                                style={styles.ciInput}
+                                value={cg.fullName}
+                                onChangeText={(txt) =>
+                                  updateDirectCoGuest(cg.localId, { fullName: txt })
+                                }
+                                placeholder="Full Name"
+                                placeholderTextColor="#94A3B8"
+                              />
+                            </View>
+
+                            <View style={{ marginBottom: 10 }}>
+                              <Text style={styles.ciFieldLabel}>{t("records.idType")}</Text>
+                              <View style={styles.chipsWrap}>
+                                {REGISTER_ID_TYPES.map((opt) => {
+                                  const active = cg.idType === opt.value;
+                                  return (
+                                    <Pressable
+                                      key={opt.value}
+                                      onPress={() =>
+                                        updateDirectCoGuest(cg.localId, { idType: opt.value })
+                                      }
+                                      style={[
+                                        styles.ciIdChip,
+                                        active && styles.ciIdChipActive,
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.ciIdChipText,
+                                          active && styles.ciIdChipTextActive,
+                                        ]}
+                                      >
+                                        {opt.label}
+                                        {active ? " ✓" : ""}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                            </View>
+
+                            <View style={[styles.twoCol, { marginBottom: 10 }]}>
+                              <Pressable
+                                disabled={uploadingCoKyc}
+                                onPress={() =>
+                                  setCoPhotoPrompt({ localId: cg.localId, side: "front" })
+                                }
+                                style={[
+                                  styles.colField,
+                                  styles.ciPhotoCard,
+                                  Boolean(cg.idFrontPath) && styles.ciPhotoCardDone,
+                                  { minHeight: 74, paddingVertical: 8 },
+                                ]}
+                              >
+                                {cg.idFrontPreview ? (
+                                  <Image
+                                    source={{ uri: cg.idFrontPreview }}
+                                    style={styles.ciPhotoThumb}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <Camera
+                                    size={18}
+                                    color={cg.idFrontPath ? "#16A34A" : "#475569"}
+                                  />
+                                )}
+                                <Text
+                                  style={[
+                                    styles.ciPhotoTitle,
+                                    Boolean(cg.idFrontPath) && styles.ciPhotoTitleDone,
+                                  ]}
+                                >
+                                  {cg.idFrontPath ? "ID Front ✓" : "ID Front"}
+                                </Text>
+                              </Pressable>
+
+                              <Pressable
+                                disabled={uploadingCoKyc}
+                                onPress={() =>
+                                  setCoPhotoPrompt({ localId: cg.localId, side: "back" })
+                                }
+                                style={[
+                                  styles.colField,
+                                  styles.ciPhotoCard,
+                                  Boolean(cg.idBackPath) && styles.ciPhotoCardDone,
+                                  { minHeight: 74, paddingVertical: 8 },
+                                ]}
+                              >
+                                {cg.idBackPreview ? (
+                                  <Image
+                                    source={{ uri: cg.idBackPreview }}
+                                    style={styles.ciPhotoThumb}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <Camera
+                                    size={18}
+                                    color={cg.idBackPath ? "#16A34A" : "#475569"}
+                                  />
+                                )}
+                                <Text
+                                  style={[
+                                    styles.ciPhotoTitle,
+                                    Boolean(cg.idBackPath) && styles.ciPhotoTitleDone,
+                                  ]}
+                                >
+                                  {cg.idBackPath ? "ID Back ✓" : "ID Back"}
+                                </Text>
+                              </Pressable>
+                            </View>
+
+                            <StaffSignaturePad
+                              ref={(el) => {
+                                directCoSigRefs.current[cg.localId] = el;
+                              }}
+                              strokes={cg.sigStrokes}
+                              onChangeStrokes={(next) =>
+                                updateDirectCoGuest(cg.localId, {
+                                  sigStrokes: next,
+                                  sigDirty: next.length > 0,
+                                })
+                              }
+                              label="Co-Guest Signature *"
+                              clearLabel="Clear"
+                              hint=""
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.signature = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <StaffSignaturePad
+                        ref={sigPadRef}
+                        strokes={sigStrokes}
+                        onChangeStrokes={(next) => {
+                          setSigStrokes(next);
+                          setSigDirty(true);
+                          if (next.length > 0) clearCheckinError("signature");
+                        }}
+                        label="Guest Signature *"
+                        clearLabel="Clear"
+                        hint=""
+                        hasError={Boolean(checkinErrors.signature)}
+                        errorText={checkinErrors.signature}
+                      />
+                    </View>
+                  </View>
 
                   {serverError ? (
                     <View style={styles.errorBox}>
@@ -4164,26 +4824,27 @@ export function RoomOperationalDrawer({
                       detail?.room.status === "maintenance"
                     }
                     onPress={() => void handleProceedToReview()}
-                    style={[
-                      styles.primaryBtn,
+                    style={({ pressed }) => [
+                      styles.ciSubmitBtn,
                       (preparingReview ||
                         uploadingKyc !== null ||
                         detail?.room.status === "maintenance") && { opacity: 0.45 },
+                      pressed && { opacity: 0.88 },
                     ]}
                   >
                     {preparingReview ? (
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.primaryBtnText}>
-                        {t("drawer.reviewCheckinBtn")}
+                      <Text style={styles.ciSubmitBtnText}>
+                        Complete Check-In · Room {roomLabel}
                       </Text>
                     )}
                   </Pressable>
                 </View>
               ) : (
-                /* ================= + BOOKING TAB ================= */
+                /* ================= + BOOKING TAB (DAYLIGHT CARD UI) ================= */
                 <View
-                  style={styles.sectionBox}
+                  style={styles.ciFormWrap}
                   onLayout={(e) => {
                     sectionYRef.current = e.nativeEvent.layout.y;
                   }}
@@ -4194,176 +4855,162 @@ export function RoomOperationalDrawer({
                     );
                     if (roomBookings.length === 0) return null;
                     return (
-                      <View style={{ marginBottom: 10, gap: 6 }}>
-                        <Text style={styles.label}>
-                          {t("drawer.upcomingOnRoom", {
-                            room: roomLabel,
-                            count: roomBookings.length,
-                          })}
+                      <View style={styles.ciCard}>
+                        <Text style={styles.ciCardTitle}>
+                          Upcoming Bookings · Room {roomLabel}
                         </Text>
-                        {roomBookings.map((b) => (
-                          <View
-                            key={b.id}
-                            style={{
-                              borderWidth: 1,
-                              borderColor: SARAI_COLORS.dividerLight,
-                              backgroundColor: "#FAFAFA",
-                              padding: 9,
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                            }}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text
-                                style={{
-                                  fontFamily: "PlusJakartaSans_700Bold",
-                                  fontSize: 12,
-                                  color: SARAI_COLORS.inkPrimary,
-                                }}
-                              >
-                                {b.guest_name}
-                              </Text>
-                              <Text
-                                style={{
-                                  fontFamily: "JetBrainsMono_500Medium",
-                                  fontSize: 10,
-                                  color: SARAI_COLORS.inkSecondary,
-                                }}
-                              >
-                                {b.check_in_date} → {b.planned_checkout_date}
+                        <View style={{ gap: 8 }}>
+                          {roomBookings.map((b) => (
+                            <View key={b.id} style={styles.ciExistingBookingRow}>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={styles.ciExistingBookingName} numberOfLines={1}>
+                                  {b.guest_name}
+                                </Text>
+                                <Text style={styles.ciExistingBookingMeta}>
+                                  {formatDateOnlyLabel(b.check_in_date)} → {formatDateOnlyLabel(b.planned_checkout_date)}
+                                </Text>
+                              </View>
+                              <Text style={styles.ciExistingBookingAmt}>
+                                ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
                               </Text>
                             </View>
-                            <Text
-                              style={{
-                                fontFamily: "JetBrainsMono_700Bold",
-                                fontSize: 10.5,
-                                color: SARAI_COLORS.inkPrimary,
-                              }}
-                            >
-                              ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
-                            </Text>
-                          </View>
-                        ))}
+                          ))}
+                        </View>
                       </View>
                     );
                   })()}
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.guestName = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        bookingErrors.guestName && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.guestName")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.guestName = el;
-                      }}
-                      style={[
-                        styles.input,
-                        bookingErrors.guestName && styles.inputError,
-                      ]}
-                      value={guestName}
-                      onChangeText={(v) => {
-                        setGuestName(v);
-                        clearBookingError("guestName");
-                      }}
-                      placeholder="Full name"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                    {bookingErrors.guestName ? (
-                      <Text style={styles.fieldErrText}>{bookingErrors.guestName}</Text>
-                    ) : null}
-                  </View>
 
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        bookingErrors.guestPhone && styles.labelError,
-                      ]}
-                    >
-                      {t("drawer.phone")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.guestPhone = el;
-                      }}
-                      style={[
-                        styles.input,
-                        bookingErrors.guestPhone && styles.inputError,
-                      ]}
-                      value={guestPhone}
-                      onChangeText={(v) => {
-                        setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
-                        clearBookingError("guestPhone");
-                      }}
-                      placeholder="9876543210"
-                      placeholderTextColor="#A1A1AA"
-                      keyboardType="phone-pad"
-                      maxLength={10}
-                    />
-                    {bookingErrors.guestPhone ? (
-                      <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
-                    ) : null}
-                  </View>
+                  <View style={styles.ciCard}>
+                    <Text style={styles.ciCardTitle}>Booking Details</Text>
 
-                  <View
-                    style={styles.twoCol}
-                    onLayout={(e) => {
-                      rowYRef.current.bookingArrivalRow = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.colField}>
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.guestPhone = e.nativeEvent.layout.y;
+                      }}
+                    >
                       <Text
                         style={[
-                          styles.label,
+                          styles.ciFieldLabel,
+                          bookingErrors.guestPhone && styles.labelError,
+                        ]}
+                      >
+                        Guest Mobile Number *
+                      </Text>
+                      <View
+                        style={[
+                          styles.ciPhoneRow,
+                          focusedField === "bkPhone" && styles.ciPhoneRowFocused,
+                          bookingErrors.guestPhone && styles.inputError,
+                        ]}
+                      >
+                        <Text style={styles.ciPhonePrefix}>+91</Text>
+                        <TextInput
+                          ref={(el) => {
+                            inputRefs.current.guestPhone = el;
+                          }}
+                          style={styles.ciPhoneInput}
+                          selectionColor="#93C5FD"
+                          onFocus={() => setFocusedField("bkPhone")}
+                          onBlur={() =>
+                            setFocusedField((curr) => (curr === "bkPhone" ? null : curr))
+                          }
+                          value={guestPhone}
+                          onChangeText={(v) => {
+                            setGuestPhone(v.replace(/[^0-9]/g, "").slice(0, 10));
+                            clearBookingError("guestPhone");
+                          }}
+                          placeholder="98765 43210"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="phone-pad"
+                          maxLength={10}
+                        />
+                      </View>
+                      {bookingErrors.guestPhone ? (
+                        <Text style={styles.fieldErrText}>{bookingErrors.guestPhone}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.guestName = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
+                          bookingErrors.guestName && styles.labelError,
+                        ]}
+                      >
+                        Guest Full Name *
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.guestName = el;
+                        }}
+                        style={[
+                          styles.ciInput,
+                          focusedField === "bkName" && styles.ciInputFocused,
+                          bookingErrors.guestName && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("bkName")}
+                        onBlur={() =>
+                          setFocusedField((curr) => (curr === "bkName" ? null : curr))
+                        }
+                        value={guestName}
+                        onChangeText={(v) => {
+                          setGuestName(v);
+                          clearBookingError("guestName");
+                        }}
+                        placeholder="Full name"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      {bookingErrors.guestName ? (
+                        <Text style={styles.fieldErrText}>{bookingErrors.guestName}</Text>
+                      ) : null}
+                    </View>
+
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.bookingArrivalDate = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.ciFieldLabel,
                           bookingErrors.bookingArrivalDate && styles.labelError,
                         ]}
                       >
-                        ARRIVAL DATE
+                        Arrival Date *
                       </Text>
                       <Pressable
                         onPress={() =>
                           setDtPicker({
                             kind: "bookingArrival",
                             mode: "date",
-                            title: "ARRIVAL DATE",
+                            title: "Arrival Date",
                             value: bookingArrivalDate || addDaysToIstDate(0),
                             minDate: addDaysToIstDate(0),
                           })
                         }
                         style={[
-                          styles.dtPickerBtn,
+                          styles.ciDtPickerBtn,
                           bookingErrors.bookingArrivalDate && styles.inputError,
                         ]}
                       >
-                        <CalendarDays
-                          size={13}
-                          color={
-                            bookingErrors.bookingArrivalDate
-                              ? "#DC2626"
-                              : SARAI_COLORS.inkPrimary
-                          }
-                        />
                         <Text
                           style={[
-                            styles.dtPickerBtnText,
+                            styles.ciDtPickerBtnText,
                             bookingErrors.bookingArrivalDate && { color: "#DC2626" },
                           ]}
+                          numberOfLines={1}
                         >
-                          {bookingArrivalDate || "YYYY-MM-DD"}
+                          {formatDateOnlyLabel(bookingArrivalDate)}
                         </Text>
+                        <CalendarDays
+                          size={16}
+                          color={bookingErrors.bookingArrivalDate ? "#DC2626" : "#475569"}
+                        />
                       </Pressable>
                       {bookingErrors.bookingArrivalDate ? (
                         <Text style={styles.fieldErrText}>
@@ -4371,61 +5018,80 @@ export function RoomOperationalDrawer({
                         </Text>
                       ) : null}
                     </View>
-                    <View style={{ width: 96 }}>
-                      <Text style={styles.label}>TIME</Text>
+
+                    <View>
+                      <Text style={styles.ciFieldLabel}>Arrival Time</Text>
                       <TextInput
-                        style={styles.input}
+                        style={[
+                          styles.ciInput,
+                          { height: 44 },
+                          focusedField === "bkTime" && styles.ciInputFocused,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("bkTime")}
+                        onBlur={() =>
+                          setFocusedField((curr) => (curr === "bkTime" ? null : curr))
+                        }
                         value={bookingArrivalTime}
                         onChangeText={setBookingArrivalTime}
                         placeholder="14:00"
+                        placeholderTextColor="#94A3B8"
                       />
                     </View>
-                  </View>
 
-                  <View
-                    style={styles.twoCol}
-                    onLayout={(e) => {
-                      rowYRef.current.bookingTariffRow = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <View style={styles.colField}>
-                      <Text style={styles.label}>{t("drawer.nights")}</Text>
-                      <View style={styles.stepper}>
+                    <View>
+                      <Text style={styles.ciFieldLabel}>Nights</Text>
+                      <View style={styles.ciBookingStepper}>
                         <Pressable
+                          hitSlop={6}
                           onPress={() => setNights((n) => Math.max(1, n - 1))}
-                          style={styles.stepBtn}
+                          style={styles.ciGuestStepBtn}
                         >
-                          <Text style={styles.stepText}>−</Text>
+                          <Text style={styles.ciGuestMinus}>−</Text>
                         </Pressable>
-                        <Text style={styles.stepVal}>{nights}</Text>
+                        <Text style={styles.ciGuestVal}>{nights}</Text>
                         <Pressable
+                          hitSlop={6}
                           onPress={() => setNights((n) => Math.min(30, n + 1))}
-                          style={styles.stepBtn}
+                          style={styles.ciGuestStepBtn}
                         >
-                          <Text style={styles.stepText}>+</Text>
+                          <Text style={styles.ciGuestPlus}>+</Text>
                         </Pressable>
                       </View>
                     </View>
 
-                    <View style={styles.colField}>
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.tariff = e.nativeEvent.layout.y;
+                      }}
+                    >
                       <Text
                         style={[
-                          styles.label,
+                          styles.ciFieldLabel,
                           bookingErrors.tariff && styles.labelError,
                         ]}
                       >
-                        {t("drawer.tariff")}
+                        Room Rate / Night (₹) *
                       </Text>
                       <TextInput
                         ref={(el) => {
                           inputRefs.current.tariff = el;
                         }}
                         style={[
-                          styles.input,
+                          styles.ciInputBold,
+                          { height: 44 },
+                          focusedField === "bkTariff" && styles.ciInputFocused,
                           bookingErrors.tariff && styles.inputError,
                         ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("bkTariff")}
+                        onBlur={() =>
+                          setFocusedField((curr) => (curr === "bkTariff" ? null : curr))
+                        }
                         value={tariff}
                         keyboardType="number-pad"
+                        placeholder="1,500"
+                        placeholderTextColor="#94A3B8"
                         onChangeText={(v) => {
                           setTariff(v.replace(/[^0-9.]/g, ""));
                           clearBookingError("tariff");
@@ -4435,73 +5101,80 @@ export function RoomOperationalDrawer({
                         <Text style={styles.fieldErrText}>{bookingErrors.tariff}</Text>
                       ) : null}
                     </View>
-                  </View>
 
-                  {isBelowFloor ? (
-                    <Text style={styles.floorWarn}>
-                      {t("drawer.floorWarn", { floor: activeSeasonFloor })}
-                    </Text>
-                  ) : null}
-
-                  <View
-                    onLayout={(e) => {
-                      fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.label,
-                        bookingErrors.advancePaid && styles.labelError,
-                      ]}
+                    <View
+                      onLayout={(e) => {
+                        fieldYRef.current.advancePaid = e.nativeEvent.layout.y;
+                      }}
                     >
-                      {t("drawer.advance")}
-                    </Text>
-                    <TextInput
-                      ref={(el) => {
-                        inputRefs.current.advancePaid = el;
-                      }}
-                      style={[
-                        styles.input,
-                        bookingErrors.advancePaid && styles.inputError,
-                      ]}
-                      value={advancePaid}
-                      keyboardType="number-pad"
-                      onChangeText={(v) => {
-                        setAdvancePaid(v.replace(/[^0-9.]/g, ""));
-                        clearBookingError("advancePaid");
-                      }}
-                    />
-                    {bookingErrors.advancePaid ? (
-                      <Text style={styles.fieldErrText}>
-                        {bookingErrors.advancePaid}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.chipsWrap}>
-                    {PAYMENT_MODES.map((m) => (
-                      <Pressable
-                        key={m}
-                        onPress={() => setAdvanceMode(m)}
+                      <Text
                         style={[
-                          styles.chip,
-                          advanceMode === m && styles.chipActive,
+                          styles.ciFieldLabel,
+                          bookingErrors.advancePaid && styles.labelError,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            advanceMode === m && styles.chipTextActive,
-                          ]}
-                        >
-                          {m.replace("_", " ").toUpperCase()}
+                        Advance Paid (₹)
+                      </Text>
+                      <TextInput
+                        ref={(el) => {
+                          inputRefs.current.advancePaid = el;
+                        }}
+                        style={[
+                          styles.ciInputBold,
+                          focusedField === "bkAdvance" && styles.ciInputFocused,
+                          bookingErrors.advancePaid && styles.inputError,
+                        ]}
+                        selectionColor="#93C5FD"
+                        onFocus={() => setFocusedField("bkAdvance")}
+                        onBlur={() =>
+                          setFocusedField((curr) => (curr === "bkAdvance" ? null : curr))
+                        }
+                        value={advancePaid}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        onChangeText={(v) => {
+                          setAdvancePaid(v.replace(/[^0-9.]/g, ""));
+                          clearBookingError("advancePaid");
+                        }}
+                      />
+                      {bookingErrors.advancePaid ? (
+                        <Text style={styles.fieldErrText}>
+                          {bookingErrors.advancePaid}
                         </Text>
-                      </Pressable>
-                    ))}
+                      ) : null}
+                    </View>
+
+                    <Text style={styles.ciEyebrow}>PAYMENT MODE</Text>
+                    <View style={styles.chipsWrap}>
+                      {PAYMENT_MODES.map((m) => {
+                        const active = advanceMode === m;
+                        return (
+                          <Pressable
+                            key={m}
+                            onPress={() => setAdvanceMode(m)}
+                            style={[
+                              styles.ciPayChip,
+                              active && styles.ciPayChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.ciPayChipText,
+                                active && styles.ciPayChipTextActive,
+                              ]}
+                            >
+                              {PAYMENT_MODE_LABELS[m]}
+                              {active ? " ✓" : ""}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
 
                   {serverError ? (
-                    <View style={[styles.errorBox, { marginTop: 10 }]}>
+                    <View style={styles.errorBox}>
                       <Text style={styles.errorText}>{serverError}</Text>
                     </View>
                   ) : null}
@@ -4509,18 +5182,19 @@ export function RoomOperationalDrawer({
                   <Pressable
                     disabled={submitting || detail?.room.status === "maintenance"}
                     onPress={() => void handleCreateRoomBooking()}
-                    style={[
-                      styles.primaryBtn,
+                    style={({ pressed }) => [
+                      styles.ciBookingSubmitBtn,
                       (submitting || detail?.room.status === "maintenance") && {
                         opacity: 0.45,
                       },
+                      pressed && { opacity: 0.88 },
                     ]}
                   >
                     {submitting ? (
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.primaryBtnText}>
-                        {t("drawer.saveBookingBtn", { room: roomLabel })}
+                      <Text style={styles.ciSubmitBtnText}>
+                        Save Booking · Room {roomLabel}
                       </Text>
                     )}
                   </Pressable>
@@ -4545,8 +5219,8 @@ export function RoomOperationalDrawer({
                 <Text style={styles.statusModalEyebrow}>
                   {t("drawer.changeStatus")} · {roomLabel}
                 </Text>
-                <Pressable onPress={() => setStatusPickerOpen(false)}>
-                  <X size={16} color="#FFFFFF" />
+                <Pressable onPress={() => setStatusPickerOpen(false)} hitSlop={8}>
+                  <X size={18} color={SARAI_V2_COLORS.inkPrimary} />
                 </Pressable>
               </View>
               <View style={{ padding: 14, gap: 8 }}>
@@ -4586,7 +5260,7 @@ export function RoomOperationalDrawer({
                       <Text
                         style={[
                           styles.statusOptionTitle,
-                          active && { color: "#FFFFFF" },
+                          active && { color: SARAI_V2_COLORS.brandPrimary },
                         ]}
                       >
                         {opt.title}
@@ -4594,7 +5268,7 @@ export function RoomOperationalDrawer({
                       <Text
                         style={[
                           styles.statusOptionSub,
-                          active && { color: "#D4D4D8" },
+                          active && { color: SARAI_V2_COLORS.inkPrimary },
                         ]}
                       >
                         {opt.sub}
@@ -4760,6 +5434,17 @@ export function RoomOperationalDrawer({
             await loadDetail();
           }}
         />
+
+        <StayBillModal
+          visible={stayBillOpen && Boolean(stay)}
+          hotelId={hotelId}
+          stayId={stay?.id ?? null}
+          onClose={() => setStayBillOpen(false)}
+          onSaved={async () => {
+            await onMutated();
+            await loadDetail();
+          }}
+        />
       </SafeAreaView>
     </Modal>
   );
@@ -4783,202 +5468,208 @@ function ReviewItem({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
+  root: { flex: 1, backgroundColor: SARAI_V2_COLORS.canvas },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.hairlineDark,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.bold,
     fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
+    letterSpacing: 0.6,
+    color: SARAI_V2_COLORS.brandPrimary,
+    marginBottom: 2,
   },
   title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   closeBtn: {
     width: 36,
     height: 36,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
-  body: { flex: 1, backgroundColor: "#FFFFFF" },
+  body: { flex: 1, backgroundColor: SARAI_V2_COLORS.canvas },
   noticeBox: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: "#86EFAC",
+    borderColor: "#BBF7D0",
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 10,
     marginBottom: 10,
   },
   noticeText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.semibold,
     fontSize: 12,
-    color: "#166534",
+    color: SARAI_V2_COLORS.green,
   },
   errorBox: {
-    backgroundColor: "#FEF2F2",
+    backgroundColor: SARAI_V2_COLORS.redSoft,
     borderWidth: 1,
-    borderColor: "#FCA5A5",
+    borderColor: "#FECACA",
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 10,
     marginBottom: 10,
   },
   errorText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.semibold,
     fontSize: 12,
-    color: SARAI_COLORS.crimsonBg,
+    color: SARAI_V2_COLORS.red,
   },
   waBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#166534",
-    paddingVertical: 12,
+    backgroundColor: SARAI_V2_COLORS.green,
+    paddingVertical: 13,
     marginBottom: 12,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: 14,
   },
   waBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.6,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13.5,
     color: "#FFFFFF",
   },
   returnCodeBox: {
-    borderWidth: 2,
-    borderColor: SARAI_COLORS.inkPrimary,
-    padding: 14,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 12,
-    backgroundColor: "#FAFAFA",
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   returnCodeEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: "#64748B",
   },
   returnCodeVal: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 28,
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 30,
     letterSpacing: 2,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.brandPrimary,
     marginVertical: 8,
     fontVariant: ["tabular-nums"],
   },
   stayCard: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    padding: 14,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    padding: 16,
     marginBottom: 12,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.card,
   },
   stayTop: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 12 },
   guestName: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 18,
-    color: "#FFFFFF",
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   guestPhone: {
     fontFamily: "JetBrainsMono_500Medium",
     fontSize: 11,
-    color: SARAI_COLORS.inkMutedOnDark,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 2,
   },
   backfillBadge: {
     backgroundColor: SARAI_COLORS.amberAccent,
+    borderRadius: SARAI_V2_RADIUS.sm,
     paddingHorizontal: 6,
     paddingVertical: 3,
   },
   backfillText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 9,
-    color: "#0A0A0A",
+    color: "#FFFFFF",
   },
   stayStats: { flexDirection: "row", gap: 8, marginBottom: 10 },
   stayStatCell: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    backgroundColor: SARAI_COLORS.surfaceDark,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 8,
   },
   statLabel: {
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 9,
-    color: SARAI_COLORS.inkMutedOnDark,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   statVal: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 15,
-    color: "#FFFFFF",
+    color: SARAI_V2_COLORS.inkPrimary,
     marginTop: 2,
     fontVariant: ["tabular-nums"],
   },
   checkoutLine: {
     fontFamily: "JetBrainsMono_500Medium",
     fontSize: 10,
-    color: SARAI_COLORS.inkMutedOnDark,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
-  tabRow: { flexDirection: "row", gap: 4, marginBottom: 12 },
+  tabRow: { flexDirection: "row", gap: 6, marginBottom: 12 },
   tabPill: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingVertical: 8,
-    paddingHorizontal: 2,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
     alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.pill,
   },
   tabPillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   tabPillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
-  tabPillTextActive: { color: "#FFFFFF" },
+  tabPillTextActive: { color: SARAI_V2_COLORS.white },
   sectionBox: { gap: 4 },
   sectionDivider: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
     borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.inkPrimary,
-    paddingBottom: 5,
-    marginTop: 8,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    paddingBottom: 6,
+    marginTop: 10,
     marginBottom: 8,
   },
   bookingBadge: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
     borderWidth: 1,
-    borderColor: "#F59E0B",
+    borderColor: "#FDE68A",
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 8,
     marginBottom: 8,
   },
   bookingBadgeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: "#92400E",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.amber,
   },
   label: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.1,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 5,
     marginTop: 4,
   },
@@ -4987,15 +5678,15 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    fontFamily: "PlusJakartaSans_500Medium",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: SARAI_V2_FONTS.medium,
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 8,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
     minWidth: 0,
   },
   inputError: {
@@ -5023,33 +5714,33 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 7,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     paddingHorizontal: 10,
-    height: 40,
+    height: 42,
     marginBottom: 8,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   dtPickerBtnText: {
     flex: 1,
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
     fontVariant: ["tabular-nums"],
   },
   demoBox: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
-    padding: 10,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    padding: 12,
     marginTop: 4,
-    marginBottom: 8,
-    borderRadius: SARAI_RADIUS.none,
+    marginBottom: 10,
+    borderRadius: SARAI_V2_RADIUS.lg,
   },
   demoBoxError: {
-    borderColor: "#DC2626",
+    borderColor: SARAI_V2_COLORS.red,
     borderWidth: 1.5,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: SARAI_V2_COLORS.redSoft,
   },
   demoHeader: {
     flexDirection: "row",
@@ -5058,16 +5749,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   demoTotalBadge: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: SARAI_V2_RADIUS.pill,
   },
   demoTotalText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    letterSpacing: 0.7,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.brandPrimary,
     fontVariant: ["tabular-nums"],
   },
   demoGrid: {
@@ -5080,10 +5770,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   demoCellLbl: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 0.9,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 4,
   },
   vehHeader: {
@@ -5096,74 +5785,82 @@ const styles = StyleSheet.create({
   },
   noVehCheckRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   checkbox: {
-    width: 15,
-    height: 15,
+    width: 17,
+    height: 17,
+    borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   checkboxChecked: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   noVehText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   uploadCard: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.surface,
     padding: 8,
   },
   uploadCardError: {
-    borderColor: "#DC2626",
+    borderColor: SARAI_V2_COLORS.red,
     borderWidth: 1.5,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: SARAI_V2_COLORS.redSoft,
   },
   uploadLbl: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 6,
   },
   uploadPreview: {
     width: "100%",
     height: 76,
+    borderRadius: SARAI_V2_RADIUS.sm,
     borderWidth: 1,
-    borderColor: "#D4D4D8",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     marginBottom: 5,
     backgroundColor: "#FFFFFF",
   },
   uploadPlaceholder: {
     width: "100%",
     height: 76,
+    borderRadius: SARAI_V2_RADIUS.sm,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: "#A1A1AA",
+    borderColor: SARAI_V2_COLORS.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.subtle,
     marginBottom: 5,
   },
   uploadPlaceholderTxt: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: "#71717A",
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 10.5,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   uploadStatus: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: "#059669",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.green,
   },
   stepper: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    height: 38,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    overflow: "hidden",
+    height: 40,
     marginBottom: 8,
   },
   stepBtn: {
@@ -5171,110 +5868,114 @@ const styles = StyleSheet.create({
     height: "100%",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F4F4F5",
+    backgroundColor: SARAI_V2_COLORS.subtle,
   },
-  stepText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 16, color: SARAI_COLORS.inkPrimary },
+  stepText: { fontFamily: SARAI_V2_FONTS.bold, fontSize: 16, color: SARAI_V2_COLORS.inkPrimary },
   stepVal: {
     flex: 1,
     textAlign: "center",
-    fontFamily: "JetBrainsMono_700Bold",
+    fontFamily: SARAI_V2_FONTS.bold,
     fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     fontVariant: ["tabular-nums"],
   },
   floorWarn: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: "#92400E",
-    backgroundColor: "#FEF3C7",
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.amber,
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 8,
     marginBottom: 8,
   },
   chipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 10,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.pill,
   },
   chipActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   chipText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   chipTextActive: { color: "#FFFFFF" },
   checkoutEditRow: { flexDirection: "row", gap: 8, marginBottom: 6 },
   nightAdjustBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
-    paddingVertical: 8,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingVertical: 9,
     alignItems: "center",
   },
   nightAdjustText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   primaryBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
     paddingVertical: 14,
     alignItems: "center",
     marginTop: 14,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   primaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13.5,
     color: "#FFFFFF",
   },
   reviewBox: {
-    borderWidth: 1.5,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   reviewBand: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
     padding: 14,
   },
   reviewEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: "#4ADE80",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.brandPrimary,
     marginBottom: 4,
   },
   reviewTitle: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontFamily: SARAI_V2_FONTS.extrabold,
     fontSize: 19,
-    color: "#FFFFFF",
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   reviewSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
+    fontFamily: SARAI_V2_FONTS.medium,
     fontSize: 12,
-    color: "#D4D4D8",
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 2,
   },
   reviewBody: { padding: 14 },
   reviewFinGrid: {
     flexDirection: "row",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     marginBottom: 12,
   },
   reviewFinCell: {
     flex: 1,
     padding: 8,
     borderRightWidth: 1,
-    borderRightColor: "#E4E4E7",
+    borderRightColor: SARAI_V2_COLORS.borderSubtle,
   },
   reviewMetaGrid: {
     flexDirection: "row",
@@ -5284,70 +5985,73 @@ const styles = StyleSheet.create({
   },
   reviewMetaItem: { width: "47%" },
   reviewK: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 0.9,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 2,
   },
   reviewV: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   reviewVMono: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   reviewThumbsRow: { flexDirection: "row", gap: 8 },
   reviewThumb: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    overflow: "hidden",
+    backgroundColor: SARAI_V2_COLORS.subtle,
   },
   reviewThumbImg: { width: "100%", height: 74, backgroundColor: "#FFFFFF" },
   reviewThumbLbl: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 9,
     textAlign: "center",
     paddingVertical: 4,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   reviewActions: { flexDirection: "row", gap: 8, marginTop: 14 },
   editDetailsBtn: {
     flex: 1,
-    borderWidth: 1.5,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   editDetailsText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   confirmCheckinBtn: {
     flex: 1.4,
-    backgroundColor: "#15803D",
+    backgroundColor: SARAI_V2_COLORS.green,
+    borderRadius: SARAI_V2_RADIUS.md,
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
   },
   confirmCheckinText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.6,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
     color: "#FFFFFF",
   },
   orderCard: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     padding: 12,
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.lg,
   },
   orderTop: {
     flexDirection: "row",
@@ -5355,39 +6059,38 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   orderDept: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   orderAmt: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
     fontVariant: ["tabular-nums"],
   },
   movedBadge: {
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1,
-    borderColor: "#F59E0B",
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderRadius: SARAI_V2_RADIUS.sm,
     alignSelf: "flex-start",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     marginBottom: 6,
   },
   movedBadgeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: "#92400E",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    color: SARAI_V2_COLORS.amber,
   },
   orderItem: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.semibold,
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   orderNote: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 11,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 4,
   },
   deliverBtn: {
@@ -5395,19 +6098,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 8,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingVertical: 9,
     marginTop: 8,
   },
   deliverBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
     color: "#FFFFFF",
   },
   muted: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   inlineStatusPill: {
     alignSelf: "flex-start",
@@ -5416,53 +6120,53 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 6,
     borderWidth: 1,
-    borderColor: "#52525B",
-    backgroundColor: "#18181B",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: SARAI_RADIUS.none,
+    paddingVertical: 5,
+    borderRadius: SARAI_V2_RADIUS.pill,
   },
   inlineStatusText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   dnbBanner: {
     borderWidth: 1,
-    borderColor: "#D97706",
-    backgroundColor: "#FFFBEB",
+    borderColor: "#FDE68A",
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
     padding: 12,
     marginBottom: 12,
   },
   dnbBannerTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1,
-    color: "#92400E",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.amber,
     marginBottom: 4,
   },
   dnbBannerBody: {
-    fontFamily: "PlusJakartaSans_400Regular",
+    fontFamily: SARAI_V2_FONTS.medium,
     fontSize: 12,
     lineHeight: 17,
-    color: "#78350F",
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 8,
   },
   dnbRestoreBtn: {
     alignSelf: "flex-start",
-    backgroundColor: "#92400E",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    backgroundColor: SARAI_V2_COLORS.amber,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   dnbRestoreText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
     color: "#FFFFFF",
   },
   statusBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.72)",
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -5470,43 +6174,47 @@ const styles = StyleSheet.create({
   statusModal: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
   },
   statusModalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   statusModalEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 14,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   statusOption: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    padding: 12,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    padding: 13,
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   statusOptionActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   statusOptionTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   statusOptionSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 11,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 2,
   },
   zoomBackdrop: {
@@ -5525,4 +6233,1111 @@ const styles = StyleSheet.create({
     borderColor: "#52525B",
   },
   zoomImg: { width: "100%", height: "75%" },
+
+  /* ── v2 Screen 13: Room Check-In 4-Card Layout ── */
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerCenter: {
+    flex: 1,
+    marginHorizontal: 12,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 17,
+    letterSpacing: -0.3,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  headerSub: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 1,
+  },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  statusBadgeVacant: { backgroundColor: "#DCFCE7" },
+  statusBadgeOccupied: { backgroundColor: "#DBEAFE" },
+  statusBadgeAmber: { backgroundColor: "#FEF3C7" },
+  statusBadgeText: { fontFamily: SARAI_V2_FONTS.bold, fontSize: 12 },
+  statusBadgeTextVacant: { color: "#15803D" },
+  statusBadgeTextOccupied: { color: "#2563EB" },
+  statusBadgeTextAmber: { color: "#B45309" },
+
+  ciSegWrap: {
+    flexDirection: "row",
+    backgroundColor: "#E8EEF5",
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 12,
+  },
+  ciSegTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ciSegTabActive: {
+    backgroundColor: SARAI_V2_COLORS.surface,
+  },
+  ciSegText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 13,
+    color: "#475569",
+  },
+  ciSegTextActive: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+
+  ciQrBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+  },
+  ciQrIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ciQrTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 14,
+    color: "#FFFFFF",
+  },
+  ciQrSub: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "rgba(255,255,255,0.86)",
+    marginTop: 1,
+  },
+
+  ciFormWrap: {
+    gap: 12,
+  },
+  ciCard: {
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 16,
+    padding: 16,
+  },
+  ciCardHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 12,
+  },
+  ciCardTitle: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 15,
+    color: SARAI_V2_COLORS.inkPrimary,
+    marginBottom: 12,
+  },
+  ciFieldLabel: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: "#64748B",
+    marginBottom: 5,
+    marginTop: 2,
+  },
+  ciEyebrow: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    color: "#94A3B8",
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  ciPhoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  ciPhoneRowFocused: {
+    borderColor: "#93C5FD",
+    borderWidth: 1.5,
+    backgroundColor: SARAI_V2_COLORS.surface,
+  },
+  ciInputFocused: {
+    borderColor: "#93C5FD",
+    borderWidth: 1.5,
+    backgroundColor: SARAI_V2_COLORS.surface,
+  },
+  ciPhonePrefix: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 14,
+    color: SARAI_V2_COLORS.inkPrimary,
+    marginRight: 10,
+  },
+  ciPhoneInput: {
+    flex: 1,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 14.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    height: "100%",
+    minWidth: 0,
+    paddingVertical: 0,
+  },
+  ciInput: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    marginBottom: 10,
+    borderRadius: 12,
+    minWidth: 0,
+  },
+  ciInputBold: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 14.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    marginBottom: 10,
+    borderRadius: 12,
+    minWidth: 0,
+    fontVariant: ["tabular-nums"],
+  },
+  ciDtPickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 10,
+    height: 44,
+    marginBottom: 10,
+    borderRadius: 12,
+  },
+  ciDtPickerBtnText: {
+    flex: 1,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  ciPayChip: {
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  ciPayChipActive: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+  },
+  ciPayChipText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: "#334155",
+  },
+  ciPayChipTextActive: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    color: "#FFFFFF",
+  },
+
+  ciTotalPill: {
+    backgroundColor: "#E0F2FE",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  ciTotalPillText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: "#0284C7",
+    fontVariant: ["tabular-nums"],
+  },
+  ciGuestRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  ciGuestTile: {
+    flex: 1,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    minWidth: 0,
+  },
+  ciGuestLbl: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "#64748B",
+    marginBottom: 6,
+  },
+  ciGuestStepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  ciGuestStepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ciGuestMinus: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 16,
+    color: "#64748B",
+  },
+  ciGuestVal: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 14.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    minWidth: 16,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  ciGuestPlus: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 16,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+
+  ciVehHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 5,
+    marginTop: 2,
+  },
+  ciNoVehToggle: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  ciNoVehLabel: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: "#94A3B8",
+  },
+  ciNoVehCheckboxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  ciNoVehBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: "#94A3B8",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ciNoVehBoxChecked: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+  },
+  ciNoVehCheckboxText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  ciExistingBookingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 12,
+    backgroundColor: "#F8FAFC",
+    padding: 12,
+  },
+  ciExistingBookingName: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  ciExistingBookingMeta: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  ciExistingBookingAmt: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  ciBookingStepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 10,
+    marginBottom: 10,
+  },
+  ciBookingSubmitBtn: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: 14,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  ciExtraToggle: {
+    paddingTop: 8,
+    alignSelf: "flex-start",
+  },
+  ciExtraToggleText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+
+  ciAddGuestBtn: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  ciAddGuestBtnText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: "#FFFFFF",
+  },
+  ciIdChip: {
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    borderWidth: 1,
+    borderColor: "transparent",
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  ciIdChipActive: {
+    backgroundColor: "#E0F2FE",
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderWidth: 1.5,
+  },
+  ciIdChipText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: "#334155",
+  },
+  ciIdChipTextActive: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  ciPhotoCard: {
+    minHeight: 96,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 10,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  ciPhotoCardDone: {
+    backgroundColor: "#DCFCE7",
+    borderColor: "#22C55E",
+  },
+  ciPhotoCardError: {
+    backgroundColor: SARAI_V2_COLORS.redSoft,
+    borderColor: SARAI_V2_COLORS.red,
+    borderWidth: 1.5,
+  },
+  ciPhotoThumb: {
+    width: 44,
+    height: 30,
+    borderRadius: 6,
+    marginBottom: 2,
+  },
+  ciPhotoTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+    textAlign: "center",
+  },
+  ciPhotoTitleDone: {
+    color: "#15803D",
+  },
+  ciPhotoSub: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 10.5,
+    color: "#64748B",
+    textAlign: "center",
+  },
+
+  ciCoGuestCard: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 14,
+    padding: 12,
+  },
+  ciCoGuestHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    paddingBottom: 6,
+    marginBottom: 10,
+  },
+  ciCoGuestTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  ciRemoveText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.red,
+  },
+
+  ciExtraRoomCard: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 12,
+    backgroundColor: "#F8FAFC",
+    padding: 10,
+    gap: 4,
+  },
+  ciExtraRoomTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  ciExtraRoomTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  ciAddRoomBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  ciAddRoomBtnText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+
+  ciSubmitBtn: {
+    backgroundColor: SARAI_V2_COLORS.green,
+    borderRadius: 14,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  ciSubmitBtnText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 15,
+    color: "#FFFFFF",
+  },
+
+  /* ── v2 Screen 15: Occupied Room (Daylight Blue) ── */
+  occGuestTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 14,
+  },
+  occNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  occGuestName: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 18,
+    color: SARAI_V2_COLORS.inkPrimary,
+    letterSpacing: -0.2,
+  },
+  occGuestPhone: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 13,
+    color: "#64748B",
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  occBackfillPill: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  occBackfillPillText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    color: "#B45309",
+  },
+  occQrToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  occQrToggleBtnActive: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+  },
+  occQrToggleText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occQrToggleTextActive: {
+    color: "#FFFFFF",
+  },
+  occKpiRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 12,
+  },
+  occKpiTile: {
+    flex: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    minWidth: 0,
+  },
+  occKpiLabel: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 10.5,
+    marginBottom: 3,
+  },
+  occKpiValue: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 15,
+    fontVariant: ["tabular-nums"],
+  },
+  occMetaRow: {
+    gap: 6,
+  },
+  occMetaText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: "#64748B",
+  },
+  occMetaPills: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  occSoftPillBlue: {
+    backgroundColor: "#EFF6FF",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  occSoftPillBlueText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+    color: "#007BFF",
+  },
+  occSoftPillSlate: {
+    backgroundColor: "#F1F5F9",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  occSoftPillSlateText: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 10.5,
+    color: "#475569",
+  },
+  occSoftPillGreen: {
+    backgroundColor: "#DCFCE7",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  occSoftPillGreenText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+    color: "#15803D",
+  },
+  occSoftPillAmber: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  occSoftPillAmberText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+    color: "#B45309",
+  },
+  occStaffNoteBox: {
+    marginTop: 10,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    borderRadius: 12,
+    padding: 10,
+  },
+  occStaffNoteLabel: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+    color: "#92400E",
+    marginBottom: 2,
+  },
+  occStaffNoteBody: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occActionGrid: {
+    gap: 8,
+  },
+  occActionRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  occActionTile: {
+    flex: 1,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    minWidth: 0,
+  },
+  occActionTileActive: {
+    backgroundColor: "#EFF6FF",
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderWidth: 1.5,
+  },
+  occActionIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  occActionLabel: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    textAlign: "center",
+  },
+  occActionLabelActive: {
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occAddGroupStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  occAddGroupStripText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occClosePill: {
+    backgroundColor: "#F1F5F9",
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  occClosePillText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: "#475569",
+  },
+  occHintBox: {
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+  },
+  occHintTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: "#92400E",
+    marginBottom: 2,
+  },
+  occHintBody: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12,
+    color: "#78350F",
+  },
+  occAddOrderPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#EFF6FF",
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  occAddOrderPillText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occEmptyOrders: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    paddingVertical: 20,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  occEmptyOrdersText: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 13,
+    color: "#64748B",
+  },
+  occOrderCard: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 14,
+    padding: 12,
+    gap: 6,
+  },
+  occOrderTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  occOrderPills: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 5,
+  },
+  occOrderPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  occOrderPillText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10.5,
+  },
+  occOrderElapsed: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "#64748B",
+  },
+  occOrderAmt: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 14,
+    color: SARAI_V2_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  occContestBanner: {
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  occContestBannerText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: "#B91C1C",
+  },
+  occOrderItem: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 14,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occOrderNote: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12,
+    color: "#64748B",
+  },
+  occOrderActions: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 4,
+  },
+  occMarkDeliveredBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: SARAI_V2_COLORS.green,
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  occMarkDeliveredText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: "#FFFFFF",
+  },
+  occOrderMoreBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  occOrderMoreText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occNightAdjustBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  occNightAdjustText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occHelperText: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12,
+    color: "#64748B",
+    marginBottom: 10,
+  },
+  occBillBox: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    gap: 7,
+  },
+  occBillHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 2,
+  },
+  occBillTitle: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    flex: 1,
+  },
+  occBillLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  occBillLabel: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 12.5,
+    color: "#475569",
+    flex: 1,
+  },
+  occBillVal: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  occBillTotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+    paddingTop: 9,
+    marginTop: 2,
+  },
+  occBillTotalLabel: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occBillTotalVal: {
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 20,
+    color: SARAI_V2_COLORS.inkPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  occBillAmberNote: {
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 11.5,
+    color: "#B45309",
+    marginTop: 2,
+  },
+  occBillRedNote: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11.5,
+    color: "#DC2626",
+    marginTop: 2,
+  },
+  occExpandBtn: {
+    marginTop: 4,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  occExpandBtnText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  occSubRoomCard: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 12,
+    padding: 10,
+    gap: 4,
+  },
+  occSubRoomTitle: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occSubRoomMeta: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "#64748B",
+  },
+  occSubRoomOrder: {
+    fontFamily: SARAI_V2_FONTS.medium,
+    fontSize: 11.5,
+    color: "#334155",
+  },
+  occSubRoomFooter: {
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+    marginTop: 4,
+    paddingTop: 6,
+    gap: 2,
+  },
+  occSubRoomSubtotal: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
+    marginTop: 2,
+  },
+  occAdjCard: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+  },
+  occSubDivider: {
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+    paddingTop: 10,
+  },
+  occOutlineSubmitBtn: {
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  occOutlineSubmitBtnText: {
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  occCheckoutCtaBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: SARAI_V2_COLORS.green,
+    borderRadius: 14,
+    height: 52,
+    marginTop: 2,
+  },
 });

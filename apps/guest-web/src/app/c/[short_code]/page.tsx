@@ -35,20 +35,20 @@ export default async function GuestRoomPage({ params }: GuestRoomPageProps) {
 
 function InvalidQrFallback() {
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7">
-        <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-          SARAI DESK · INVALID QR
-        </p>
-        <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+    <main className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex items-center justify-center p-5">
+      <section className="w-full max-w-[400px] bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <span className="inline-block px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold mb-3">
+          Invalid QR
+        </span>
+        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] leading-[1.2] mb-2">
           QR Sticker Not Recognized
         </h1>
-        <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
-          This room code could not be found or is no longer active. Please scan the wall QR sticker again or contact Reception for help.
+        <p className="text-[14px] leading-[1.55] text-[#64748B] mb-5">
+          This room code could not be found or is no longer active. Please scan the wall QR sticker again or ask Reception for help.
         </p>
-        <div className="border-t border-[#222226] pt-4">
-          <span className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
-            CHECK STICKER · OR ASK FRONT DESK
+        <div className="border-t border-[#E2E8F0] pt-3.5">
+          <span className="text-[12px] font-medium text-[#64748B]">
+            Check the sticker or contact Front Desk
           </span>
         </div>
       </section>
@@ -58,22 +58,22 @@ function InvalidQrFallback() {
 
 function TemporarilyUnavailableFallback() {
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7">
-        <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-          SARAI DESK · CONNECTION ISSUE
-        </p>
-        <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+    <main className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex items-center justify-center p-5">
+      <section className="w-full max-w-[400px] bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <span className="inline-block px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold mb-3">
+          Connection Issue
+        </span>
+        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] leading-[1.2] mb-2">
           Unable to Load Room Desk
         </h1>
-        <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
-          The connection dropped briefly. Please refresh this page in a moment or dial Reception.
+        <p className="text-[14px] leading-[1.55] text-[#64748B] mb-5">
+          The connection dropped briefly. Please refresh this page in a moment or call Reception.
         </p>
         <a
           href=""
-          className="inline-flex items-center justify-center w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[12px] font-bold uppercase tracking-[0.12em]"
+          className="inline-flex items-center justify-center w-full h-12 rounded-xl bg-[#007BFF] text-white text-[14px] font-bold"
         >
-          TRY AGAIN →
+          Try Again
         </a>
       </section>
     </main>

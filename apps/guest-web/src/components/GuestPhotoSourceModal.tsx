@@ -112,31 +112,31 @@ export function GuestPhotoSourceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-[360px] bg-white border-2 border-[#0A0A0A]"
+        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xl"
       >
-        <div className="bg-[#0A0A0A] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] truncate">
+        <div className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-[14px] font-bold text-[#0F172A] truncate">
             {title}
           </span>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close"
-            className="w-7 h-7 border border-[#3F3F46] flex items-center justify-center font-mono-tabular text-[12px] hover:bg-[#18181B]"
+            className="w-8 h-8 rounded-lg bg-[#F1F5F9] text-[#0F172A] flex items-center justify-center text-[13px] font-bold hover:bg-[#E2E8F0]"
           >
             ✕
           </button>
         </div>
 
-        <div className="p-3.5 space-y-2.5">
+        <div className="p-4 space-y-2.5">
           {camActive ? (
             <>
-              <div className="border-2 border-[#0A0A0A] bg-[#0A0A0A] overflow-hidden">
+              <div className="border border-[#E2E8F0] rounded-xl bg-slate-900 overflow-hidden">
                 <video
                   ref={(el) => {
                     videoRef.current = el;
@@ -155,14 +155,14 @@ export function GuestPhotoSourceModal({
                 <button
                   type="button"
                   onClick={stopStream}
-                  className="flex-1 h-11 border border-[#0A0A0A] bg-white font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.08em]"
+                  className="flex-1 h-11 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] text-[#0F172A] text-[12px] font-bold"
                 >
                   {tGuest(lang, "room.cancel")}
                 </button>
                 <button
                   type="button"
                   onClick={handleCapture}
-                  className="flex-[1.5] h-11 bg-[#0A0A0A] text-white font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.08em]"
+                  className="flex-[1.5] h-11 rounded-xl bg-[#007BFF] text-white text-[12px] font-bold"
                 >
                   {tGuest(lang, "photo.capture")}
                 </button>
@@ -173,16 +173,16 @@ export function GuestPhotoSourceModal({
               <button
                 type="button"
                 onClick={() => void handleStartCamera()}
-                className="w-full text-left bg-[#0A0A0A] text-white border border-[#0A0A0A] p-3.5 flex items-center gap-3 hover:bg-[#18181B]"
+                className="w-full text-left bg-[#007BFF] text-white border border-[#007BFF] rounded-xl p-3.5 flex items-center gap-3 hover:bg-[#0066D6]"
               >
-                <span className="w-9 h-9 border border-[#3F3F46] bg-[#18181B] flex items-center justify-center font-mono-tabular text-[14px] shrink-0">
+                <span className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center font-mono-tabular text-[11px] font-bold shrink-0">
                   CAM
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-mono-tabular text-[11.5px] font-bold uppercase tracking-[0.08em]">
+                  <span className="block text-[13px] font-bold">
                     {tGuest(lang, "photo.useCamera")}
                   </span>
-                  <span className="block text-[11px] text-[#D4D4D8] mt-0.5">
+                  <span className="block text-[11px] text-white/85 mt-0.5">
                     {tGuest(lang, "photo.useCameraSub")}
                   </span>
                 </span>
@@ -191,23 +191,23 @@ export function GuestPhotoSourceModal({
               <button
                 type="button"
                 onClick={() => uploadInputRef.current?.click()}
-                className="w-full text-left bg-white text-[#0A0A0A] border-2 border-[#0A0A0A] p-3.5 flex items-center gap-3 hover:bg-[#F4F4F5]"
+                className="w-full text-left bg-white text-[#0F172A] border border-[#E2E8F0] rounded-xl p-3.5 flex items-center gap-3 hover:bg-[#F1F5F9]"
               >
-                <span className="w-9 h-9 border border-[#0A0A0A] bg-[#F4F4F5] flex items-center justify-center font-mono-tabular text-[11px] font-bold shrink-0">
+                <span className="w-10 h-10 rounded-lg bg-[#E0F2FE] text-[#007BFF] flex items-center justify-center font-mono-tabular text-[11px] font-bold shrink-0">
                   IMG
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-mono-tabular text-[11.5px] font-bold uppercase tracking-[0.08em]">
+                  <span className="block text-[13px] font-bold">
                     {tGuest(lang, "photo.uploadPhoto")}
                   </span>
-                  <span className="block text-[11px] text-[#52525B] mt-0.5">
+                  <span className="block text-[11px] text-[#64748B] mt-0.5">
                     {tGuest(lang, "photo.uploadPhotoSub")}
                   </span>
                 </span>
               </button>
 
               {camErr ? (
-                <div className="border border-[#D97706] bg-[#FFFBEB] p-2.5">
+                <div className="border border-[#FDE68A] bg-[#FFFBEB] rounded-xl p-2.5">
                   <p className="text-[11px] font-medium text-[#92400E]">{camErr}</p>
                 </div>
               ) : null}

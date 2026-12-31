@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { BrandMark } from "../components/BrandMark";
 import { useAppContext } from "../lib/app-context";
 import { resolvePostAuthRoute } from "../lib/routing";
@@ -52,15 +52,17 @@ export default function GateRouter() {
   if (bootstrapError) {
     return (
       <View style={styles.root}>
-        <Text style={styles.eyebrow}>BOOTSTRAP ERROR</Text>
-        <Text style={styles.errorText}>{bootstrapError}</Text>
-        <View style={styles.row}>
-          <Pressable onPress={() => void refreshProfile()} style={styles.btnPrimary}>
-            <Text style={styles.btnPrimaryText}>RETRY</Text>
-          </Pressable>
-          <Pressable onPress={() => void signOut()} style={styles.btnSecondary}>
-            <Text style={styles.btnSecondaryText}>SIGN OUT</Text>
-          </Pressable>
+        <View style={styles.errorCard}>
+          <Text style={styles.eyebrow}>Could not load account</Text>
+          <Text style={styles.errorText}>{bootstrapError}</Text>
+          <View style={styles.row}>
+            <Pressable onPress={() => void refreshProfile()} style={styles.btnPrimary}>
+              <Text style={styles.btnPrimaryText}>Try Again</Text>
+            </Pressable>
+            <Pressable onPress={() => void signOut()} style={styles.btnSecondary}>
+              <Text style={styles.btnSecondaryText}>Sign Out</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     );
@@ -68,8 +70,8 @@ export default function GateRouter() {
 
   return (
     <View style={styles.root}>
-      <BrandMark size={48} color="#FFFFFF" />
-      <ActivityIndicator color="#FFFFFF" style={{ marginTop: 24 }} />
+      <BrandMark size={52} color={SARAI_V2_COLORS.brandPrimary} />
+      <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginTop: 24 }} />
       <Text style={styles.caption}>Loading Sarai Desk...</Text>
     </View>
   );
@@ -78,57 +80,67 @@ export default function GateRouter() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.canvas,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
   },
+  errorCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    padding: 24,
+    alignItems: "center",
+  },
   caption: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 11,
-    color: SARAI_COLORS.inkMutedOnDark,
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 12,
-    letterSpacing: 0.8,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 1.6,
-    color: SARAI_COLORS.crimsonAccent,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 16,
+    color: SARAI_V2_COLORS.red,
     marginBottom: 8,
   },
   errorText: {
     fontFamily: "PlusJakartaSans_500Medium",
     fontSize: 13,
-    color: SARAI_COLORS.inkOnDark,
+    color: SARAI_V2_COLORS.inkSecondary,
     textAlign: "center",
     marginBottom: 20,
+    lineHeight: 20,
   },
   row: {
     flexDirection: "row",
     gap: 10,
   },
   btnPrimary: {
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   btnPrimaryText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 13,
+    color: "#FFFFFF",
   },
   btnSecondary: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: SARAI_RADIUS.none,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   btnSecondaryText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: "#FFFFFF",
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
 });

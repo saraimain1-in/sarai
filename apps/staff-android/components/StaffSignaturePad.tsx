@@ -16,7 +16,7 @@ import {
   View,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_COLORS, SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import {
   encodeStrokesToPngBytes,
   pngBytesToDataUri,
@@ -84,9 +84,8 @@ export const StaffSignaturePad = forwardRef<
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.scale(dpr, dpr);
-      ctx.fillStyle = hasError ? "#FEF2F2" : "#FFFFFF";
-      ctx.fillRect(0, 0, width, PAD_HEIGHT);
-      ctx.strokeStyle = "#0A0A0A";
+      ctx.clearRect(0, 0, width, PAD_HEIGHT);
+      ctx.strokeStyle = "#0F172A";
       ctx.lineWidth = 2.2;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -141,15 +140,25 @@ export const StaffSignaturePad = forwardRef<
         const dataUri = pngBytesToDataUri(bytes);
 
         if (Platform.OS === "web" && canvasRef.current) {
-          const blob = await new Promise<Blob | null>((resolve) =>
-            canvasRef.current!.toBlob(resolve, "image/png"),
-          );
-          if (blob) {
-            return {
-              bytes,
-              blob,
-              dataUri: canvasRef.current.toDataURL("image/png"),
-            };
+          const src = canvasRef.current;
+          const outCanvas = document.createElement("canvas");
+          outCanvas.width = src.width;
+          outCanvas.height = src.height;
+          const outCtx = outCanvas.getContext("2d");
+          if (outCtx) {
+            outCtx.fillStyle = "#FFFFFF";
+            outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+            outCtx.drawImage(src, 0, 0);
+            const blob = await new Promise<Blob | null>((resolve) =>
+              outCanvas.toBlob(resolve, "image/png"),
+            );
+            if (blob) {
+              return {
+                bytes,
+                blob,
+                dataUri: outCanvas.toDataURL("image/png"),
+              };
+            }
           }
         }
 
@@ -250,6 +259,11 @@ export const StaffSignaturePad = forwardRef<
           },
         ]}
       >
+        {strokes.length === 0 ? (
+          <View pointerEvents="none" style={styles.placeholderWrap}>
+            <Text style={styles.placeholderText}>Sign here with finger</Text>
+          </View>
+        ) : null}
         {Platform.OS === "web" ? (
           <canvas
             ref={canvasRef}
@@ -274,7 +288,7 @@ export const StaffSignaturePad = forwardRef<
                 <Path
                   key={idx}
                   d={strokesToSvgPath(stroke)}
-                  stroke="#0A0A0A"
+                  stroke="#0F172A"
                   strokeWidth={2.2}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -288,57 +302,69 @@ export const StaffSignaturePad = forwardRef<
 
       {hasError && errorText ? (
         <Text style={styles.errorText}>{errorText}</Text>
-      ) : (
+      ) : strokes.length > 0 && hint ? (
         <Text style={styles.hint}>{hint}</Text>
-      )}
+      ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: 10 },
+  wrap: { marginBottom: 4 },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 6,
+    marginBottom: 8,
   },
   label: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   clearBtn: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: 8,
   },
   clearText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.brandPrimary,
   },
   padBox: {
+    position: "relative",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     height: PAD_HEIGHT,
     overflow: "hidden",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: 14,
+  },
+  placeholderWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  placeholderText: {
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkMuted,
   },
   nativeCanvas: {
     width: "100%",
     height: PAD_HEIGHT,
   },
   hint: {
-    fontFamily: "JetBrainsMono_400Regular",
-    fontSize: 10,
-    color: "#71717A",
-    marginTop: 4,
+    fontFamily: "PlusJakartaSans_400Regular",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkMuted,
+    marginTop: 5,
   },
   errorText: {
     fontFamily: "PlusJakartaSans_600SemiBold",

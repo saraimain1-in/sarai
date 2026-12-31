@@ -8,6 +8,13 @@ import {
   JetBrainsMono_700Bold,
 } from "@expo-google-fonts/jetbrains-mono";
 import {
+  NotoSansDevanagari_400Regular,
+  NotoSansDevanagari_500Medium,
+  NotoSansDevanagari_600SemiBold,
+  NotoSansDevanagari_700Bold,
+  NotoSansDevanagari_800ExtraBold,
+} from "@expo-google-fonts/noto-sans-devanagari";
+import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
@@ -18,7 +25,7 @@ import {
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { SARAI_COLORS } from "@sarai/shared";
+import { SARAI_V2_COLORS } from "@sarai/shared";
 import {
   ensureChannels,
   getActiveAlarmPayload,
@@ -130,12 +137,42 @@ function OtaAutoUpdateWatcher() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const styleId = "sarai-web-focus-styles";
+    if (document.getElementById(styleId)) return;
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      input, textarea, select {
+        outline: none !important;
+        caret-color: #007BFF;
+      }
+      input:focus, textarea:focus, select:focus {
+        outline: none !important;
+      }
+      button:focus, [role="button"]:focus, [role="tab"]:focus, [tabindex]:focus, a:focus {
+        outline: none !important;
+      }
+      button:focus-visible, [role="button"]:focus-visible, [role="tab"]:focus-visible, [tabindex]:focus-visible, a:focus-visible {
+        outline: none !important;
+        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.32);
+      }
+    `;
+    document.head.appendChild(style);
+  }, []);
+
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
+    NotoSansDevanagari_400Regular,
+    NotoSansDevanagari_500Medium,
+    NotoSansDevanagari_600SemiBold,
+    NotoSansDevanagari_700Bold,
+    NotoSansDevanagari_800ExtraBold,
     JetBrainsMono_400Regular,
     JetBrainsMono_500Medium,
     JetBrainsMono_600SemiBold,
@@ -144,7 +181,7 @@ export default function RootLayout() {
 
   if (!fontsLoaded) {
     return (
-      <View style={{ flex: 1, backgroundColor: SARAI_COLORS.canvasDark }} />
+      <View style={{ flex: 1, backgroundColor: SARAI_V2_COLORS.canvas }} />
     );
   }
 
@@ -152,7 +189,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <LanguageProvider>
       <AppProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <View style={styles.desktopBackdrop}>
           <View style={styles.mobileShell}>
             <AuthSessionGuard />
@@ -193,17 +230,17 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   desktopBackdrop: {
     flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.canvas,
     alignItems: Platform.OS === "web" ? "center" : "stretch",
   },
   mobileShell: {
     flex: 1,
     width: "100%",
     maxWidth: Platform.OS === "web" ? 430 : undefined,
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.canvas,
     borderLeftWidth: Platform.OS === "web" ? 1 : 0,
     borderRightWidth: Platform.OS === "web" ? 1 : 0,
-    borderColor: SARAI_COLORS.hairlineDark,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     overflow: "hidden",
   },
 });

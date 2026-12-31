@@ -130,8 +130,8 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <label
-            className={`font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
-              hasError ? "text-[#DC2626]" : "text-[#52525B]"
+            className={`text-[12px] font-bold ${
+              hasError ? "text-[#DC2626]" : "text-[#334155]"
             }`}
           >
             {label}
@@ -139,16 +139,16 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
           <button
             type="button"
             onClick={clear}
-            className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A] border border-[#0A0A0A] px-2.5 py-1 hover:bg-[#0A0A0A] hover:text-white transition-colors"
+            className="text-[11px] font-bold text-[#007BFF] bg-[#E0F2FE] rounded-lg px-2.5 py-1 hover:bg-[#BAE6FD] transition-colors"
           >
             {clearLabel}
           </button>
         </div>
         <div
-          className={`border ${
+          className={`border rounded-xl overflow-hidden ${
             hasError
               ? "border-[#DC2626] border-2 bg-[#FEF2F2]"
-              : "border-[#0A0A0A] bg-white"
+              : "border-[#CBD5E1] bg-white"
           }`}
         >
           <canvas
@@ -167,7 +167,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
             {errorText}
           </p>
         ) : (
-          <p className="font-mono-tabular text-[10px] text-[#71717A] mt-1">
+          <p className="text-[11px] text-[#64748B] mt-1">
             {hint}
           </p>
         )}

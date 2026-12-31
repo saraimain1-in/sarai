@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   type AdPlacement,
   type AdProviderMode,
 } from "@sarai/shared";
+import { useI18n } from "../lib/i18n";
 
 export interface SponsorCardData {
   campaign_id: string;
@@ -18,10 +19,7 @@ export interface SponsorCardData {
 }
 
 /**
- * Dynamic Owner-only native sponsor slot.
- * Renders below_queue (yielding below open Crimson Alerts) or below_rooms.
- * Collapses to 0px height when no active campaign is assigned.
- * Deduplicates impression events per campaign_id mount.
+ * Daylight Blue Owner-only native sponsor slot.
  */
 export function AdSlot({
   card,
@@ -32,6 +30,7 @@ export function AdSlot({
   hotelId?: string | null;
   onTrackEvent?: (campaignId: string, clicked: boolean) => void;
 }) {
+  const { fonts } = useI18n();
   const trackedCampaignRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -45,23 +44,19 @@ export function AdSlot({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.eyebrow}>
-        {card.provider_mode === "house"
-          ? "SARAI HOUSE · UPDATE"
-          : "SPONSORED · PARTNER OFFER"}
+      <Text style={[styles.eyebrow, { fontFamily: fonts.bold }]}>
+        {card.provider_mode === "house" ? "SARAI UPDATE" : "PARTNER OFFER"}
       </Text>
-      <Text style={styles.headline}>{card.headline}</Text>
-      <Text style={styles.body}>{card.body}</Text>
+      <Text style={[styles.headline, { fontFamily: fonts.extrabold }]}>{card.headline}</Text>
+      <Text style={[styles.body, { fontFamily: fonts.medium }]}>{card.body}</Text>
       <Pressable
         onPress={() => {
-          if (hotelId && onTrackEvent) {
-            onTrackEvent(card.campaign_id, true);
-          }
+          if (hotelId && onTrackEvent) onTrackEvent(card.campaign_id, true);
           void Linking.openURL(card.cta_url);
         }}
         style={styles.cta}
       >
-        <Text style={styles.ctaText}>{card.cta_label} →</Text>
+        <Text style={[styles.ctaText, { fontFamily: fonts.bold }]}>{card.cta_label} →</Text>
       </Pressable>
     </View>
   );
@@ -69,45 +64,40 @@ export function AdSlot({
 
 const styles = StyleSheet.create({
   wrap: {
-    marginTop: 18,
+    marginTop: 12,
     marginBottom: 6,
     padding: 16,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    backgroundColor: "#FAFAFA",
-    borderRadius: SARAI_RADIUS.none,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.card,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 10,
-    letterSpacing: 1.5,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 6,
+    letterSpacing: 0.6,
+    color: SARAI_V2_COLORS.brandPrimary,
+    marginBottom: 4,
   },
   headline: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 16,
-    letterSpacing: -0.4,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 4,
   },
   body: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    lineHeight: 17,
-    color: SARAI_COLORS.inkSecondary,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 12,
   },
   cta: {
     alignSelf: "flex-start",
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   ctaText: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 12,
+    fontSize: 12.5,
     color: "#FFFFFF",
   },
 });

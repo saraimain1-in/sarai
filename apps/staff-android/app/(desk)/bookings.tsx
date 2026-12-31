@@ -1,26 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   frontDeskHomePayloadSchema,
   normalizeIndianPhoneE164,
+  SARAI_V2_COLORS,
   type FrontDeskHomePayload,
 } from "@sarai/shared";
 import {
   RoomOperationalDrawer,
   type PrefillBookingInput,
 } from "../../components/RoomOperationalDrawer";
+import {
+  AlertBanner,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+  Stepper,
+} from "../../components/ui";
 import { useAppContext } from "../../lib/app-context";
 import { addDaysToIstDate } from "../../lib/desk-helpers";
 import { useI18n } from "../../lib/i18n";
@@ -32,7 +31,7 @@ type PaymentMode = (typeof PAYMENT_MODES)[number];
 
 export default function FrontDeskBookingsScreen() {
   const { activeStaff } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   const hotelId = activeStaff?.hotel_id ?? null;
 
   const [payload, setPayload] = useState<FrontDeskHomePayload | null>(null);
@@ -140,7 +139,7 @@ export default function FrontDeskBookingsScreen() {
       setRoomId(null);
       setMsg(
         out.mode === "queued"
-          ? "Offline — Upcoming booking queued."
+          ? "Offline — booking saved locally and will sync."
           : "Upcoming booking saved.",
       );
       await loadBookings();
@@ -173,151 +172,178 @@ export default function FrontDeskBookingsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <View style={styles.darkStage}>
-        <Text style={styles.eyebrow}>{t("desk.bookingsEyebrow")}</Text>
-        <Text style={styles.title}>{t("desk.bookingsTitle")}</Text>
-        <Pressable
-          onPress={() => setShowForm((v) => !v)}
-          style={styles.addBtn}
-        >
-          {showForm ? (
-            <X size={14} color="#0A0A0A" />
-          ) : (
-            <Plus size={14} color="#0A0A0A" />
-          )}
-          <Text style={styles.addBtnText}>
-            {showForm ? t("common.cancel") : t("desk.newBookingBtn")}
+    <ScreenShell
+      header={
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>
+              {lang === "hi" ? "आने वाली बुकिंग" : "Upcoming Bookings"}
+            </Text>
+            <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+              {payload?.bookings.length ?? 0}{" "}
+              {(payload?.bookings.length ?? 0) === 1 ? "booking" : "bookings"}
+            </Text>
+          </View>
+          <Button
+            label={showForm ? (lang === "hi" ? "बंद करें" : "Cancel") : (lang === "hi" ? "नई बुकिंग" : "New Booking")}
+            variant={showForm ? "outline" : "primary"}
+            size="sm"
+            fullWidth={false}
+            leftIcon={
+              showForm ? (
+                <X size={14} color={SARAI_V2_COLORS.inkPrimary} />
+              ) : (
+                <Plus size={14} color={SARAI_V2_COLORS.white} />
+              )
+            }
+            onPress={() => setShowForm((v) => !v)}
+          />
+        </View>
+      }
+    >
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
+      {err ? <AlertBanner tone="red" title={err} onPress={() => setErr(null)} /> : null}
+
+      {showForm ? (
+        <Card tone="brand">
+          <Text style={[styles.formTitle, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "नई बुकिंग जोड़ें" : "Add Upcoming Booking"}
           </Text>
-        </Pressable>
-      </View>
-
-      <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-        {err ? <Text style={styles.err}>{err}</Text> : null}
-
-        {showForm ? (
-          <View style={styles.formCard}>
-            <Text style={styles.formTitle}>NEW BOOKING (~15s)</Text>
-            <Text style={styles.label}>GUEST NAME *</Text>
-            <TextInput style={styles.input} value={guestName} onChangeText={setGuestName} placeholder="Full name" />
-            <Text style={styles.label}>WHATSAPP / MOBILE *</Text>
-            <TextInput
-              style={styles.input}
-              value={guestPhone}
-              onChangeText={(v) => setGuestPhone(v.replace(/\D/g, "").slice(0, 10))}
-              keyboardType="phone-pad"
-              placeholder="9876543210"
-            />
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>ARRIVAL DATE</Text>
-                <TextInput style={styles.input} value={arrivalDate} onChangeText={setArrivalDate} />
-              </View>
-              <View style={{ width: 90 }}>
-                <Text style={styles.label}>TIME</Text>
-                <TextInput style={styles.input} value={arrivalTime} onChangeText={setArrivalTime} />
-              </View>
+          <Input
+            label="Guest Name"
+            value={guestName}
+            onChangeText={setGuestName}
+            placeholder="Full name"
+          />
+          <Input
+            label="Mobile / WhatsApp"
+            prefix="+91"
+            value={guestPhone}
+            onChangeText={(v) => setGuestPhone(v.replace(/\D/g, "").slice(0, 10))}
+            keyboardType="phone-pad"
+            placeholder="9876543210"
+          />
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <Input label="Arrival Date" value={arrivalDate} onChangeText={setArrivalDate} />
             </View>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>NIGHTS</Text>
-                <TextInput
-                  style={styles.input}
-                  value={String(nights)}
-                  keyboardType="number-pad"
-                  onChangeText={(v) => setNights(Math.max(1, Number.parseInt(v, 10) || 1))}
+            <View style={{ width: 105 }}>
+              <Input label="Time" value={arrivalTime} onChangeText={setArrivalTime} />
+            </View>
+          </View>
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={[styles.label, { fontFamily: fonts.semibold }]}>Nights</Text>
+              <Stepper value={nights} min={1} max={30} onChange={setNights} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Room Rate / Night"
+                prefix="₹"
+                value={quotedTariff}
+                keyboardType="number-pad"
+                onChangeText={setQuotedTariff}
+              />
+            </View>
+          </View>
+
+          <Text style={[styles.label, { fontFamily: fonts.semibold }]}>
+            Assign Room (optional)
+          </Text>
+          <View style={styles.chipWrap}>
+            <Pill
+              label="On Arrival"
+              tone={roomId === null ? "brand" : "neutral"}
+              solid={roomId === null}
+              onPress={() => setRoomId(null)}
+            />
+            {rooms.map((r) => (
+              <Pill
+                key={r.id}
+                label={r.label}
+                tone={roomId === r.id ? "brand" : "neutral"}
+                solid={roomId === r.id}
+                onPress={() => setRoomId(r.id)}
+              />
+            ))}
+          </View>
+
+          <Input
+            label="Advance Paid"
+            prefix="₹"
+            value={advancePaid}
+            keyboardType="number-pad"
+            onChangeText={setAdvancePaid}
+          />
+          <View style={styles.chipWrap}>
+            {PAYMENT_MODES.map((m) => (
+              <Pill
+                key={m}
+                label={m === "ota_prepaid" ? "OTA Prepaid" : m.toUpperCase()}
+                tone={advanceMode === m ? "dark" : "neutral"}
+                onPress={() => setAdvanceMode(m)}
+              />
+            ))}
+          </View>
+
+          <Button
+            label={saving ? "Saving..." : "Save Booking"}
+            variant="primary"
+            size="md"
+            loading={saving}
+            onPress={() => void handleSaveBooking()}
+          />
+        </Card>
+      ) : null}
+
+      {loading ? (
+        <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginVertical: 20 }} />
+      ) : null}
+
+      {(payload?.bookings ?? []).length === 0 && !loading ? (
+        <Card>
+          <Text style={[styles.empty, { fontFamily: fonts.medium }]}>
+            {lang === "hi"
+              ? "अभी कोई आने वाली बुकिंग नहीं है।"
+              : "No upcoming bookings yet. Tap New Booking to add one."}
+          </Text>
+        </Card>
+      ) : (
+        (payload?.bookings ?? []).map((b) => {
+          const roomLbl = b.room_id ? rooms.find((r) => r.id === b.room_id)?.label : null;
+          const balance = Math.max(0, b.quoted_tariff - b.advance_paid);
+          return (
+            <Card key={b.id} tone="purple">
+              <View style={styles.cardTop}>
+                <Pill
+                  label={`${b.check_in_date}${b.expected_arrival_time ? ` · ${b.expected_arrival_time}` : ""}`}
+                  tone="purple"
+                />
+                <Pill label={roomLbl ? `RM ${roomLbl}` : "Assign on Arrival"} tone="neutral" />
+              </View>
+              <Text style={[styles.cardName, { fontFamily: fonts.extrabold }]}>
+                {b.guest_name}
+              </Text>
+              <Text style={[styles.cardMeta, { fontFamily: fonts.medium }]}>
+                {b.guest_phone_e164} · ₹{b.quoted_tariff}/night · Adv ₹{b.advance_paid}
+              </Text>
+              <View style={styles.cardBottom}>
+                <Pill
+                  label={balance > 0 ? `Balance ₹${balance}` : "Fully Paid"}
+                  tone={balance > 0 ? "amber" : "green"}
+                />
+                <Button
+                  label={lang === "hi" ? "चेक-इन करें" : "Check In Now"}
+                  variant="green"
+                  size="sm"
+                  fullWidth={false}
+                  onPress={() => handleConvert(b)}
                 />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>AGREED TARIFF (₹)</Text>
-                <TextInput style={styles.input} value={quotedTariff} keyboardType="number-pad" onChangeText={setQuotedTariff} />
-              </View>
-            </View>
-            <Text style={styles.label}>ASSIGN ROOM (OPTIONAL)</Text>
-            <View style={styles.chipsRow}>
-              <Pressable
-                onPress={() => setRoomId(null)}
-                style={[styles.chip, roomId === null && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, roomId === null && styles.chipTextActive]}>
-                  ON ARRIVAL
-                </Text>
-              </Pressable>
-              {rooms.map((r) => (
-                <Pressable
-                  key={r.id}
-                  onPress={() => setRoomId(r.id)}
-                  style={[styles.chip, roomId === r.id && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, roomId === r.id && styles.chipTextActive]}>
-                    {r.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={[styles.label, { marginTop: 8 }]}>ADVANCE PAID (₹)</Text>
-            <TextInput style={styles.input} value={advancePaid} keyboardType="number-pad" onChangeText={setAdvancePaid} />
-            <View style={styles.chipsRow}>
-              {PAYMENT_MODES.map((m) => (
-                <Pressable
-                  key={m}
-                  onPress={() => setAdvanceMode(m)}
-                  style={[styles.chip, advanceMode === m && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, advanceMode === m && styles.chipTextActive]}>
-                    {m.replace("_", " ").toUpperCase()}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable
-              disabled={saving}
-              onPress={() => void handleSaveBooking()}
-              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
-            >
-              {saving ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveBtnText}>{t("desk.saveBookingBtn")}</Text>
-              )}
-            </Pressable>
-          </View>
-        ) : null}
-
-        {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} /> : null}
-        {(payload?.bookings ?? []).length === 0 && !loading ? (
-          <Text style={styles.empty}>{t("desk.noBookings")}</Text>
-        ) : (
-          (payload?.bookings ?? []).map((b) => {
-            const roomLbl = b.room_id ? rooms.find((r) => r.id === b.room_id)?.label : null;
-            return (
-              <View key={b.id} style={styles.card}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.cardEyebrow}>
-                    {b.check_in_date}
-                    {b.expected_arrival_time ? ` · ${b.expected_arrival_time}` : ""} ·{" "}
-                    {roomLbl ? `RM ${roomLbl}` : t("desk.assignOnArrival")}
-                  </Text>
-                  <Text style={styles.cardName}>{b.guest_name}</Text>
-                  <Text style={styles.cardMeta}>
-                    {b.guest_phone_e164} · ₹{b.quoted_tariff} · Adv ₹{b.advance_paid}
-                  </Text>
-                  <Text style={styles.balance}>
-                    {t("desk.balanceDue", {
-                      balance: Math.max(0, b.quoted_tariff - b.advance_paid),
-                      adv: b.advance_paid,
-                    })}
-                  </Text>
-                </View>
-                <Pressable onPress={() => handleConvert(b)} style={styles.convertBtn}>
-                  <Text style={styles.convertText}>{t("desk.convertBtn")}</Text>
-                </Pressable>
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+            </Card>
+          );
+        })
+      )}
 
       <RoomOperationalDrawer
         visible={Boolean(convertRoomId)}
@@ -333,37 +359,42 @@ export default function FrontDeskBookingsScreen() {
         onMutated={loadBookings}
         executeOrQueue={offline.executeOrQueue}
       />
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
-  eyebrow: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, letterSpacing: 1.4, color: SARAI_COLORS.inkMutedOnDark },
-  title: { fontFamily: "PlusJakartaSans_800ExtraBold", fontSize: 24, letterSpacing: -0.6, color: "#FFFFFF", marginBottom: 10 },
-  addBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 11 },
-  addBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, letterSpacing: 0.8, color: "#0A0A0A" },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
-  msg: { backgroundColor: "#DCFCE7", borderWidth: 1, borderColor: "#86EFAC", padding: 8, marginBottom: 10, fontFamily: "PlusJakartaSans_600SemiBold", fontSize: 12, color: "#166534" },
-  err: { backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FCA5A5", padding: 8, marginBottom: 10, fontFamily: "PlusJakartaSans_600SemiBold", fontSize: 12, color: SARAI_COLORS.crimsonBg },
-  formCard: { borderWidth: 1.5, borderColor: SARAI_COLORS.inkPrimary, padding: 12, marginBottom: 14, backgroundColor: "#FAFAFA" },
-  formTitle: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, letterSpacing: 1, color: SARAI_COLORS.inkPrimary, marginBottom: 8 },
-  label: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, letterSpacing: 1, color: SARAI_COLORS.inkSecondary, marginBottom: 4 },
-  input: { borderWidth: 1, borderColor: SARAI_COLORS.dividerLight, backgroundColor: "#FFFFFF", paddingHorizontal: 10, paddingVertical: 8, fontFamily: "PlusJakartaSans_500Medium", fontSize: 12, marginBottom: 8 },
-  chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
-  chip: { borderWidth: 1, borderColor: SARAI_COLORS.dividerLight, backgroundColor: "#FFFFFF", paddingHorizontal: 8, paddingVertical: 6 },
-  chipActive: { backgroundColor: SARAI_COLORS.canvasDark, borderColor: SARAI_COLORS.canvasDark },
-  chipText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkPrimary },
-  chipTextActive: { color: "#FFFFFF" },
-  saveBtn: { backgroundColor: SARAI_COLORS.canvasDark, paddingVertical: 12, alignItems: "center", marginTop: 12 },
-  saveBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: "#FFFFFF" },
-  empty: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 13, color: SARAI_COLORS.inkSecondary, paddingVertical: 28, textAlign: "center" },
-  card: { borderWidth: 1, borderColor: SARAI_COLORS.dividerLight, padding: 12, marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: SARAI_RADIUS.none },
-  cardEyebrow: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.inkSecondary },
-  cardName: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 15, color: SARAI_COLORS.inkPrimary, marginTop: 2 },
-  cardMeta: { fontFamily: "JetBrainsMono_500Medium", fontSize: 10, color: SARAI_COLORS.inkSecondary, marginTop: 2 },
-  balance: { fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: SARAI_COLORS.inkPrimary, marginTop: 3 },
-  convertBtn: { backgroundColor: SARAI_COLORS.canvasDark, paddingHorizontal: 10, paddingVertical: 9 },
-  convertText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: "#FFFFFF" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    gap: 10,
+  },
+  title: { fontSize: 20, color: SARAI_V2_COLORS.inkPrimary },
+  sub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 1 },
+  formTitle: { fontSize: 16, color: SARAI_V2_COLORS.inkPrimary },
+  twoCol: { flexDirection: "row", gap: 10, alignItems: "flex-end" },
+  label: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  empty: {
+    fontSize: 13,
+    color: SARAI_V2_COLORS.inkSecondary,
+    paddingVertical: 14,
+    textAlign: "center",
+  },
+  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  cardName: { fontSize: 16, color: SARAI_V2_COLORS.inkPrimary },
+  cardMeta: { fontSize: 12.5, color: SARAI_V2_COLORS.inkSecondary },
+  cardBottom: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
 });

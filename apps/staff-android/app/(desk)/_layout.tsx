@@ -1,62 +1,64 @@
 import { Tabs } from "expo-router";
-import { BookUser, CalendarPlus, LayoutGrid, PackageCheck } from "lucide-react-native";
-import { SARAI_COLORS } from "@sarai/shared";
+import { BookUser, CalendarPlus, ConciergeBell, Home, Menu } from "lucide-react-native";
+import { SARAI_V2_COLORS } from "@sarai/shared";
 import { useI18n } from "../../lib/i18n";
 
 export default function FrontDeskTabsLayout() {
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: SARAI_COLORS.canvasDark,
+          backgroundColor: SARAI_V2_COLORS.surface,
           borderTopWidth: 1,
-          borderTopColor: SARAI_COLORS.hairlineDark,
-          height: 72,
-          paddingBottom: 6,
-          paddingTop: 4,
+          borderTopColor: SARAI_V2_COLORS.borderSubtle,
+          height: 68,
+          paddingBottom: 8,
+          paddingTop: 6,
         },
-        tabBarItemStyle: { paddingVertical: 2 },
-        tabBarIconStyle: { marginBottom: 0 },
-        tabBarActiveTintColor: "#FFFFFF",
-        tabBarInactiveTintColor: "#71717A",
+        tabBarActiveTintColor: SARAI_V2_COLORS.brandPrimary,
+        tabBarInactiveTintColor: SARAI_V2_COLORS.inkSecondary,
         tabBarLabelStyle: {
-          fontFamily: "JetBrainsMono_700Bold",
+          fontFamily: fonts.bold,
           fontSize: 10,
-          letterSpacing: 1,
-          lineHeight: 14,
-          marginTop: 0,
-          marginBottom: 2,
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="home"
         options={{
-          title: t("tab.desk"),
-          tabBarIcon: ({ color }) => <LayoutGrid size={18} color={color} />,
+          title: lang === "hi" ? "होम" : "Home",
+          tabBarIcon: ({ color }) => <Home size={20} color={color} strokeWidth={2.2} />,
+        }}
+      />
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: lang === "hi" ? "ऑर्डर" : "Orders",
+          tabBarIcon: ({ color }) => <ConciergeBell size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="bookings"
         options={{
-          title: t("tab.bookings"),
-          tabBarIcon: ({ color }) => <CalendarPlus size={18} color={color} />,
+          title: lang === "hi" ? "बुकिंग" : "Bookings",
+          tabBarIcon: ({ color }) => <CalendarPlus size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="register"
         options={{
-          title: t("tab.register"),
-          tabBarIcon: ({ color }) => <BookUser size={18} color={color} />,
+          title: lang === "hi" ? "रजिस्टर" : "Records",
+          tabBarIcon: ({ color }) => <BookUser size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
-          title: t("tab.stock"),
-          tabBarIcon: ({ color }) => <PackageCheck size={18} color={color} />,
+          title: lang === "hi" ? "मेन्यू" : "Menu",
+          tabBarIcon: ({ color }) => <Menu size={20} color={color} strokeWidth={2.2} />,
         }}
       />
     </Tabs>

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useKeepAwake } from "expo-keep-awake";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { BellRing, ShieldAlert } from "lucide-react-native";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
+import { Button, Pill } from "../components/ui";
 import { setShowWhenLocked, stopAlarm } from "../modules/sarai-alarm";
 import { parseIncomingRingParams } from "../lib/alarm-payload";
 import { useI18n } from "../lib/i18n";
@@ -19,9 +21,29 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function IncomingRingScreen() {
-  useKeepAwake();
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let active = true;
+    let activated = false;
+    const tag = "sarai-incoming-ring";
+    void activateKeepAwakeAsync(tag)
+      .then(() => {
+        if (!active) {
+          void deactivateKeepAwake(tag).catch(() => {});
+          return;
+        }
+        activated = true;
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (activated) {
+        void deactivateKeepAwake(tag).catch(() => {});
+      }
+    };
+  }, []);
   const router = useRouter();
-  const { t } = useI18n();
+  const { fonts, t } = useI18n();
   const params = useLocalSearchParams<{
     channel?: string;
     title?: string;
@@ -47,14 +69,10 @@ export default function IncomingRingScreen() {
 
   useEffect(() => {
     setShowWhenLocked(true);
-    if (!isTripwire) {
-      setRingScreenOpen(true);
-    }
+    if (!isTripwire) setRingScreenOpen(true);
     const unsub = isTripwire
       ? () => {}
-      : subscribeRingCoordinator((orders) => {
-          setBatchedOrders(orders);
-        });
+      : subscribeRingCoordinator((orders) => setBatchedOrders(orders));
     return () => {
       unsub();
       if (!isTripwire) {
@@ -69,9 +87,7 @@ export default function IncomingRingScreen() {
   const handleSilence = async () => {
     stopAlarm();
     setShowWhenLocked(false);
-    if (!isTripwire) {
-      clearRingCoordinator();
-    }
+    if (!isTripwire) clearRingCoordinator();
     if (canAcceptSingleOrder && payload.hotelId) {
       setAccepting(true);
       try {
@@ -81,7 +97,7 @@ export default function IncomingRingScreen() {
           p_new_status: "preparing",
         });
       } catch {
-        // Silence still succeeds even if status update fails offline
+        // Silence still succeeds offline
       } finally {
         setAccepting(false);
       }
@@ -93,211 +109,102 @@ export default function IncomingRingScreen() {
       });
       return;
     }
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/");
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
   };
 
-  const uniqueRooms = Array.from(
-    new Set(batchedOrders.map((o) => o.roomLabel)),
-  ).slice(0, 12);
+  const uniqueRooms = Array.from(new Set(batchedOrders.map((o) => o.roomLabel))).slice(0, 12);
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView
+      style={[
+        styles.root,
+        { backgroundColor: isTripwire ? SARAI_V2_COLORS.redSoft : SARAI_V2_COLORS.canvas },
+      ]}
+    >
       <View
         style={[
-          styles.headerBand,
-          isTripwire ? styles.headerTripwire : styles.headerUrgent,
+          styles.heroCard,
+          { backgroundColor: isTripwire ? SARAI_V2_COLORS.red : SARAI_V2_COLORS.brandPrimary },
         ]}
       >
-        <Text
-          style={[
-            styles.bandEyebrow,
-            isTripwire ? styles.bandEyebrowDark : styles.bandEyebrowLight,
-          ]}
-        >
-          {isTripwire
-            ? t("ring.ownerTripwire")
-            : isMultiOrder
-              ? t("ring.multiOrdersEyebrow", { count: batchedOrders.length })
-              : t("ring.incomingOrder")}
-        </Text>
-        <Text
-          style={[
-            styles.roomBadge,
-            isTripwire ? styles.roomBadgeDark : styles.roomBadgeLight,
-          ]}
-        >
-          {isMultiOrder
-            ? `${batchedOrders.length} ORDERS`
-            : `RM ${payload.roomLabel}`}
+        <View style={styles.heroTop}>
+          {isTripwire ? (
+            <ShieldAlert size={22} color="#FFFFFF" />
+          ) : (
+            <BellRing size={22} color="#FFFFFF" />
+          )}
+          <Text style={[styles.eyebrow, { fontFamily: fonts.bold }]}>
+            {isTripwire
+              ? t("ring.ownerTripwire")
+              : isMultiOrder
+                ? `${batchedOrders.length} NEW ORDERS`
+                : t("ring.incomingOrder")}
+          </Text>
+        </View>
+        <Text style={[styles.roomBadge, { fontFamily: fonts.extrabold }]}>
+          {isMultiOrder ? `${batchedOrders.length} Orders` : `Room ${payload.roomLabel}`}
         </Text>
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.streamTag}>{t("ring.streamTag")}</Text>
+        <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>
+          {isMultiOrder ? `${batchedOrders.length} Incoming Orders` : payload.title}
+        </Text>
+        <Text style={[styles.subtitle, { fontFamily: fonts.medium }]}>
+          {isMultiOrder
+            ? "Tap below to stop ringing and open your live orders."
+            : payload.subtitle}
+        </Text>
         {isMultiOrder ? (
-          <>
-            <Text style={styles.title}>
-              {t("ring.multiOrdersEyebrow", { count: batchedOrders.length })}
-            </Text>
-            <Text style={styles.subtitle}>
-              {t("ring.multiOrdersSub", { count: batchedOrders.length })}
-            </Text>
-            <View style={styles.roomChipsWrap}>
-              {uniqueRooms.map((rm) => (
-                <View key={rm} style={styles.roomChip}>
-                  <Text style={styles.roomChipText}>RM {rm}</Text>
-                </View>
-              ))}
-              {batchedOrders.length > uniqueRooms.length ? (
-                <View style={styles.roomChip}>
-                  <Text style={styles.roomChipText}>
-                    +{batchedOrders.length - uniqueRooms.length}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </>
-        ) : (
-          <>
-            <Text style={styles.title}>{payload.title}</Text>
-            <Text style={styles.subtitle}>{payload.subtitle}</Text>
-            <Text style={styles.orderId}>REF: {payload.orderId}</Text>
-          </>
-        )}
+          <View style={styles.chipsWrap}>
+            {uniqueRooms.map((rm) => (
+              <Pill key={rm} label={`Room ${rm}`} tone="amber" size="md" />
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.footer}>
-        <Pressable
-          disabled={accepting}
-          onPress={() => void handleSilence()}
-          style={[styles.silenceBtn, accepting && { opacity: 0.7 }]}
-        >
-          <Text style={styles.silenceBtnText}>
-            {canOpenAlert
+        <Button
+          label={
+            canOpenAlert
               ? t("ring.openAlert")
               : isMultiOrder
                 ? t("ring.viewAllOrders")
                 : canAcceptSingleOrder
                   ? t("ring.acceptOrder")
-                  : t("ring.acknowledge")}
-          </Text>
-        </Pressable>
+                  : t("ring.acknowledge")
+          }
+          variant={isTripwire ? "danger" : "green"}
+          size="lg"
+          loading={accepting}
+          onPress={() => void handleSilence()}
+        />
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    justifyContent: "space-between",
+  root: { flex: 1, justifyContent: "space-between", padding: 16 },
+  heroCard: {
+    borderRadius: SARAI_V2_RADIUS.card,
+    padding: 24,
+    marginTop: 12,
+    gap: 10,
   },
-  headerBand: {
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 24,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  headerTripwire: {
-    backgroundColor: SARAI_COLORS.crimsonBg,
-  },
-  headerUrgent: {
-    backgroundColor: SARAI_COLORS.surfaceLight,
-  },
-  bandEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 1.6,
-    marginBottom: 12,
-  },
-  bandEyebrowDark: {
-    color: "#FECACA",
-  },
-  bandEyebrowLight: {
-    color: SARAI_COLORS.inkSecondary,
-  },
-  roomBadge: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 52,
-    letterSpacing: -1,
-    fontVariant: ["tabular-nums"],
-  },
-  roomBadgeDark: {
-    color: "#FFFFFF",
-  },
-  roomBadgeLight: {
-    color: SARAI_COLORS.inkPrimary,
-  },
+  heroTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  eyebrow: { fontSize: 12, color: "rgba(255,255,255,0.9)", letterSpacing: 0.6 },
+  roomBadge: { fontSize: 42, color: "#FFFFFF", letterSpacing: -1 },
   body: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: 8,
+    gap: 10,
   },
-  streamTag: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
-    marginBottom: 12,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 30,
-    letterSpacing: -0.75,
-    color: SARAI_COLORS.inkOnDark,
-    marginBottom: 10,
-  },
-  subtitle: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 16,
-    lineHeight: 23,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 20,
-  },
-  roomChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  roomChip: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.amberAccent,
-    backgroundColor: "#451A03",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  roomChipText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    color: "#FCD34D",
-    fontVariant: ["tabular-nums"],
-  },
-  orderId: {
-    fontFamily: "JetBrainsMono_400Regular",
-    fontSize: 11,
-    color: SARAI_COLORS.inkMutedOnDark,
-    fontVariant: ["tabular-nums"],
-  },
-  footer: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-  },
-  silenceBtn: {
-    backgroundColor: SARAI_COLORS.surfaceLight,
-    paddingVertical: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  silenceBtnText: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 15,
-    letterSpacing: 0.6,
-    color: SARAI_COLORS.inkPrimary,
-  },
+  title: { fontSize: 26, color: SARAI_V2_COLORS.inkPrimary },
+  subtitle: { fontSize: 16, lineHeight: 23, color: SARAI_V2_COLORS.inkSecondary },
+  chipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  footer: { paddingBottom: 12 },
 });

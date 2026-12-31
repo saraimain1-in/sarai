@@ -48,6 +48,7 @@ import {
   type KitchenVoiceTurn,
   type SupportedVoiceMimeType,
 } from "../lib/kitchen-voice";
+import { useI18n } from "../lib/i18n";
 
 interface KitchenVoiceModalProps {
   visible: boolean;
@@ -172,6 +173,7 @@ export function KitchenVoiceModal({
   onClose,
   onApplied,
 }: KitchenVoiceModalProps) {
+  const { fonts } = useI18n();
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 200);
 
@@ -816,22 +818,22 @@ export function KitchenVoiceModal({
             </Animated.View>
           </Pressable>
 
-          <Text style={[styles.stateLabel, { color: palette.mid }]}>{palette.label}</Text>
-          <Text style={styles.stateHint}>{palette.hint}</Text>
+          <Text style={[styles.stateLabel, { color: palette.mid, fontFamily: fonts.bold }]}>{palette.label}</Text>
+          <Text style={[styles.stateHint, { fontFamily: fonts.medium }]}>{palette.hint}</Text>
 
           {/* Live Captions */}
           <View style={styles.captionsBox}>
             {transcript ? (
-              <Text style={styles.userCaption} numberOfLines={2}>
+              <Text style={[styles.userCaption, { fontFamily: fonts.medium }]} numberOfLines={2}>
                 “{transcript}”
               </Text>
             ) : null}
             {assistantCaption ? (
-              <Text style={styles.assistantCaption} numberOfLines={4}>
+              <Text style={[styles.assistantCaption, { fontFamily: fonts.bold }]} numberOfLines={4}>
                 {assistantCaption}
               </Text>
             ) : null}
-            {error ? <Text style={styles.errorCaption}>{error}</Text> : null}
+            {error ? <Text style={[styles.errorCaption, { fontFamily: fonts.semibold }]}>{error}</Text> : null}
           </View>
         </View>
 

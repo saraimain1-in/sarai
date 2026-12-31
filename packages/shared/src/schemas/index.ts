@@ -99,6 +99,7 @@ export const alertSeveritySchema = z.enum(["info", "amber", "crimson"]);
 export const alertStatusSchema = z.enum([
   "pending_grace",
   "open",
+  "review_later",
   "resolved_auto",
   "acknowledged",
   "false_alarm_whitelisted",
@@ -117,6 +118,7 @@ export const alertTypeSchema = z.enum([
   "room_renamed",
   "offline_backfill_detected",
   "menu_price_changed",
+  "short_collected_bill",
 ]);
 
 // Auth, pre-invite & pairing schemas
@@ -532,16 +534,29 @@ export const ownerCheckinRecordsResponseSchema = z.object({
 });
 
 // Strict Role-Isolated Home Payload Schemas (.strict() rejects leaked forbidden fields)
+export const todayBookingSummarySchema = z.strictObject({
+  id: z.uuid(),
+  guest_name: z.string(),
+  expected_arrival_time: z.string().nullable(),
+  advance_paid: z.number().nonnegative(),
+});
+export type TodayBookingSummary = z.infer<typeof todayBookingSummarySchema>;
+
 const roomSummarySchema = z.strictObject({
   id: z.uuid(),
   label: z.string(),
   tier: z.string(),
   status: roomStatusSchema,
   grid_order: z.number().int(),
+  active_floor_rate: z.number().nonnegative().optional(),
   active_stay_id: z.uuid().nullable(),
   active_guest_name: z.string().nullable(),
+  active_guest_count: z.number().int().nonnegative().nullable().optional(),
+  active_planned_checkout_date: z.string().nullable().optional(),
+  today_booking: todayBookingSummarySchema.nullable().optional(),
   pending_orders_count: z.number().int().nonnegative().default(0),
   oldest_pending_order_at: z.iso.datetime().nullable().default(null),
+  pending_order_preview: z.string().nullable().optional(),
   pending_checkin_count: z.number().int().nonnegative().default(0),
 });
 
@@ -778,11 +793,16 @@ const ownerRoomSummarySchema = z.strictObject({
   tier: z.string(),
   status: roomStatusSchema,
   grid_order: z.number().int(),
+  active_floor_rate: z.number().nonnegative().optional(),
   active_stay_id: z.uuid().nullable(),
   active_guest_name: z.string().nullable(),
+  active_guest_count: z.number().int().nonnegative().nullable().optional(),
+  active_planned_checkout_date: z.string().nullable().optional(),
+  today_booking: todayBookingSummarySchema.nullable().optional(),
   has_open_alert: z.boolean(),
   pending_orders_count: z.number().int().nonnegative().default(0),
   oldest_pending_order_at: z.iso.datetime().nullable().default(null),
+  pending_order_preview: z.string().nullable().optional(),
   pending_checkin_count: z.number().int().nonnegative().default(0),
 });
 
@@ -807,6 +827,9 @@ export const ownerHomePayloadSchema = z.object({
   kitchen_delay_expires_at: z.iso.datetime().nullable().default(null),
   snapshot: z.object({
     logged_revenue_today: z.number().nonnegative(),
+    logged_orders_today: z.number().nonnegative().optional(),
+    balance_due_rooms: z.number().nonnegative().optional(),
+    balance_due_orders: z.number().nonnegative().optional(),
     occupied_rooms: z.number().int().nonnegative(),
     total_rooms: z.number().int().nonnegative(),
     active_kitchen_orders: z.number().int().nonnegative(),
@@ -819,6 +842,7 @@ export const ownerHomePayloadSchema = z.object({
   alerts: z.array(alertCardSchema),
   upcoming_bookings: z.array(bookingSummarySchema),
   rooms: z.array(ownerRoomSummarySchema),
+  live_orders: z.array(deskOrderSummarySchema).optional(),
   pending_checkins: z.array(pendingSelfCheckinSummarySchema).default([]),
   sponsor_card: sponsorCardSchema.nullable(),
 });
@@ -1425,6 +1449,7 @@ export const ownerAlertResolutionDetailSchema = z.strictObject({
   room_label: z.string().nullable(),
   alert_type: alertTypeSchema,
   severity: alertSeveritySchema,
+  initial_severity: alertSeveritySchema.optional(),
   status: alertStatusSchema,
   summary: z.string(),
   trigger_phone_e164: z.string().nullable(),
@@ -1512,6 +1537,7 @@ export const forensicDayAlertSchema = z.strictObject({
   room_label: z.string().nullable(),
   alert_type: alertTypeSchema,
   severity: alertSeveritySchema,
+  initial_severity: alertSeveritySchema.optional(),
   status: alertStatusSchema,
   summary: z.string(),
   trigger_phone_e164: z.string().nullable(),
@@ -1563,6 +1589,7 @@ export const memberAlertPreferencesSchema = z.strictObject({
   hotel_id: z.uuid(),
   role: staffRoleSchema,
   muted: z.boolean(),
+  fullscreen_ring_enabled: z.boolean().optional(),
   alert_scope: z.enum(["owner_only", "all_alerts", "desk_only"]),
   crimson_alarm: z.boolean(),
 });
@@ -1579,6 +1606,7 @@ export const ownerAlertPreferencesSchema = z.strictObject({
     fcm: z.boolean(),
     telegram: z.boolean(),
     crimson_alarm: z.boolean(),
+    fullscreen_ring_enabled: z.boolean().optional(),
     muted: z.boolean().default(false),
     alert_scope: ownerAlertScopeSchema.default("owner_only"),
   }),
@@ -1927,3 +1955,5 @@ export type PendingSelfCheckinDetail = z.infer<typeof pendingSelfCheckinDetailSc
 export type OwnerCheckinRecord = z.infer<typeof ownerCheckinRecordSchema>;
 export type OwnerCheckinRecordsResponse = z.infer<typeof ownerCheckinRecordsResponseSchema>;
 export type GuestOrderNudgeResponse = z.infer<typeof guestOrderNudgeResponseSchema>;
+
+export * from "./v2";

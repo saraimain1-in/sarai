@@ -1,22 +1,22 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, Check, Copy, ShieldAlert } from "lucide-react-native";
+import { Check, Copy, MessageCircle, ShieldCheck } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   ownerRecoverySetupSchema,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
+  SARAI_V2_SPACING,
 } from "@sarai/shared";
+import {
+  AppHeader,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+} from "../../components/ui";
 import { useAppContext } from "../../lib/app-context";
 import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
@@ -24,12 +24,10 @@ import { supabase } from "../../lib/supabase";
 export default function RecoverySetupScreen() {
   const router = useRouter();
   const { session, profile, refreshProfile } = useAppContext();
-  const { t } = useI18n();
+  const { t, fonts, lang } = useI18n();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? "");
-  const [recoveryEmail, setRecoveryEmail] = useState(
-    profile?.recovery_email ?? "",
-  );
+  const [recoveryEmail, setRecoveryEmail] = useState(profile?.recovery_email ?? "");
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmedSaved, setConfirmedSaved] = useState(false);
@@ -59,7 +57,7 @@ export default function RecoverySetupScreen() {
         },
       );
       if (rpcErr || !data) {
-        throw new Error(rpcErr?.message ?? "Could not save recovery setup");
+        throw new Error(rpcErr?.message ?? "Could not save profile");
       }
       const res = data as unknown as { recovery_code: string | null };
       if (res.recovery_code) {
@@ -87,9 +85,7 @@ export default function RecoverySetupScreen() {
           p_skip_recovery: true,
         },
       );
-      if (rpcErr) {
-        throw new Error(rpcErr.message);
-      }
+      if (rpcErr) throw new Error(rpcErr.message);
       await refreshProfile();
       router.replace("/portfolio-hub");
     } catch (err) {
@@ -106,6 +102,14 @@ export default function RecoverySetupScreen() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleSaveWhatsApp = async () => {
+    if (!generatedCode) return;
+    const msg = encodeURIComponent(
+      `Sarai Desk Backup Code (keep safe): ${generatedCode}`,
+    );
+    await Linking.openURL(`https://wa.me/?text=${msg}`);
+  };
+
   const handleContinue = async () => {
     setLoading(true);
     try {
@@ -117,312 +121,241 @@ export default function RecoverySetupScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={styles.darkStage}>
-          {profile?.recovery_setup_completed ? (
-            <Pressable
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace("/portfolio-hub")
-              }
-              style={styles.backBtn}
-            >
-              <ArrowLeft size={16} color="#FFFFFF" />
-            </Pressable>
-          ) : null}
-          <Text style={styles.eyebrow}>
-            {generatedCode ? t("auth.profileSavedTitle") : t("auth.profileSetupEyebrow")}
+    <ScreenShell
+      keyboardAvoiding
+      header={
+        <AppHeader
+          title={generatedCode ? (lang === "hi" ? "बैकअप कोड" : "Backup Code") : t("auth.recoveryTitle")}
+          subtitle={generatedCode ? (lang === "hi" ? "इसे सुरक्षित रखें" : "Keep this safe") : t("auth.recoveryEyebrow")}
+          onBack={
+            profile?.recovery_setup_completed
+              ? () => (router.canGoBack() ? router.back() : router.replace("/portfolio-hub"))
+              : undefined
+          }
+          right={
+            <Pill
+              label={generatedCode ? (lang === "hi" ? "चरण 2 / 2" : "Step 2 of 2") : (lang === "hi" ? "चरण 1 / 2" : "Step 1 of 2")}
+              tone="brand"
+            />
+          }
+        />
+      }
+      footer={
+        !generatedCode ? (
+          <View style={styles.footerStack}>
+            <Button
+              label={t("auth.recoverySaveBtn")}
+              variant="primary"
+              size="lg"
+              loading={loading}
+              onPress={() => void handleSubmitProfile()}
+            />
+            <Button
+              label={t("auth.recoverySkipBtn")}
+              variant="outline"
+              size="md"
+              disabled={loading}
+              onPress={() => void handleSkipEmail()}
+            />
+          </View>
+        ) : (
+          <Button
+            label={t("auth.recoveryContinueBtn")}
+            variant="primary"
+            size="lg"
+            disabled={!confirmedSaved}
+            loading={loading}
+            onPress={() => void handleContinue()}
+          />
+        )
+      }
+    >
+      {!generatedCode ? (
+        <Card>
+          <Text style={[styles.heading, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "अपनी जानकारी भरें" : "Tell us your name"}
           </Text>
-          <Text style={styles.title}>
-            {generatedCode
-              ? t("auth.recoveryCodeTitle")
-              : t("auth.profileSetupTitle")}
-          </Text>
-          {!generatedCode ? (
-            <Text style={styles.subDark}>
-              {t("auth.profileSetupSub")}
+          <Input
+            label={t("auth.recoveryNameLabel")}
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder={lang === "hi" ? "आपका पूरा नाम" : "e.g. Ashish Belwal"}
+            autoFocus
+          />
+          <Input
+            label={t("auth.recoveryEmailLabel")}
+            hint={lang === "hi" ? "फ़ोन खोने पर मदद के लिए" : "For SIM loss recovery"}
+            value={recoveryEmail}
+            onChangeText={setRecoveryEmail}
+            placeholder="you@yourhotel.com"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            error={error}
+          />
+          <View style={styles.infoBox}>
+            <ShieldCheck size={17} color={SARAI_V2_COLORS.blue} strokeWidth={2.2} />
+            <Text style={[styles.infoText, { fontFamily: fonts.regular }]}>
+              {t("auth.recoverySub")}
             </Text>
-          ) : null}
-        </View>
-
-        <View style={styles.lightSheet}>
-          {!generatedCode ? (
-            <>
-              <Text style={styles.label}>{t("auth.recoveryNameLabel")}</Text>
-              <TextInput
-                style={styles.input}
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="Your full name"
-                placeholderTextColor="#A1A1AA"
-              />
-
-              <Text style={styles.label}>{t("auth.recoveryEmailLabel")}</Text>
-              <TextInput
-                style={styles.input}
-                value={recoveryEmail}
-                onChangeText={setRecoveryEmail}
-                placeholder="you@yourhotel.com"
-                placeholderTextColor="#A1A1AA"
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-
-              <View style={styles.noteBox}>
-                <ShieldAlert size={16} color={SARAI_COLORS.amberBg} />
-                <Text style={styles.noteText}>
-                  {t("auth.recoveryNote")}
-                </Text>
-              </View>
-
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-
-              <Pressable
-                disabled={loading}
-                onPress={() => void handleSubmitProfile()}
-                style={[styles.cta, loading && { opacity: 0.6 }]}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.ctaText}>{t("auth.recoverySaveBtn")}</Text>
-                )}
-              </Pressable>
-
-              <Pressable
-                disabled={loading}
-                onPress={() => void handleSkipEmail()}
-                style={[styles.skipBtn, loading && { opacity: 0.5 }]}
-              >
-                <Text style={styles.skipBtnText}>{t("auth.recoverySkipBtn")}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.body}>
-                {t("auth.recoveryCodeBody")}
+          </View>
+        </Card>
+      ) : (
+        <>
+          <Card style={styles.codeCard}>
+            <Pill
+              label={lang === "hi" ? "केवल एक बार दिखेगा" : "SHOWN ONLY ONCE"}
+              tone="amber"
+            />
+            <Text style={[styles.codeHeading, { fontFamily: fonts.extrabold }]}>
+              {t("auth.recoveryCodeTitle")}
+            </Text>
+            <View style={styles.codeBox}>
+              <Text style={[styles.codeText, { fontFamily: fonts.extrabold }]}>
+                {generatedCode.split("").join(" ")}
               </Text>
-
-              <View style={styles.codeBox}>
-                <Text style={styles.codeText}>{generatedCode}</Text>
-                <Pressable onPress={() => void handleCopy()} style={styles.copyBtn}>
-                  {copied ? (
-                    <Check size={14} color="#FFFFFF" />
+            </View>
+            <View style={styles.codeActions}>
+              <Button
+                label={copied ? t("common.copied") : (lang === "hi" ? "कॉपी करें" : "Copy Code")}
+                variant="outline"
+                size="md"
+                style={{ flex: 1 }}
+                fullWidth={false}
+                leftIcon={
+                  copied ? (
+                    <Check size={16} color={SARAI_V2_COLORS.green} />
                   ) : (
-                    <Copy size={14} color="#FFFFFF" />
-                  )}
-                  <Text style={styles.copyBtnText}>
-                    {copied ? t("common.copied") : t("common.copyLink")}
-                  </Text>
-                </Pressable>
+                    <Copy size={16} color={SARAI_V2_COLORS.inkPrimary} />
+                  )
+                }
+                onPress={() => void handleCopy()}
+              />
+              <Button
+                label={lang === "hi" ? "WA पर भेजें" : "Save on WA"}
+                variant="soft"
+                size="md"
+                style={{ flex: 1 }}
+                fullWidth={false}
+                leftIcon={<MessageCircle size={16} color={SARAI_V2_COLORS.brandPrimary} />}
+                onPress={() => void handleSaveWhatsApp()}
+              />
+            </View>
+            <View style={styles.warnBox}>
+              <Text style={[styles.warnText, { fontFamily: fonts.medium }]}>
+                {lang === "hi"
+                  ? "स्क्रीनशॉट लें या अपने WhatsApp पर भेजकर रखें। सुरक्षा के लिए हम यह कोड दोबारा नहीं दिखा सकते।"
+                  : "Screenshot this or send it to your own WhatsApp. For safety, we cannot show this code again."}
+              </Text>
+            </View>
+          </Card>
+
+          <Card
+            tone={confirmedSaved ? "green" : "default"}
+            onPress={() => setConfirmedSaved((prev) => !prev)}
+            accessibilityLabel="Confirm backup code saved"
+          >
+            <View style={styles.checkRow}>
+              <View style={[styles.checkbox, confirmedSaved && styles.checkboxOn]}>
+                {confirmedSaved ? <Check size={13} color={SARAI_V2_COLORS.white} strokeWidth={3} /> : null}
               </View>
-
-              <Pressable
-                onPress={() => setConfirmedSaved((prev) => !prev)}
-                style={styles.confirmRow}
-              >
-                <View
-                  style={[
-                    styles.checkbox,
-                    confirmedSaved && styles.checkboxChecked,
-                  ]}
-                >
-                  {confirmedSaved ? <Check size={12} color="#FFFFFF" /> : null}
-                </View>
-                <Text style={styles.confirmText}>
-                  {t("auth.recoveryConfirm")}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                disabled={!confirmedSaved || loading}
-                onPress={() => void handleContinue()}
-                style={[
-                  styles.cta,
-                  (!confirmedSaved || loading) && { opacity: 0.45 },
-                ]}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.ctaText}>{t("auth.goHomeHub")}</Text>
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+              <Text style={[styles.checkLabel, { fontFamily: fonts.bold }]}>
+                {lang === "hi"
+                  ? "मैंने अपना बैकअप कोड सुरक्षित रख लिया है"
+                  : "I have saved my backup code safely"}
+              </Text>
+            </View>
+          </Card>
+        </>
+      )}
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 24,
+  heading: {
+    fontSize: 20,
+    color: SARAI_V2_COLORS.inkPrimary,
+    letterSpacing: -0.3,
   },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 8,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.7,
-    color: "#FFFFFF",
-  },
-  subDark: {
-    marginTop: 8,
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    lineHeight: 18,
-    color: SARAI_COLORS.inkMutedOnDark,
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 24 },
-  label: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 16,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  noteBox: {
+  infoBox: {
     flexDirection: "row",
-    gap: 10,
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: SARAI_V2_COLORS.blueSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 12,
-    marginBottom: 20,
-    borderRadius: SARAI_RADIUS.none,
   },
-  noteText: {
+  infoText: {
     flex: 1,
-    fontFamily: "PlusJakartaSans_400Regular",
     fontSize: 12,
-    lineHeight: 17,
-    color: SARAI_COLORS.amberBg,
+    lineHeight: 18,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
-  body: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    lineHeight: 19,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 18,
+  codeCard: {
+    alignItems: "center",
+    paddingVertical: SARAI_V2_SPACING.xl,
+  },
+  codeHeading: {
+    fontSize: 21,
+    lineHeight: 28,
+    textAlign: "center",
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   codeBox: {
-    flexDirection: "row",
+    width: "100%",
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    borderWidth: 1.5,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.card,
+    paddingVertical: 18,
     alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 2,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
-    paddingLeft: 18,
-    paddingRight: 10,
-    paddingVertical: 12,
-    marginBottom: 18,
-    borderRadius: SARAI_RADIUS.none,
   },
   codeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 22,
-    letterSpacing: 3,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
+    fontSize: 24,
+    letterSpacing: 2,
+    color: SARAI_V2_COLORS.brandPrimary,
   },
-  copyBtn: {
+  codeActions: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: SARAI_RADIUS.none,
+    width: "100%",
+    gap: 10,
   },
-  copyBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
+  warnBox: {
+    width: "100%",
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
+    padding: 11,
   },
-  confirmRow: {
+  warnText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: SARAI_V2_COLORS.inkPrimary,
+  },
+  checkRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginBottom: 22,
   },
   checkbox: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
-  checkboxChecked: { backgroundColor: SARAI_COLORS.canvasDark },
-  confirmText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+  checkboxOn: {
+    backgroundColor: SARAI_V2_COLORS.green,
+    borderColor: SARAI_V2_COLORS.green,
+  },
+  checkLabel: {
+    flex: 1,
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
-  error: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.crimsonAccent,
-    marginBottom: 14,
-  },
-  cta: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 16,
-    paddingHorizontal: 22,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  ctaText: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 14,
-    color: "#FFFFFF",
-  },
-  skipBtn: {
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingVertical: 14,
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  skipBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 0.6,
-    color: SARAI_COLORS.inkPrimary,
+  footerStack: {
+    gap: 8,
   },
 });

@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { Check, Minus, Trash2, X } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_COLORS, SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 
@@ -114,7 +114,7 @@ export function OrderItemOosModal({
               <Text style={styles.title}>{t("oos.title")}</Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
-              <X size={16} color="#FFFFFF" />
+              <X size={16} color={SARAI_V2_COLORS.inkPrimary} />
             </Pressable>
           </View>
 
@@ -253,7 +253,7 @@ export function OrderItemOosModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.72)",
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
     justifyContent: "center",
     alignItems: "center",
     padding: 16,
@@ -261,13 +261,16 @@ const styles = StyleSheet.create({
   sheet: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
   },
   header: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
     paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: "row",
@@ -275,60 +278,61 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 10,
+    color: SARAI_V2_COLORS.amber,
   },
   title: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 18,
-    color: "#FFFFFF",
+    color: SARAI_V2_COLORS.inkPrimary,
     marginTop: 2,
   },
   closeBtn: {
     width: 34,
     height: 34,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     alignItems: "center",
     justifyContent: "center",
   },
   body: { padding: 16 },
   sub: {
     fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
-    color: SARAI_COLORS.inkSecondary,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 12,
   },
   empty: {
     fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 12,
   },
   itemCard: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.surface,
   },
   itemCardActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   itemName: {
     fontFamily: "PlusJakartaSans_700Bold",
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   itemMeta: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 2,
     fontVariant: ["tabular-nums"],
   },
@@ -342,44 +346,46 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    overflow: "hidden",
   },
   qtyBtn: {
     width: 32,
     height: 32,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F4F4F5",
+    backgroundColor: SARAI_V2_COLORS.subtle,
   },
   qtyPlus: {
-    fontFamily: "JetBrainsMono_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     fontSize: 16,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   qtyVal: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
     paddingHorizontal: 10,
     fontVariant: ["tabular-nums"],
   },
   label: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: "PlusJakartaSans_500Medium",
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 10,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   checkRow: {
     flexDirection: "row",
@@ -397,7 +403,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#FFFFFF",
   },
-  checkboxChecked: { backgroundColor: SARAI_COLORS.canvasDark },
+  checkboxChecked: { backgroundColor: SARAI_V2_COLORS.brandPrimary, borderColor: SARAI_V2_COLORS.brandPrimary },
   checkText: {
     flex: 1,
     fontFamily: "PlusJakartaSans_600SemiBold",

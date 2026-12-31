@@ -113,64 +113,64 @@ export function GuestDateTimePickerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-[360px] bg-white border-2 border-[#0A0A0A]"
+        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xl"
       >
-        <div className="bg-[#0A0A0A] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <span className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] truncate">
+        <div className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-2">
+          <span className="text-[14px] font-bold text-[#0F172A] truncate">
             {title}
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-7 h-7 border border-[#3F3F46] flex items-center justify-center font-mono-tabular text-[12px] hover:bg-[#18181B]"
+            className="w-8 h-8 rounded-lg bg-[#F1F5F9] text-[#0F172A] flex items-center justify-center text-[13px] font-bold hover:bg-[#E2E8F0]"
           >
             ✕
           </button>
         </div>
 
-        <div className="flex items-center justify-between px-2.5 py-2.5 border-b border-[#0A0A0A] bg-[#FAFAFA]">
+        <div className="flex items-center justify-between px-3 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
           <button
             type="button"
             onClick={() => setMonthIso((m) => shiftMonth(m, -1))}
-            className="w-8 h-8 border border-[#0A0A0A] bg-white font-mono-tabular text-[14px] font-bold"
+            className="w-8 h-8 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] text-[15px] font-bold hover:bg-[#F1F5F9]"
             aria-label="Previous month"
           >
             ‹
           </button>
-          <span className="font-mono-tabular text-[12px] font-bold uppercase tracking-[0.08em] text-[#0A0A0A]">
+          <span className="text-[13px] font-bold text-[#0F172A]">
             {formatMonth(monthIso)}
           </span>
           <button
             type="button"
             onClick={() => setMonthIso((m) => shiftMonth(m, 1))}
-            className="w-8 h-8 border border-[#0A0A0A] bg-white font-mono-tabular text-[14px] font-bold"
+            className="w-8 h-8 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] text-[15px] font-bold hover:bg-[#F1F5F9]"
             aria-label="Next month"
           >
             ›
           </button>
         </div>
 
-        <div className="grid grid-cols-7 px-2.5 pt-2.5 pb-1">
+        <div className="grid grid-cols-7 px-3 pt-2.5 pb-1">
           {WEEKDAYS.map((w, i) => (
             <span
               key={`${w}-${i}`}
-              className="text-center font-mono-tabular text-[10px] font-bold text-[#52525B]"
+              className="text-center text-[11px] font-bold text-[#64748B]"
             >
               {w}
             </span>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 px-2.5 pb-2.5">
+        <div className="grid grid-cols-7 gap-1 px-3 pb-3">
           {cells.map((cell, idx) => {
             if (!cell.date) {
-              return <div key={`e-${idx}`} className="h-9 border border-[#F4F4F5]" />;
+              return <div key={`e-${idx}`} className="h-9" />;
             }
             const disabled = Boolean(minDate && cell.date < minDate);
             const selected = cell.date === draftDate;
@@ -181,14 +181,14 @@ export function GuestDateTimePickerModal({
                 type="button"
                 disabled={disabled}
                 onClick={() => setDraftDate(cell.date!)}
-                className={`h-9 font-mono-tabular text-[12px] border ${
+                className={`h-9 rounded-lg font-mono-tabular text-[12px] border transition-colors ${
                   selected
-                    ? "bg-[#0A0A0A] text-white border-[#0A0A0A] font-bold"
+                    ? "bg-[#007BFF] text-white border-[#007BFF] font-bold"
                     : disabled
-                      ? "bg-[#F4F4F5] text-[#A1A1AA] border-[#E4E4E7] cursor-not-allowed"
+                      ? "bg-[#F8FAFC] text-[#CBD5E1] border-transparent cursor-not-allowed"
                       : isToday
-                        ? "bg-white text-[#0A0A0A] border-[#0A0A0A] font-bold"
-                        : "bg-white text-[#0A0A0A] border-[#E4E4E7] hover:bg-[#F4F4F5]"
+                        ? "bg-[#E0F2FE] text-[#007BFF] border-[#007BFF] font-bold"
+                        : "bg-white text-[#0F172A] border-[#E2E8F0] hover:bg-[#F1F5F9]"
                 }`}
               >
                 {cell.dayNum}
@@ -197,61 +197,61 @@ export function GuestDateTimePickerModal({
           })}
         </div>
 
-        <div className="border-t-2 border-[#0A0A0A] bg-[#FAFAFA] p-3 space-y-2.5">
+        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#52525B]">
+            <span className="text-[11px] font-bold text-[#64748B]">
               {tGuest(lang, "cal.timeLabel")}
             </span>
-            <span className="font-mono-tabular text-[11px] font-bold text-[#0A0A0A]">
+            <span className="font-mono-tabular text-[12px] font-bold text-[#007BFF]">
               {draftDate} · {pad2(draftHour)}:{pad2(draftMinute)}
             </span>
           </div>
 
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <span className="block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+              <span className="block text-[10px] font-bold text-[#64748B] mb-1">
                 {tGuest(lang, "cal.hour")}
               </span>
-              <div className="flex items-center border border-[#0A0A0A] bg-white h-10">
+              <div className="flex items-center border border-[#E2E8F0] rounded-lg bg-white h-10 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setDraftHour((h) => (h + 23) % 24)}
-                  className="w-9 h-full bg-[#F4F4F5] font-mono-tabular text-[15px] font-bold"
+                  className="w-9 h-full bg-[#F1F5F9] text-[#0F172A] text-[16px] font-bold hover:bg-[#E2E8F0]"
                 >
                   −
                 </button>
-                <span className="flex-1 text-center font-mono-tabular text-[14px] font-bold text-[#0A0A0A]">
+                <span className="flex-1 text-center font-mono-tabular text-[14px] font-bold text-[#0F172A]">
                   {pad2(draftHour)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setDraftHour((h) => (h + 1) % 24)}
-                  className="w-9 h-full bg-[#F4F4F5] font-mono-tabular text-[15px] font-bold"
+                  className="w-9 h-full bg-[#F1F5F9] text-[#0F172A] text-[16px] font-bold hover:bg-[#E2E8F0]"
                 >
                   +
                 </button>
               </div>
             </div>
-            <span className="font-mono-tabular text-[18px] font-bold pb-1.5 text-[#0A0A0A]">:</span>
+            <span className="font-mono-tabular text-[18px] font-bold pb-1.5 text-[#0F172A]">:</span>
             <div className="flex-1">
-              <span className="block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+              <span className="block text-[10px] font-bold text-[#64748B] mb-1">
                 {tGuest(lang, "cal.min")}
               </span>
-              <div className="flex items-center border border-[#0A0A0A] bg-white h-10">
+              <div className="flex items-center border border-[#E2E8F0] rounded-lg bg-white h-10 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setDraftMinute((m) => (m + 55) % 60)}
-                  className="w-9 h-full bg-[#F4F4F5] font-mono-tabular text-[15px] font-bold"
+                  className="w-9 h-full bg-[#F1F5F9] text-[#0F172A] text-[16px] font-bold hover:bg-[#E2E8F0]"
                 >
                   −
                 </button>
-                <span className="flex-1 text-center font-mono-tabular text-[14px] font-bold text-[#0A0A0A]">
+                <span className="flex-1 text-center font-mono-tabular text-[14px] font-bold text-[#0F172A]">
                   {pad2(draftMinute)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setDraftMinute((m) => (m + 5) % 60)}
-                  className="w-9 h-full bg-[#F4F4F5] font-mono-tabular text-[15px] font-bold"
+                  className="w-9 h-full bg-[#F1F5F9] text-[#0F172A] text-[16px] font-bold hover:bg-[#E2E8F0]"
                 >
                   +
                 </button>
@@ -273,8 +273,10 @@ export function GuestDateTimePickerModal({
                     setDraftHour(qh);
                     setDraftMinute(qm);
                   }}
-                  className={`py-1.5 border border-[#0A0A0A] font-mono-tabular text-[10px] font-bold ${
-                    active ? "bg-[#0A0A0A] text-white" : "bg-white text-[#0A0A0A]"
+                  className={`py-1.5 rounded-lg border font-mono-tabular text-[11px] font-bold ${
+                    active
+                      ? "bg-[#007BFF] text-white border-[#007BFF]"
+                      : "bg-white text-[#0F172A] border-[#E2E8F0]"
                   }`}
                 >
                   {qt}
@@ -288,18 +290,18 @@ export function GuestDateTimePickerModal({
                 setDraftHour(now.getHours());
                 setDraftMinute(now.getMinutes());
               }}
-              className="py-1.5 border border-[#0A0A0A] bg-white font-mono-tabular text-[10px] font-bold text-[#0A0A0A]"
+              className="py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[11px] font-bold text-[#0F172A]"
             >
               {tGuest(lang, "cal.now")}
             </button>
           </div>
         </div>
 
-        <div className="flex gap-2 p-2.5 border-t border-[#0A0A0A] bg-white">
+        <div className="flex gap-2 p-3 border-t border-[#E2E8F0] bg-white">
           <button
             type="button"
             onClick={handleToday}
-            className="flex-1 h-10 border border-[#0A0A0A] bg-white font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#0A0A0A]"
+            className="flex-1 h-10 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] text-[12px] font-bold text-[#0F172A]"
           >
             {tGuest(lang, "cal.today")}
           </button>
@@ -309,7 +311,7 @@ export function GuestDateTimePickerModal({
               onSelect(`${draftDate}T${pad2(draftHour)}:${pad2(draftMinute)}`);
               onClose();
             }}
-            className="flex-[1.3] h-10 bg-[#0A0A0A] text-white font-mono-tabular text-[10.5px] font-bold uppercase tracking-[0.08em]"
+            className="flex-[1.3] h-10 rounded-xl bg-[#007BFF] text-white text-[12px] font-bold"
           >
             {tGuest(lang, "cal.done")}
           </button>

@@ -13,7 +13,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import {
   SARAI_COLORS,
-  SARAI_RADIUS,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   roomOperationalDetailSchema,
   type AvailableRoomOption,
   type Json,
@@ -153,7 +154,7 @@ export function AddRoomsToGroupModal({
             <Text style={styles.headerSub}>RM {roomLabel}</Text>
           </View>
           <Pressable onPress={onClose} style={styles.closeBtn}>
-            <X size={18} color="#FFFFFF" />
+            <X size={18} color={SARAI_V2_COLORS.inkPrimary} />
           </Pressable>
         </View>
 
@@ -199,9 +200,6 @@ export function AddRoomsToGroupModal({
               <Text style={styles.sectionLabel}>{t("m6.roomsSection")}</Text>
               {selectedEntries.map(([rid, valStr]) => {
                 const rm = rooms.find((r) => r.id === rid);
-                const fl = rm ? getFloor(rm) : 0;
-                const val = Number.parseFloat(valStr) || 0;
-                const below = fl > 0 && val > 0 && val < fl;
                 return (
                   <View key={rid} style={styles.rateCard}>
                     <View style={styles.rateTop}>
@@ -229,11 +227,6 @@ export function AddRoomsToGroupModal({
                       keyboardType="numeric"
                       style={styles.input}
                     />
-                    {below ? (
-                      <Text style={styles.floorWarn}>
-                        {t("drawer.floorWarn", { floor: fl })}
-                      </Text>
-                    ) : null}
                   </View>
                 );
               })}
@@ -265,48 +258,48 @@ export function AddRoomsToGroupModal({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
+  safe: { flex: 1, backgroundColor: SARAI_V2_COLORS.canvas },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.hairlineDark,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 10,
+    color: SARAI_V2_COLORS.brandPrimary,
     marginBottom: 2,
   },
   title: {
     fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 18,
-    color: "#FFFFFF",
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   headerSub: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: "#A1A1AA",
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 2,
   },
   closeBtn: {
     width: 34,
     height: 34,
-    borderWidth: 1,
-    borderColor: "#3F3F46",
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     alignItems: "center",
     justifyContent: "center",
   },
-  body: { flex: 1, backgroundColor: "#FFFFFF" },
+  body: { flex: 1, backgroundColor: SARAI_V2_COLORS.canvas },
   subNote: {
     fontFamily: "PlusJakartaSans_500Medium",
     fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
-    backgroundColor: "#FFFBEB",
+    color: SARAI_V2_COLORS.amber,
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
     borderWidth: 1,
     borderColor: "#FDE68A",
     padding: 10,
@@ -314,56 +307,55 @@ const styles = StyleSheet.create({
   },
   emptyBox: {
     borderWidth: 1,
-    borderColor: "#D4D4D8",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.surface,
     padding: 16,
     alignItems: "center",
   },
   emptyText: {
     fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     textAlign: "center",
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   roomCard: {
     width: "48%",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
     padding: 12,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.lg,
   },
   roomCardActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   roomLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
+    fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
     marginBottom: 2,
   },
   roomLabelActive: { color: "#FFFFFF" },
   roomMeta: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: "PlusJakartaSans_500Medium",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
-  roomMetaActive: { color: "#D4D4D8" },
+  roomMetaActive: { color: "rgba(255,255,255,0.85)" },
   sectionLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 11.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   rateCard: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
-    padding: 10,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    padding: 12,
     gap: 4,
   },
   rateTop: {
@@ -389,14 +381,14 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontFamily: "JetBrainsMono_600SemiBold",
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    borderRadius: SARAI_RADIUS.none,
+    color: SARAI_V2_COLORS.inkPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   floorWarn: {
     fontFamily: "JetBrainsMono_600SemiBold",
@@ -410,7 +402,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   submitBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
     paddingVertical: 14,
     alignItems: "center",
     marginTop: 18,

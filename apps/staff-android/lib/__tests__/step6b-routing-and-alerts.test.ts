@@ -68,7 +68,8 @@ describe("Step 6B unified hub routing, skipped email card & alert gating", () =>
   });
 
   it("evaluates owner/staff mute and alert_scope gating cleanly", () => {
-    expect(shouldRingOwnerTripwire({ muted: false, crimsonAlarm: true })).toBe(true);
+    // v2 rule: Tier 3 owner audit flags never hijack phone with a full-screen siren
+    expect(shouldRingOwnerTripwire({ muted: false, crimsonAlarm: true })).toBe(false);
     expect(shouldRingOwnerTripwire({ muted: true, crimsonAlarm: true })).toBe(false);
 
     expect(

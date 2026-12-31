@@ -11,8 +11,9 @@ import {
 } from "react-native";
 import { X } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
+  SARAI_V2_COLORS,
+  SARAI_V2_FONTS,
+  SARAI_V2_RADIUS,
   type AvailableRoomOption,
   type Json,
   type PendingSelfCheckinDetail,
@@ -320,8 +321,6 @@ export function PendingSelfCheckinCard({
 
         <Text style={styles.k}>{t("m6.roomsSection")}</Text>
         {allocations.map((alloc, idx) => {
-          const val = Number.parseFloat(alloc.tariff) || 0;
-          const below = alloc.floor > 0 && val > 0 && val < alloc.floor;
           return (
             <View key={`${alloc.room_id}-${idx}`} style={styles.allocCard}>
               <View style={styles.allocTop}>
@@ -340,7 +339,7 @@ export function PendingSelfCheckinCard({
                         setAllocations((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      <Text style={[styles.linkText, { color: SARAI_COLORS.crimsonAccent }]}>
+                      <Text style={[styles.linkText, { color: SARAI_V2_COLORS.red }]}>
                         {t("m6.removeRoom")}
                       </Text>
                     </Pressable>
@@ -360,11 +359,6 @@ export function PendingSelfCheckinCard({
                 keyboardType="numeric"
                 style={styles.input}
               />
-              {below ? (
-                <Text style={[styles.floorWarn, { marginTop: 4, marginBottom: 0 }]}>
-                  {t("drawer.floorWarn", { floor: alloc.floor })}
-                </Text>
-              ) : null}
             </View>
           );
         })}
@@ -595,7 +589,7 @@ function MediaThumb({
         <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
       ) : (
         <View style={styles.thumbPlaceholder}>
-          <ActivityIndicator size="small" color={SARAI_COLORS.inkSecondary} />
+          <ActivityIndicator size="small" color={SARAI_V2_COLORS.inkSecondary} />
         </View>
       )}
       <Text style={styles.thumbLabel}>{label}</Text>
@@ -605,80 +599,88 @@ function MediaThumb({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 2,
-    borderColor: SARAI_COLORS.amberAccent,
-    backgroundColor: "#FFFBEB",
-    marginBottom: 16,
-    borderRadius: SARAI_RADIUS.none,
+    borderWidth: 1.5,
+    borderColor: SARAI_V2_COLORS.blue,
+    borderRadius: SARAI_V2_RADIUS.card,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    marginBottom: 14,
+    overflow: "hidden",
   },
   banner: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    padding: 12,
+    backgroundColor: SARAI_V2_COLORS.blueSoft,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.blue,
   },
   bannerEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    color: SARAI_V2_COLORS.blue,
     marginBottom: 2,
   },
   bannerTitle: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 15,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.extrabold,
+    fontSize: 16,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
-  body: { padding: 12 },
+  body: { padding: 14 },
   kvGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
   kvItem: { width: "47%" },
   k: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 1,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
+    letterSpacing: 0.4,
+    color: SARAI_V2_COLORS.inkMuted,
     marginBottom: 2,
   },
   v: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.semibold,
     fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
-  vMono: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 11 },
+  vMono: { fontFamily: SARAI_V2_FONTS.bold, fontSize: 12, color: SARAI_V2_COLORS.inkPrimary },
   mediaRow: { flexDirection: "row", gap: 8, marginTop: 4, marginBottom: 10 },
   thumb: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.green,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
+    overflow: "hidden",
   },
-  thumbImg: { width: "100%", height: 64, backgroundColor: "#F4F4F5" },
+  thumbImg: { width: "100%", height: 68, backgroundColor: SARAI_V2_COLORS.subtle },
   thumbPlaceholder: {
     width: "100%",
-    height: 64,
+    height: 68,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F4F4F5",
+    backgroundColor: SARAI_V2_COLORS.subtle,
   },
   thumbLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 10,
     textAlign: "center",
-    paddingVertical: 3,
-    color: SARAI_COLORS.inkPrimary,
+    paddingVertical: 4,
+    color: SARAI_V2_COLORS.green,
   },
-  divider: { height: 1, backgroundColor: "#FDE68A", marginVertical: 10 },
+  divider: { height: 1, backgroundColor: SARAI_V2_COLORS.borderSubtle, marginVertical: 10 },
   inputRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
   coGuestCard: {
     borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFFFF",
-    padding: 8,
-    marginTop: 4,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    padding: 10,
+    marginTop: 6,
   },
   allocCard: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    padding: 8,
+    borderWidth: 1.5,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    padding: 10,
     marginBottom: 8,
   },
   allocTop: {
@@ -688,71 +690,74 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   linkText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-    textDecorationLine: "underline",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.brandPrimary,
   },
   addRoomBtn: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 8,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    paddingVertical: 9,
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   addRoomText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.brandPrimary,
   },
   pickerBox: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.amberAccent,
-    backgroundColor: "#FFFFFF",
-    padding: 8,
-    marginBottom: 8,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    padding: 10,
+    marginBottom: 10,
   },
   hintTiny: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.regular,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
     marginTop: 3,
   },
   input: {
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 11,
     paddingVertical: 9,
-    fontFamily: "JetBrainsMono_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.bold,
     fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   floorWarn: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontFamily: SARAI_V2_FONTS.semibold,
     fontSize: 11,
-    color: SARAI_COLORS.crimsonAccent,
+    color: SARAI_V2_COLORS.amber,
     marginBottom: 8,
   },
   modeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
   modePill: {
     borderWidth: 1,
-    borderColor: "#D4D4D8",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.pill,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
   modePillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   modeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
-  modeTextActive: { color: "#FFFFFF" },
+  modeTextActive: { color: SARAI_V2_COLORS.white },
   guestRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -761,72 +766,77 @@ const styles = StyleSheet.create({
   },
   countPill: {
     borderWidth: 1,
-    borderColor: "#D4D4D8",
-    backgroundColor: "#FFFFFF",
-    width: 30,
-    height: 28,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.sm,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    width: 32,
+    height: 30,
     alignItems: "center",
     justifyContent: "center",
   },
   err: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.crimsonAccent,
+    fontFamily: SARAI_V2_FONTS.semibold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.red,
     marginBottom: 8,
   },
   approveBtn: {
     flex: 2,
-    backgroundColor: SARAI_COLORS.emeraldAccent,
-    paddingVertical: 12,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.green,
+    paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
   },
   approveText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.white,
   },
   rejectBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.crimsonAccent,
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 12,
+    borderColor: SARAI_V2_COLORS.red,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.redSoft,
+    paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
   },
   rejectText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.crimsonAccent,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 13,
+    color: SARAI_V2_COLORS.red,
   },
   rejectConfirmBtn: {
     flex: 1,
-    backgroundColor: SARAI_COLORS.crimsonAccent,
-    paddingVertical: 11,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.red,
+    paddingVertical: 12,
     alignItems: "center",
   },
   rejectConfirmText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.white,
   },
   cancelBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 11,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    paddingVertical: 12,
     alignItems: "center",
   },
   cancelText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: SARAI_V2_FONTS.bold,
+    fontSize: 12,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   zoomBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.92)",
+    backgroundColor: "rgba(15,23,42,0.92)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -835,9 +845,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 40,
     right: 20,
-    borderWidth: 1,
-    borderColor: "#FFFFFF",
-    padding: 8,
+    borderRadius: SARAI_V2_RADIUS.pill,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    padding: 10,
     zIndex: 10,
   },
   zoomImg: { width: "100%", height: "75%" },

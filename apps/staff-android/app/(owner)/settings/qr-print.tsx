@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { ArrowLeft, Copy, MessageCircle, Printer } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { Copy, MessageCircle, Printer } from "lucide-react-native";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { InfoTipButton } from "../../../components/InfoTipButton";
+import {
+  AlertBanner,
+  AppHeader,
+  Button,
+  Card,
+  ScreenShell,
+} from "../../../components/ui";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
 import {
@@ -34,21 +32,16 @@ export default function QrPrintScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang, t } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
-      if (router.canGoBack()) {
-        router.back();
-      }
+      if (router.canGoBack()) router.back();
       router.navigate("/(owner)/home");
       return;
     }
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(owner)/settings");
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/(owner)/settings");
   };
 
   const [rooms, setRooms] = useState<QrStickerRoom[]>([]);
@@ -119,7 +112,7 @@ export default function QrPrintScreen() {
       });
       setMsg(
         res.mode === "web_print"
-          ? "Opened A4 Self Check-in poster — choose 'Save as PDF'."
+          ? "Opened A4 Self Check-in poster — choose Save as PDF."
           : "Generated A4 Reception Counter QR poster.",
       );
     } catch (err) {
@@ -141,8 +134,8 @@ export default function QrPrintScreen() {
       });
       setMsg(
         res.mode === "web_print"
-          ? "Opened A4 print sheet — choose 'Save as PDF'."
-          : "Generated A4 PDF sticker sheet for sharing/printing.",
+          ? "Opened A4 print sheet — choose Save as PDF."
+          : "Generated A4 PDF sticker sheet.",
       );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not generate PDF");
@@ -152,288 +145,158 @@ export default function QrPrintScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <View style={styles.darkStage}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <Pressable onPress={handleBack} style={[styles.backBtn, { marginBottom: 0 }]}>
-            <ArrowLeft size={18} color="#FFFFFF" />
-          </Pressable>
-          <InfoTipButton
-            title={t("info.qrTitle")}
-            body={t("info.qrBody")}
-            variant="dark"
-          />
-        </View>
-        <Text style={styles.eyebrow}>{t("qrPrint.eyebrow")}</Text>
-        <Text style={styles.title}>{t("qrPrint.title")}</Text>
-        <Pressable
-          disabled={printing || rooms.length === 0}
-          onPress={() => void handlePrintPdf()}
-          style={[styles.printBtn, (printing || rooms.length === 0) && { opacity: 0.6 }]}
-        >
-          {printing ? (
-            <ActivityIndicator color="#0D0D0D" size="small" />
-          ) : (
-            <Printer size={15} color="#0D0D0D" />
-          )}
-          <Text style={styles.printBtnText}>
-            {t("qrPrint.printAllBtn", { count: rooms.length })}
+    <ScreenShell
+      header={
+        <AppHeader
+          title={lang === "hi" ? "QR स्टिकर प्रिंट करें" : "Print QR Stickers"}
+          subtitle={`${rooms.length} room stickers`}
+          onBack={handleBack}
+          right={
+            <InfoTipButton
+              title={t("info.qrTitle")}
+              body={t("info.qrBody")}
+              variant="light"
+            />
+          }
+        />
+      }
+    >
+      <Button
+        label={`Print All ${rooms.length} Room Wall Stickers (A4 PDF)`}
+        variant="primary"
+        size="lg"
+        loading={printing}
+        disabled={rooms.length === 0}
+        leftIcon={<Printer size={16} color={SARAI_V2_COLORS.white} />}
+        onPress={() => void handlePrintPdf()}
+      />
+
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
+
+      {checkinShortCode ? (
+        <Card tone="blue">
+          <Text style={[styles.posterTitle, { fontFamily: fonts.extrabold }]}>
+            Reception Self Check-In QR Poster
           </Text>
-        </Pressable>
-      </View>
-
-      <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-
-        {checkinShortCode ? (
-          <View style={styles.posterCard}>
-            <Text style={styles.posterEyebrow}>{t("qrPrint.posterEyebrow")}</Text>
-            <Text style={styles.posterTitle}>{t("qrPrint.posterTitle")}</Text>
-            <Text style={styles.posterSub}>{t("qrPrint.posterSub")}</Text>
-            <View style={styles.posterRow}>
-              {checkinQrData ? (
-                <View style={styles.posterQrWrap}>
-                  <Svg
-                    width={96}
-                    height={96}
-                    viewBox={`0 0 ${checkinQrData.size} ${checkinQrData.size}`}
-                  >
-                    <Path d={checkinQrData.path} fill="#0A0A0A" />
-                  </Svg>
-                </View>
-              ) : null}
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.url} numberOfLines={2}>
-                  {checkinShareUrl}
+          <Text style={[styles.posterSub, { fontFamily: fonts.medium }]}>
+            Guests scan this at reception to fill their details & upload ID on their own phone.
+          </Text>
+          <View style={styles.posterRow}>
+            {checkinQrData ? (
+              <View style={styles.qrBox}>
+                <Svg
+                  width={92}
+                  height={92}
+                  viewBox={`0 0 ${checkinQrData.size} ${checkinQrData.size}`}
+                >
+                  <Path d={checkinQrData.path} fill="#0F172A" />
+                </Svg>
+              </View>
+            ) : null}
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={[styles.url, { fontFamily: fonts.semibold }]} numberOfLines={2}>
+                {checkinShareUrl}
+              </Text>
+              {checkinPermUrl !== checkinShareUrl ? (
+                <Text style={[styles.permUrl, { fontFamily: fonts.medium }]} numberOfLines={1}>
+                  Sticker: {checkinPermUrl}
                 </Text>
-                {checkinPermUrl !== checkinShareUrl ? (
-                  <Text style={styles.permUrl} numberOfLines={1}>
-                    Sticker: {checkinPermUrl}
-                  </Text>
-                ) : null}
-                <View style={styles.posterMiniRow}>
-                  <Pressable
-                    onPress={async () => {
-                      await Clipboard.setStringAsync(checkinShareUrl);
-                      setMsg("Copied Hotel Self Check-in URL.");
-                    }}
-                    style={styles.miniBtn}
-                  >
-                    <Copy size={12} color={SARAI_COLORS.inkPrimary} />
-                    <Text style={styles.miniBtnText}>COPY</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      const text = `Welcome to ${activeHotel?.hotel_name ?? "our hotel"}! Complete your self check-in here: ${checkinShareUrl}`;
-                      void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`);
-                    }}
-                    style={styles.miniBtn}
-                  >
-                    <MessageCircle size={12} color={SARAI_COLORS.emeraldAccent} />
-                    <Text style={styles.miniBtnText}>WHATSAPP</Text>
-                  </Pressable>
-                </View>
+              ) : null}
+              <View style={styles.miniRow}>
+                <Button
+                  label="Copy"
+                  variant="outline"
+                  size="sm"
+                  fullWidth={false}
+                  style={{ flex: 1 }}
+                  leftIcon={<Copy size={13} color={SARAI_V2_COLORS.inkPrimary} />}
+                  onPress={async () => {
+                    await Clipboard.setStringAsync(checkinShareUrl);
+                    setMsg("Copied Hotel Self Check-in URL.");
+                  }}
+                />
+                <Button
+                  label="WhatsApp"
+                  variant="green"
+                  size="sm"
+                  fullWidth={false}
+                  style={{ flex: 1 }}
+                  leftIcon={<MessageCircle size={13} color={SARAI_V2_COLORS.white} />}
+                  onPress={() => {
+                    const text = `Welcome to ${activeHotel?.hotel_name ?? "our hotel"}! Complete your self check-in here: ${checkinShareUrl}`;
+                    void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`);
+                  }}
+                />
               </View>
             </View>
-            <Pressable
-              disabled={printingPoster}
-              onPress={() => void handlePrintPoster()}
-              style={[styles.posterPrintBtn, printingPoster && { opacity: 0.6 }]}
-            >
-              {printingPoster ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Printer size={13} color="#FFFFFF" />
-              )}
-              <Text style={styles.posterPrintBtnText}>{t("qrPrint.printPosterBtn")}</Text>
-            </Pressable>
           </View>
-        ) : null}
+          <Button
+            label="Print Reception Counter Poster (A4)"
+            variant="outline"
+            size="md"
+            loading={printingPoster}
+            leftIcon={<Printer size={15} color={SARAI_V2_COLORS.inkPrimary} />}
+            onPress={() => void handlePrintPoster()}
+          />
+        </Card>
+      ) : null}
 
-        <Text style={styles.sectionLabel}>{t("qrPrint.roomSection", { count: rooms.length })}</Text>
-
-        {rooms.map((room) => {
+      <Card>
+        <Text style={[styles.posterTitle, { fontFamily: fonts.extrabold }]}>
+          Room QR Links ({rooms.length})
+        </Text>
+        {rooms.map((room, idx) => {
           const url = buildRoomQrUrl(room.shortCode);
           return (
-            <View key={room.id} style={styles.card}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.roomLabel}>ROOM {room.label}</Text>
-                <Text style={styles.url} numberOfLines={1}>
+            <View key={room.id} style={[styles.roomRow, idx > 0 && styles.roomDivider]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.roomLbl, { fontFamily: fonts.bold }]}>
+                  Room {room.label}
+                </Text>
+                <Text style={[styles.url, { fontFamily: fonts.medium }]} numberOfLines={1}>
                   {url}
                 </Text>
               </View>
               <Pressable
                 onPress={async () => {
                   await Clipboard.setStringAsync(url);
-                  setMsg(`Copied ${room.label} QR URL.`);
+                  setMsg(`Copied Room ${room.label} QR URL.`);
                 }}
                 style={styles.copyBtn}
               >
-                <Copy size={13} color="#FFFFFF" />
+                <Copy size={15} color={SARAI_V2_COLORS.brandPrimary} />
               </Pressable>
             </View>
           );
         })}
-      </ScrollView>
-    </SafeAreaView>
+      </Card>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
-  backBtn: {
-    width: 36,
-    height: 36,
+  posterTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
+  posterSub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: -4 },
+  posterRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  qrBox: {
+    backgroundColor: SARAI_V2_COLORS.white,
+    padding: 6,
+    borderRadius: SARAI_V2_RADIUS.md,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
   },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.5,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-    marginBottom: 14,
-  },
-  printBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 13,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  printBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
-  msg: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.emeraldAccent,
-    marginBottom: 12,
-  },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    padding: 12,
-    marginBottom: 8,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  roomLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 2,
-  },
-  url: {
-    fontFamily: "JetBrainsMono_400Regular",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-  },
+  url: { fontSize: 11.5, color: SARAI_V2_COLORS.inkSecondary },
+  permUrl: { fontSize: 10.5, color: SARAI_V2_COLORS.inkMuted },
+  miniRow: { flexDirection: "row", gap: 8 },
+  roomRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+  roomDivider: { borderTopWidth: 1, borderTopColor: SARAI_V2_COLORS.borderSubtle },
+  roomLbl: { fontSize: 13.5, color: SARAI_V2_COLORS.inkPrimary },
   copyBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    padding: 10,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  posterCard: {
-    borderWidth: 2,
-    borderColor: SARAI_COLORS.canvasDark,
-    padding: 14,
-    marginBottom: 18,
-    backgroundColor: "#FAFAFA",
-  },
-  posterEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
-    marginBottom: 3,
-  },
-  posterTitle: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 16,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 4,
-  },
-  posterSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 11,
-    lineHeight: 16,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 12,
-  },
-  posterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 12,
-  },
-  posterQrWrap: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    padding: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  permUrl: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9,
-    color: "#71717A",
-  },
-  posterMiniRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  miniBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    backgroundColor: "#FFFFFF",
-  },
-  miniBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  posterPrintBtn: {
-    flexDirection: "row",
+    width: 34,
+    height: 34,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 11,
-  },
-  posterPrintBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
-    letterSpacing: 0.6,
-  },
-  sectionLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 8,
   },
 });

@@ -10,22 +10,24 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { CalendarDays, Search, X } from "lucide-react-native";
+import { CalendarDays, IdCard, ReceiptText, Search, X } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   ownerCheckinRecordsResponseSchema,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   type OwnerCheckinRecord,
 } from "@sarai/shared";
-import { addDaysToIstDate } from "../lib/desk-helpers";
-import { useI18n } from "../lib/i18n";
-import { supabase } from "../lib/supabase";
-import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
+import { AddRoomsToGroupModal } from "./AddRoomsToGroupModal";
 import {
   EditCheckinRecordModal,
   type EditCheckinRecordInitial,
 } from "./EditCheckinRecordModal";
-import { AddRoomsToGroupModal } from "./AddRoomsToGroupModal";
+import { SaraiDateTimePickerModal } from "./SaraiDateTimePickerModal";
+import { StayBillModal } from "./StayBillModal";
+import { AlertBanner, Button, Card, Pill } from "./ui";
+import { addDaysToIstDate } from "../lib/desk-helpers";
+import { useI18n } from "../lib/i18n";
+import { supabase } from "../lib/supabase";
 
 type DatePreset = "all" | "today" | "7d" | "custom";
 
@@ -42,11 +44,11 @@ function formatRecordGuests(rec: OwnerCheckinRecord): string {
 }
 
 const ID_LABELS: Record<NonNullable<OwnerCheckinRecord["id_type"]>, string> = {
-  aadhaar: "AADHAAR",
-  passport: "PASSPORT",
-  driving_licence: "DRIVING LICENCE",
-  voter_id: "VOTER ID",
-  govt_id: "GOVT ID",
+  aadhaar: "Aadhaar",
+  passport: "Passport",
+  driving_licence: "Driving Licence",
+  voter_id: "Voter ID",
+  govt_id: "Govt ID",
 };
 
 export interface OwnerCheckinRecordsTabProps {
@@ -58,10 +60,11 @@ export function OwnerCheckinRecordsTab({
   hotelId,
   role = "owner",
 }: OwnerCheckinRecordsTabProps) {
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   const isOwner = role === "owner";
 
   const [editingRecord, setEditingRecord] = useState<EditCheckinRecordInitial | null>(null);
+  const [billStayId, setBillStayId] = useState<string | null>(null);
   const [addRoomTarget, setAddRoomTarget] = useState<{
     stay_id: string;
     room_id: string;
@@ -73,8 +76,6 @@ export function OwnerCheckinRecordsTab({
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
-
-  // Bordered CRED Calendar Date Picker Modal (Web + Android)
   const [pickerTarget, setPickerTarget] = useState<"from" | "to" | null>(null);
 
   const [records, setRecords] = useState<OwnerCheckinRecord[]>([]);
@@ -224,20 +225,35 @@ export function OwnerCheckinRecordsTab({
   const hasDateFilter = Boolean(fromDate || toDate);
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Search Bar */}
       <View style={styles.searchRow}>
-        <Search size={14} color={SARAI_COLORS.inkSecondary} />
+        <Search size={16} color={SARAI_V2_COLORS.inkMuted} />
         <TextInput
           value={search}
           onChangeText={setSearch}
           onSubmitEditing={() => void loadRecords({ q: search })}
-          placeholder={t("records.searchPlaceholder")}
-          placeholderTextColor="#A1A1AA"
-          style={styles.searchInput}
+          placeholder={
+            lang === "hi"
+              ? "मेहमान, फ़ोन या गाड़ी नंबर खोजें..."
+              : "Search guest, phone, vehicle..."
+          }
+          placeholderTextColor={SARAI_V2_COLORS.inkMuted}
+          style={[styles.searchInput, { fontFamily: fonts.medium }]}
           returnKeyType="search"
         />
-        <Pressable onPress={() => void loadRecords({ q: search })} style={styles.searchBtn}>
-          <Text style={styles.searchBtnText}>{t("common.go")}</Text>
+        <Pressable
+          onPress={() => void loadRecords({ q: search })}
+          style={styles.searchBtn}
+        >
+          <Text style={[styles.searchBtnText, { fontFamily: fonts.bold }]}>
+            {lang === "hi" ? "खोजें" : "Go"}
+          </Text>
         </Pressable>
       </View>
 
@@ -245,78 +261,89 @@ export function OwnerCheckinRecordsTab({
       <View style={styles.dateBar}>
         {(
           [
-            { id: "all", label: t("records.filterAll") },
-            { id: "today", label: t("records.filterToday") },
-            { id: "7d", label: t("records.filter7Days") },
-            { id: "custom", label: t("records.filterPickDate") },
+            { id: "all", label: lang === "hi" ? "सभी" : "All" },
+            { id: "today", label: lang === "hi" ? "आज" : "Today" },
+            { id: "7d", label: lang === "hi" ? "7 दिन" : "7 Days" },
+            { id: "custom", label: lang === "hi" ? "तारीख चुनें" : "Pick Date" },
           ] as const
-        ).map((pill) => {
-          const active = datePreset === pill.id;
-          return (
-            <Pressable
-              key={pill.id}
-              onPress={() => handleSelectPreset(pill.id)}
-              style={[styles.datePill, active && styles.datePillActive]}
-            >
-              {pill.id === "custom" ? (
-                <CalendarDays size={11} color={active ? "#FFFFFF" : SARAI_COLORS.inkPrimary} />
-              ) : null}
-              <Text style={[styles.datePillText, active && styles.datePillTextActive]}>
-                {pill.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        ).map((pill) => (
+          <Pill
+            key={pill.id}
+            label={pill.label}
+            size="md"
+            tone={datePreset === pill.id ? "dark" : "neutral"}
+            leftIcon={
+              pill.id === "custom" ? (
+                <CalendarDays
+                  size={12}
+                  color={datePreset === "custom" ? SARAI_V2_COLORS.white : SARAI_V2_COLORS.inkSecondary}
+                />
+              ) : undefined
+            }
+            onPress={() => handleSelectPreset(pill.id)}
+          />
+        ))}
       </View>
 
-      {/* Custom From / To Date Pickers (Bordered CRED Calendar on Web + Android) */}
       {datePreset === "custom" ? (
         <View style={styles.dateInputsRow}>
-          <View style={styles.dateInputWrap}>
-            <Text style={styles.k}>{t("records.fromDate")}</Text>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.metaLabel, { fontFamily: fonts.semibold }]}>From</Text>
             <Pressable
               onPress={() => setPickerTarget("from")}
-              style={styles.nativeDateBtn}
+              style={styles.dateBtn}
             >
-              <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
-              <Text style={styles.nativeDateText}>{fromDate || "YYYY-MM-DD"}</Text>
+              <CalendarDays size={14} color={SARAI_V2_COLORS.inkPrimary} />
+              <Text style={[styles.dateBtnText, { fontFamily: fonts.semibold }]}>
+                {fromDate || "YYYY-MM-DD"}
+              </Text>
             </Pressable>
           </View>
-
-          <View style={styles.dateInputWrap}>
-            <Text style={styles.k}>{t("records.toDate")}</Text>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.metaLabel, { fontFamily: fonts.semibold }]}>To</Text>
             <Pressable
               onPress={() => setPickerTarget("to")}
-              style={styles.nativeDateBtn}
+              style={styles.dateBtn}
             >
-              <CalendarDays size={12} color={SARAI_COLORS.inkPrimary} />
-              <Text style={styles.nativeDateText}>{toDate || "YYYY-MM-DD"}</Text>
+              <CalendarDays size={14} color={SARAI_V2_COLORS.inkPrimary} />
+              <Text style={[styles.dateBtnText, { fontFamily: fonts.semibold }]}>
+                {toDate || "YYYY-MM-DD"}
+              </Text>
             </Pressable>
           </View>
         </View>
       ) : null}
 
-      {/* Result Count + Clear Filter Row */}
       <View style={styles.summaryRow}>
-        <Text style={styles.summaryText}>
-          {t("records.countLabel", { count: records.length })}
+        <Text style={[styles.summaryText, { fontFamily: fonts.semibold }]}>
+          {records.length} {records.length === 1 ? "stay" : "stays"}
           {hasDateFilter ? ` · ${fromDate || "..."} → ${toDate || "..."}` : ""}
         </Text>
         {hasDateFilter ? (
           <Pressable onPress={() => handleSelectPreset("all")}>
-            <Text style={styles.clearLink}>{t("common.clear")}</Text>
+            <Text style={[styles.clearLink, { fontFamily: fonts.bold }]}>
+              {lang === "hi" ? "साफ़ करें" : "Clear"}
+            </Text>
           </Pressable>
         ) : null}
       </View>
 
-      {loading ? <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} /> : null}
-      {error ? <Text style={styles.err}>{error}</Text> : null}
+      {loading ? (
+        <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginVertical: 24 }} />
+      ) : null}
+      {error ? <AlertBanner tone="red" title={error} /> : null}
 
       {!loading && records.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>{t("records.emptyTitle")}</Text>
-          <Text style={styles.emptyBody}>{t("records.emptyBody")}</Text>
-        </View>
+        <Card>
+          <Text style={[styles.emptyTitle, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "कोई रिकॉर्ड नहीं मिला" : "No Check-In Records"}
+          </Text>
+          <Text style={[styles.emptyBody, { fontFamily: fonts.medium }]}>
+            {lang === "hi"
+              ? "चेक-इन होते ही मेहमानों का रिकॉर्ड यहाँ दिखेगा।"
+              : "Guest stays will appear here as soon as check-ins are logged."}
+          </Text>
+        </Card>
       ) : null}
 
       {records.map((rec) => {
@@ -326,19 +353,33 @@ export function OwnerCheckinRecordsTab({
         );
         const expanded = expandedStayId === rec.stay_id;
         const media = mediaByStay[rec.stay_id];
+
         return (
-          <View key={rec.stay_id} style={styles.card}>
+          <Card key={rec.stay_id}>
             <View style={styles.cardTopBar}>
               <View style={styles.cardTopLeft}>
                 <View style={styles.roomBadge}>
-                  <Text style={styles.roomBadgeText}>RM {rec.room_label}</Text>
+                  <Text style={[styles.roomBadgeText, { fontFamily: fonts.extrabold }]}>
+                    RM {rec.room_label}
+                  </Text>
                 </View>
-                <Text style={[styles.statusTag, rec.status === "active" && styles.statusActive]}>
-                  {rec.status === "active" ? t("records.inHouse") : t("records.checkedOut")}
-                </Text>
+                <Pill
+                  label={
+                    rec.status === "active"
+                      ? lang === "hi"
+                        ? "ठहरे हुए"
+                        : "In-House"
+                      : lang === "hi"
+                        ? "चेक आउट"
+                        : "Checked Out"
+                  }
+                  tone={rec.status === "active" ? "green" : "neutral"}
+                />
               </View>
               <View style={styles.cardTopActions}>
-                <Pressable
+                <Pill
+                  label={lang === "hi" ? "बदलें" : "Edit"}
+                  tone="neutral"
                   onPress={() =>
                     setEditingRecord({
                       stay_id: rec.stay_id,
@@ -363,12 +404,11 @@ export function OwnerCheckinRecordsTab({
                       additional_guests: coGuests,
                     })
                   }
-                  style={styles.editBtn}
-                >
-                  <Text style={styles.editBtnText}>{t("m6.editBtnShort")}</Text>
-                </Pressable>
+                />
                 {rec.status === "active" ? (
-                  <Pressable
+                  <Pill
+                    label="+ Room"
+                    tone="brand"
                     onPress={() =>
                       setAddRoomTarget({
                         stay_id: rec.stay_id,
@@ -377,45 +417,41 @@ export function OwnerCheckinRecordsTab({
                         guest_name: rec.guest_name,
                       })
                     }
-                    style={styles.addRoomShortBtn}
-                  >
-                    <Text style={styles.addRoomShortText}>{t("m6.addRoomShort")}</Text>
-                  </Pressable>
+                  />
                 ) : null}
               </View>
             </View>
 
-            <View style={styles.cardGuestBlock}>
-              <Text style={styles.guestName}>{rec.guest_name}</Text>
-              <Text style={styles.guestPhone}>
-                {rec.guest_phone_e164}
+            <View>
+              <Text style={[styles.guestName, { fontFamily: fonts.extrabold }]}>
+                {rec.guest_name}
+              </Text>
+              <Text style={[styles.guestPhone, { fontFamily: fonts.medium }]}>
+                {rec.guest_phone_e164} · {formatRecordGuests(rec)}
                 {(rec.group_rooms_count ?? 1) > 1
-                  ? ` · ${t("m6.groupBadge", { count: rec.group_rooms_count ?? 1 })}`
+                  ? ` · ${rec.group_rooms_count} Rooms`
                   : ""}
-                {coGuests.length > 0
-                  ? ` · ${t("m6.coGuestCount", { count: coGuests.length })}`
-                  : ""}
+                {coGuests.length > 0 ? ` · +${coGuests.length} ID` : ""}
               </Text>
             </View>
 
             <View style={styles.metaGrid}>
-              <Meta label={t("records.father")} value={rec.father_name ?? "—"} />
-              <Meta label={t("records.nationality")} value={rec.nationality ?? "Indian"} />
-              <Meta label={t("records.guests")} value={formatRecordGuests(rec)} mono />
-              <Meta label={t("records.comingFrom")} value={rec.coming_from ?? "—"} />
-              <Meta label={t("records.goingTo")} value={rec.going_to ?? "—"} />
-              <Meta label={t("records.vehicle")} value={rec.vehicle_number ?? t("records.noVehicle")} mono />
-              <Meta label={t("records.idType")} value={rec.id_type ? ID_LABELS[rec.id_type] : t("records.notAttached")} />
+              <Meta label="Coming From" value={rec.coming_from ?? "—"} />
+              <Meta label="Going To" value={rec.going_to ?? "—"} />
+              <Meta label="Vehicle" value={rec.vehicle_number ?? "None"} />
               <Meta
-                label={t("records.checkin")}
-                value={new Date(rec.checkin_datetime ?? rec.checked_in_at).toLocaleString("en-IN", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
-                mono
+                label="ID Type"
+                value={rec.id_type ? ID_LABELS[rec.id_type] : "Not attached"}
               />
               <Meta
-                label={t("records.checkout")}
+                label="Check-In"
+                value={new Date(rec.checkin_datetime ?? rec.checked_in_at).toLocaleString(
+                  "en-IN",
+                  { dateStyle: "medium", timeStyle: "short" },
+                )}
+              />
+              <Meta
+                label="Check-Out"
                 value={
                   rec.status === "checked_out" && rec.checked_out_at
                     ? new Date(rec.checked_out_at).toLocaleString("en-IN", {
@@ -429,82 +465,117 @@ export function OwnerCheckinRecordsTab({
                         })
                       : rec.planned_checkout_date
                 }
-                mono
               />
               {isOwner && rec.nightly_tariff !== null ? (
                 <Meta
-                  label={t("records.tariffAdv")}
+                  label="Rate / Advance"
                   value={`₹${rec.nightly_tariff} · Adv ₹${rec.advance_paid ?? 0}`}
-                  mono
                 />
               ) : null}
-              {isOwner && (rec.bill_adjustment_amount ?? 0) !== 0 ? (
-                <Meta
-                  label="ADJ / DISC"
-                  value={`${(rec.bill_adjustment_amount ?? 0) < 0 ? "−" : "+"}₹${Math.abs(rec.bill_adjustment_amount ?? 0)}${rec.bill_adjustment_reason ? ` (${rec.bill_adjustment_reason})` : ""}`}
-                  mono
-                />
-              ) : null}
-              <Meta label={t("records.loggedBy")} value={rec.checked_in_by_name} />
+              <Meta label="Logged By" value={rec.checked_in_by_name} />
             </View>
 
             {rec.staff_note ? (
               <View style={styles.noteBox}>
-                <Text style={styles.k}>{t("m6.staffNoteLabel")}</Text>
-                <Text style={styles.v}>{rec.staff_note}</Text>
-              </View>
-            ) : null}
-
-            {rec.guest_address ? (
-              <View style={{ marginBottom: 8 }}>
-                <Text style={styles.k}>{t("records.homeAddress")}</Text>
-                <Text style={styles.v}>{rec.guest_address}</Text>
-              </View>
-            ) : null}
-
-            {hasMedia ? (
-              <Pressable onPress={() => void handleToggleMedia(rec)} style={styles.mediaToggle}>
-                <Text style={styles.mediaToggleText}>
-                  {expanded ? t("records.hideMedia") : t("records.viewMedia")}
+                <Text style={[styles.metaLabel, { fontFamily: fonts.bold }]}>Staff Note</Text>
+                <Text style={[styles.metaValue, { fontFamily: fonts.medium }]}>
+                  {rec.staff_note}
                 </Text>
-              </Pressable>
+              </View>
             ) : null}
+
+            {/* Primary 2-Button Action Row: ID & Signature + View Bill */}
+            <View style={styles.actionsRow}>
+              <Button
+                label={
+                  hasMedia
+                    ? expanded
+                      ? lang === "hi"
+                        ? "ID छुपाएं"
+                        : "Hide ID"
+                      : lang === "hi"
+                        ? "ID और साइन"
+                        : "ID & Signature"
+                    : lang === "hi"
+                      ? "कोई ID नहीं"
+                      : "No ID Photo"
+                }
+                variant="soft"
+                size="sm"
+                disabled={!hasMedia}
+                style={{ flex: 1 }}
+                leftIcon={<IdCard size={14} color={SARAI_V2_COLORS.brandPrimary} />}
+                onPress={() => void handleToggleMedia(rec)}
+              />
+              <Button
+                label={lang === "hi" ? "बिल देखें" : "View Bill"}
+                variant="outline"
+                size="sm"
+                style={{ flex: 1 }}
+                leftIcon={<ReceiptText size={14} color={SARAI_V2_COLORS.inkPrimary} />}
+                onPress={() => setBillStayId(rec.stay_id)}
+              />
+            </View>
 
             {expanded && media ? (
               <View style={styles.mediaWrap}>
                 {media.loading ? (
-                  <ActivityIndicator size="small" color={SARAI_COLORS.inkPrimary} />
+                  <ActivityIndicator size="small" color={SARAI_V2_COLORS.brandPrimary} />
                 ) : (
-                  <View style={{ gap: 8 }}>
+                  <View style={{ gap: 10 }}>
                     {rec.id_front_path || rec.id_back_path || rec.signature_path ? (
                       <View style={styles.mediaRow}>
                         {rec.id_front_path ? (
-                          <Thumb label={t("records.idFront")} uri={media.front ?? null} onPress={() => media.front && setZoomUri(media.front)} />
+                          <Thumb
+                            label="ID Front"
+                            uri={media.front ?? null}
+                            onPress={() => media.front && setZoomUri(media.front)}
+                          />
                         ) : null}
                         {rec.id_back_path ? (
-                          <Thumb label={t("records.idBack")} uri={media.back ?? null} onPress={() => media.back && setZoomUri(media.back)} />
+                          <Thumb
+                            label="ID Back"
+                            uri={media.back ?? null}
+                            onPress={() => media.back && setZoomUri(media.back)}
+                          />
                         ) : null}
                         {rec.signature_path ? (
-                          <Thumb label={t("records.signature")} uri={media.sig ?? null} onPress={() => media.sig && setZoomUri(media.sig)} />
+                          <Thumb
+                            label="Signature"
+                            uri={media.sig ?? null}
+                            onPress={() => media.sig && setZoomUri(media.sig)}
+                          />
                         ) : null}
                       </View>
                     ) : null}
                     {coGuests.map((cg, idx) => {
                       const cm = media.co?.[idx];
                       return (
-                        <View key={`${cg.full_name}-${idx}`} style={{ borderTopWidth: 1, borderTopColor: "#E4E4E7", paddingTop: 6 }}>
-                          <Text style={[styles.k, { marginBottom: 4 }]}>
-                            #{idx + 2} · {cg.full_name.toUpperCase()} ({ID_LABELS[cg.id_type]})
+                        <View key={`${cg.full_name}-${idx}`} style={styles.coGuestBlock}>
+                          <Text style={[styles.metaLabel, { fontFamily: fonts.bold }]}>
+                            #{idx + 2} · {cg.full_name} ({ID_LABELS[cg.id_type]})
                           </Text>
                           <View style={styles.mediaRow}>
                             {cg.id_front_path ? (
-                              <Thumb label={t("records.idFront")} uri={cm?.front ?? null} onPress={() => cm?.front && setZoomUri(cm.front)} />
+                              <Thumb
+                                label="ID Front"
+                                uri={cm?.front ?? null}
+                                onPress={() => cm?.front && setZoomUri(cm.front)}
+                              />
                             ) : null}
                             {cg.id_back_path ? (
-                              <Thumb label={t("records.idBack")} uri={cm?.back ?? null} onPress={() => cm?.back && setZoomUri(cm.back)} />
+                              <Thumb
+                                label="ID Back"
+                                uri={cm?.back ?? null}
+                                onPress={() => cm?.back && setZoomUri(cm.back)}
+                              />
                             ) : null}
                             {cg.signature_path ? (
-                              <Thumb label={t("records.signature")} uri={cm?.sig ?? null} onPress={() => cm?.sig && setZoomUri(cm.sig)} />
+                              <Thumb
+                                label="Signature"
+                                uri={cm?.sig ?? null}
+                                onPress={() => cm?.sig && setZoomUri(cm.sig)}
+                              />
                             ) : null}
                           </View>
                         </View>
@@ -514,14 +585,14 @@ export function OwnerCheckinRecordsTab({
                 )}
               </View>
             ) : null}
-          </View>
+          </Card>
         );
       })}
 
       <SaraiDateTimePickerModal
         visible={pickerTarget !== null}
         mode="date"
-        title={pickerTarget === "from" ? t("records.fromDate") : t("records.toDate")}
+        title={pickerTarget === "from" ? "From Date" : "To Date"}
         value={pickerTarget === "from" ? fromDate || addDaysToIstDate(0) : toDate || addDaysToIstDate(0)}
         minDate={pickerTarget === "to" && fromDate ? fromDate : undefined}
         maxDate={pickerTarget === "from" && toDate ? toDate : undefined}
@@ -537,12 +608,19 @@ export function OwnerCheckinRecordsTab({
         onClose={() => setPickerTarget(null)}
       />
 
-      <Modal visible={Boolean(zoomUri)} transparent animationType="fade" onRequestClose={() => setZoomUri(null)}>
+      <Modal
+        visible={Boolean(zoomUri)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setZoomUri(null)}
+      >
         <View style={styles.zoomBackdrop}>
           <Pressable onPress={() => setZoomUri(null)} style={styles.zoomClose}>
             <X size={20} color="#FFFFFF" />
           </Pressable>
-          {zoomUri ? <Image source={{ uri: zoomUri }} style={styles.zoomImg} resizeMode="contain" /> : null}
+          {zoomUri ? (
+            <Image source={{ uri: zoomUri }} style={styles.zoomImg} resizeMode="contain" />
+          ) : null}
         </View>
       </Modal>
 
@@ -575,400 +653,200 @@ export function OwnerCheckinRecordsTab({
           await loadRecords();
         }}
       />
+
+      <StayBillModal
+        visible={Boolean(billStayId)}
+        hotelId={hotelId}
+        stayId={billStayId}
+        onClose={() => setBillStayId(null)}
+        onSaved={() => loadRecords()}
+      />
     </ScrollView>
   );
 }
 
-function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Meta({ label, value }: { label: string; value: string }) {
+  const { fonts } = useI18n();
   return (
     <View style={styles.metaItem}>
-      <Text style={styles.k}>{label}</Text>
-      <Text style={[styles.v, mono && styles.vMono]} numberOfLines={2}>
+      <Text style={[styles.metaLabel, { fontFamily: fonts.semibold }]}>{label}</Text>
+      <Text style={[styles.metaValue, { fontFamily: fonts.bold }]} numberOfLines={2}>
         {value}
       </Text>
     </View>
   );
 }
 
-function Thumb({ label, uri, onPress }: { label: string; uri: string | null; onPress: () => void }) {
+function Thumb({
+  label,
+  uri,
+  onPress,
+}: {
+  label: string;
+  uri: string | null;
+  onPress: () => void;
+}) {
+  const { fonts } = useI18n();
   return (
     <Pressable onPress={onPress} style={styles.thumb}>
       {uri ? (
         <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
       ) : (
         <View style={styles.thumbMissing}>
-          <Text style={styles.thumbMissingText}>N/A</Text>
+          <Text style={[styles.thumbMissingText, { fontFamily: fonts.bold }]}>N/A</Text>
         </View>
       )}
-      <Text style={styles.thumbLabel}>{label}</Text>
+      <Text style={[styles.thumbLabel, { fontFamily: fonts.semibold }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF" },
+  root: { flex: 1, backgroundColor: SARAI_V2_COLORS.canvas },
+  content: { padding: 16, gap: 10, paddingBottom: 32 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    backgroundColor: SARAI_V2_COLORS.surface,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    paddingLeft: 10,
-    marginBottom: 10,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    paddingLeft: 12,
+    paddingRight: 5,
+    height: 44,
   },
   searchInput: {
     flex: 1,
-    paddingVertical: 10,
-    fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
+    paddingVertical: 0,
   },
   searchBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingHorizontal: 12,
+    height: 34,
+    justifyContent: "center",
   },
-  searchBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
-  },
-  dateBar: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 10,
-  },
-  datePill: {
+  searchBtnText: { fontSize: 12, color: SARAI_V2_COLORS.white },
+  dateBar: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  dateInputsRow: { flexDirection: "row", gap: 10 },
+  dateBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 7,
+    backgroundColor: SARAI_V2_COLORS.surface,
     borderWidth: 1,
-    borderColor: "#D4D4D8",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingHorizontal: 12,
+    height: 42,
   },
-  datePillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  datePillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9.5,
-    letterSpacing: 0.6,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  datePillTextActive: {
-    color: "#FFFFFF",
-  },
-  dateInputsRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 10,
-    width: "100%",
-  },
-  dateInputWrap: {
-    flex: 1,
-    minWidth: 0,
-    overflow: "hidden",
-  },
-  nativeDateBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 10,
-    height: 36,
-    backgroundColor: "#FFFFFF",
-  },
-  nativeDateText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
-  },
+  dateBtnText: { fontSize: 13, color: SARAI_V2_COLORS.inkPrimary },
   summaryRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    paddingHorizontal: 2,
   },
-  summaryText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  clearLink: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.crimsonAccent,
-    textDecorationLine: "underline",
-  },
-  err: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.crimsonAccent,
-    marginBottom: 12,
-  },
-  emptyBox: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    padding: 20,
-    alignItems: "center",
-  },
-  emptyTitle: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 4,
-  },
+  summaryText: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary },
+  clearLink: { fontSize: 12, color: SARAI_V2_COLORS.brandPrimary },
+  emptyTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary, textAlign: "center" },
   emptyBody: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkSecondary,
     textAlign: "center",
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    padding: 12,
-    marginBottom: 12,
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+    marginTop: -4,
   },
   cardTopBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 8,
+    gap: 8,
   },
-  cardTopLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  cardTopActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  cardGuestBlock: {
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-    paddingBottom: 8,
-    marginBottom: 10,
-  },
+  cardTopLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
+  cardTopActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   roomBadge: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  roomBadgeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: "#FFFFFF",
-  },
-  guestName: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 15,
-    lineHeight: 20,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 2,
-  },
-  guestPhone: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  statusTag: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkSecondary,
-    borderWidth: 1,
-    borderColor: "#D4D4D8",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  statusActive: {
-    color: SARAI_COLORS.emeraldAccent,
-    borderColor: SARAI_COLORS.emeraldAccent,
-  },
-  metaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  metaItem: { width: "47%" },
-  k: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    letterSpacing: 0.9,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 1,
-  },
-  v: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 11.5,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  vMono: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10.5 },
-  mediaToggle: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 9,
-    alignItems: "center",
-    backgroundColor: "#FAFAFA",
-  },
-  mediaToggleText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  mediaWrap: { marginTop: 10 },
-  mediaRow: { flexDirection: "row", gap: 8 },
-  thumb: { flex: 1, borderWidth: 1, borderColor: SARAI_COLORS.canvasDark },
-  thumbImg: { width: "100%", height: 74, backgroundColor: "#F4F4F5" },
-  thumbMissing: {
-    width: "100%",
-    height: 74,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F4F4F5",
-  },
-  thumbMissingText: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, color: "#71717A" },
-  thumbLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8,
-    textAlign: "center",
+    backgroundColor: SARAI_V2_COLORS.inkPrimary,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    color: SARAI_COLORS.inkPrimary,
+    borderRadius: SARAI_V2_RADIUS.sm,
   },
-  calBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(10,10,10,0.75)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  calSheet: {
-    width: "100%",
-    maxWidth: 340,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  calHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  calTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 1.2,
-    color: "#FFFFFF",
-  },
-  calCloseBtn: { padding: 4 },
-  calNav: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-  },
-  calNavBtn: { padding: 6, borderWidth: 1, borderColor: "#D4D4D8" },
-  calMonth: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  calWeekRow: {
-    flexDirection: "row",
-    paddingHorizontal: 10,
-    paddingTop: 8,
-  },
-  calWeekLabel: {
-    width: "14.28%",
-    textAlign: "center",
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  calGrid: {
+  roomBadgeText: { fontSize: 11.5, color: SARAI_V2_COLORS.white },
+  guestName: { fontSize: 16.5, color: SARAI_V2_COLORS.inkPrimary },
+  guestPhone: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 2 },
+  metaGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
+    rowGap: 8,
+    columnGap: 10,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    borderRadius: SARAI_V2_RADIUS.md,
     padding: 10,
   },
-  calCellEmpty: { width: "14.28%", height: 38 },
-  calCell: {
-    width: "14.28%",
-    height: 38,
+  metaItem: { width: "47.5%", gap: 1 },
+  metaLabel: { fontSize: 10.5, color: SARAI_V2_COLORS.inkSecondary },
+  metaValue: { fontSize: 12.5, color: SARAI_V2_COLORS.inkPrimary },
+  noteBox: {
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
+    padding: 10,
+    gap: 2,
+  },
+  actionsRow: { flexDirection: "row", gap: 8 },
+  mediaWrap: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+  },
+  mediaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  coGuestBlock: {
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+    paddingTop: 8,
+    gap: 6,
+  },
+  thumb: {
+    width: 92,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    overflow: "hidden",
+    backgroundColor: SARAI_V2_COLORS.subtle,
+  },
+  thumbImg: { width: "100%", height: 64 },
+  thumbMissing: {
+    width: "100%",
+    height: 64,
     alignItems: "center",
     justifyContent: "center",
   },
-  calCellSelected: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
-  calCellText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  calCellTextSelected: {
-    color: "#FFFFFF",
+  thumbMissingText: { fontSize: 11, color: SARAI_V2_COLORS.inkMuted },
+  thumbLabel: {
+    fontSize: 10,
+    color: SARAI_V2_COLORS.inkSecondary,
+    textAlign: "center",
+    paddingVertical: 4,
   },
   zoomBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.92)",
+    backgroundColor: "rgba(15,23,42,0.92)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
   },
   zoomClose: {
     position: "absolute",
-    top: 40,
+    top: 48,
     right: 20,
-    borderWidth: 1,
-    borderColor: "#FFFFFF",
-    padding: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
     zIndex: 10,
   },
-  zoomImg: { width: "100%", height: "75%" },
-  editBtn: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  editBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  addRoomShortBtn: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-  },
-  addRoomShortText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 8.5,
-    color: "#FFFFFF",
-  },
-  noteBox: {
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
-    padding: 8,
-    marginBottom: 8,
-  },
+  zoomImg: { width: "100%", height: "80%" },
 });

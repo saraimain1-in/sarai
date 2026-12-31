@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, Copy, KeyRound, Share2, Trash2 } from "lucide-react-native";
+import { Copy, KeyRound, Share2, Trash2 } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   normalizeIndianPhoneE164,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
 } from "@sarai/shared";
+import {
+  AlertBanner,
+  AppHeader,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+  SegmentedControl,
+} from "../../../components/ui";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
@@ -31,29 +32,23 @@ interface MemberRow {
 }
 
 function generateRandomPin(): string {
-  const n = Math.floor(1000 + Math.random() * 9000);
-  return String(n);
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 export default function StaffSettingsScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { activeHotelId, activeHotel } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
 
   const handleBack = () => {
     if (from === "home") {
-      if (router.canGoBack()) {
-        router.back();
-      }
+      if (router.canGoBack()) router.back();
       router.navigate("/(owner)/home");
       return;
     }
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(owner)/settings");
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/(owner)/settings");
   };
 
   const [members, setMembers] = useState<MemberRow[]>([]);
@@ -68,6 +63,7 @@ export default function StaffSettingsScreen() {
     phone: string | null;
   } | null>(null);
   const [pinDraft, setPinDraft] = useState<string>(() => generateRandomPin());
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -93,7 +89,7 @@ export default function StaffSettingsScreen() {
     try {
       phoneE164 = normalizeIndianPhoneE164(phone);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Invalid +91 mobile number");
+      setErr(e instanceof Error ? e.message : "Enter a valid 10-digit mobile number.");
       return;
     }
 
@@ -104,60 +100,61 @@ export default function StaffSettingsScreen() {
       return;
     }
 
-    const { data: inviteData, error } = await supabase.rpc("manage_hotel_membership", {
-      p_hotel_id: activeHotelId,
-      p_action: "invite",
-      p_role: role,
-      p_phone_e164: phoneE164,
-      p_display_name: displayName,
-    });
-    if (error) {
-      setErr(error.message);
-      return;
-    }
-
-    const membershipId = (inviteData as unknown as { membership_id?: string })?.membership_id;
-    // 1-step Kitchen & Front Desk setup: auto-generate 15-min pairing code + daily PIN immediately!
-    if (role !== "owner" && membershipId) {
-      const [pairRes, pinRes] = await Promise.all([
-        supabase.rpc("create_device_pairing_code", {
-          p_hotel_id: activeHotelId,
-          p_membership_id: membershipId,
-        }),
-        supabase.rpc("set_staff_daily_pin", {
-          p_hotel_id: activeHotelId,
-          p_membership_id: membershipId,
-          p_pin: cleanPin,
-        }),
-      ]);
-      if (pairRes.error || pinRes.error || !pairRes.data) {
-        setErr(pairRes.error?.message ?? pinRes.error?.message ?? "Added staff, tap key icon to generate pairing code.");
-      } else {
-        const code = (pairRes.data as unknown as { pairing_code: string }).pairing_code;
-        setIssuedCode({
-          memberName: displayName,
-          role,
-          code,
-          pin: cleanPin,
-          phone: phoneE164,
-        });
-        setPinDraft(generateRandomPin());
-        setMsg(`Ready! Share the code & PIN below with ${displayName}.`);
+    setSaving(true);
+    try {
+      const { data: inviteData, error } = await supabase.rpc("manage_hotel_membership", {
+        p_hotel_id: activeHotelId,
+        p_action: "invite",
+        p_role: role,
+        p_phone_e164: phoneE164,
+        p_display_name: displayName,
+      });
+      if (error) {
+        setErr(error.message);
+        return;
       }
-    } else {
-      setMsg(`Added ${role.replace("_", " ")} (${phoneE164}). Phone auto-whitelisted.`);
-    }
 
-    setName("");
-    setPhone("");
-    await loadMembers();
+      const membershipId = (inviteData as unknown as { membership_id?: string })?.membership_id;
+      if (role !== "owner" && membershipId) {
+        const [pairRes, pinRes] = await Promise.all([
+          supabase.rpc("create_device_pairing_code", {
+            p_hotel_id: activeHotelId,
+            p_membership_id: membershipId,
+          }),
+          supabase.rpc("set_staff_daily_pin", {
+            p_hotel_id: activeHotelId,
+            p_membership_id: membershipId,
+            p_pin: cleanPin,
+          }),
+        ]);
+        if (pairRes.error || pinRes.error || !pairRes.data) {
+          setErr(
+            pairRes.error?.message ??
+              pinRes.error?.message ??
+              "Added staff — tap the key icon below to generate an invite code.",
+          );
+        } else {
+          const code = (pairRes.data as unknown as { pairing_code: string }).pairing_code;
+          setIssuedCode({ memberName: displayName, role, code, pin: cleanPin, phone: phoneE164 });
+          setPinDraft(generateRandomPin());
+          setMsg(`Ready! Share the 6-digit code & PIN with ${displayName}.`);
+        }
+      } else {
+        setMsg(`Added Co-Owner (${phoneE164}). Their phone is auto-whitelisted.`);
+      }
+
+      setName("");
+      setPhone("");
+      await loadMembers();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleGenerateCodeAndPin = async (m: MemberRow) => {
     if (!activeHotelId) return;
     setErr(null);
     setMsg(null);
-
     const cleanPin = pinDraft.replace(/\D/g, "").slice(0, 4);
     if (cleanPin.length !== 4) {
       setErr("Enter a 4-digit daily PIN before generating.");
@@ -169,7 +166,7 @@ export default function StaffSettingsScreen() {
       p_membership_id: m.id,
     });
     if (pairRes.error || !pairRes.data) {
-      setErr(pairRes.error?.message ?? "Failed to create pairing code");
+      setErr(pairRes.error?.message ?? "Failed to create invite code");
       return;
     }
 
@@ -192,7 +189,7 @@ export default function StaffSettingsScreen() {
       phone: m.staff_phone_e164 ?? m.invited_phone_e164,
     });
     setPinDraft(generateRandomPin());
-    setMsg("15-min pairing code & 4-digit PIN generated.");
+    setMsg("15-min invite code & 4-digit PIN generated.");
   };
 
   const handleRevoke = async (m: MemberRow) => {
@@ -202,331 +199,195 @@ export default function StaffSettingsScreen() {
       p_action: "revoke",
       p_membership_id: m.id,
     });
-    setMsg(error ? error.message : `Revoked ${m.display_name || m.role}.`);
+    setMsg(error ? error.message : `Removed ${m.display_name || m.role}.`);
     await loadMembers();
   };
 
+  const shareOnWhatsApp = () => {
+    if (!issuedCode) return;
+    const text = `Join ${activeHotel?.hotel_name ?? "our hotel"} on Sarai Desk as ${issuedCode.role.replace("_", " ")}.\n\nInvite Code (valid 15 min): ${issuedCode.code}\nShared Phone PIN: ${issuedCode.pin}\n\nOpen Sarai Desk → Login with your Mobile OTP → Tap "Join Hotel With Invite Code".`;
+    const num = issuedCode.phone?.replace(/\D/g, "") ?? "";
+    const url = num ? `https://wa.me/${num}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    void Linking.openURL(url);
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <View style={styles.darkStage}>
-        <Pressable onPress={handleBack} style={styles.backBtn}>
-          <ArrowLeft size={18} color="#FFFFFF" />
-        </Pressable>
-        <Text style={styles.eyebrow}>{t("staff.eyebrow")}</Text>
-        <Text style={styles.title}>{t("staff.title")}</Text>
-      </View>
+    <ScreenShell
+      header={
+        <AppHeader
+          title={lang === "hi" ? "स्टाफ और इनवाइट कोड" : "Staff & Invite Codes"}
+          subtitle={activeHotel?.hotel_name ?? "Sarai Hotel"}
+          onBack={handleBack}
+        />
+      }
+    >
+      <AlertBanner
+        tone="blue"
+        title="One simple login for everyone"
+        subtitle="Staff log in with their own mobile OTP, then join using the 6-digit invite code (or pair a shared reception/kitchen phone with Code + 4-digit PIN)."
+      />
 
-      <ScrollView style={styles.lightSheet} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        {/* INVITE FORM */}
-        <View style={styles.box}>
-          <Text style={styles.boxEyebrow}>{t("staff.inviteTitle")}</Text>
-          <View style={styles.roleRow}>
-            {(["front_desk", "kitchen", "owner"] as const).map((r) => (
-              <Pressable
-                key={r}
-                onPress={() => setRole(r)}
-                style={[styles.rolePill, role === r && styles.rolePillActive]}
-              >
-                <Text
-                  style={[
-                    styles.rolePillText,
-                    role === r && styles.rolePillTextActive,
-                  ]}
-                >
-                  {r.replace("_", " ").toUpperCase()}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+      {err ? <AlertBanner tone="red" title={err} onPress={() => setErr(null)} /> : null}
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
 
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Name (e.g. Ravi Reception)"
-            placeholderTextColor="#A1A1AA"
-          />
-          <TextInput
-            style={styles.inputMono}
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="+91 98XXXXXXXX"
-            placeholderTextColor="#A1A1AA"
-            keyboardType="phone-pad"
-          />
-          <Pressable onPress={() => void handleInvite()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>
-              {role === "owner" ? t("staff.addMemberBtn") : "ADD & GET PAIRING CODE →"}
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* ISSUED CODE BANNER */}
-        {issuedCode ? (
-          <View style={styles.issuedBox}>
-            <Text style={styles.issuedEyebrow}>
-              PAIRING CREDENTIALS · {issuedCode.memberName.toUpperCase()} ({issuedCode.role.replace("_", " ").toUpperCase()} · 15 MIN)
-            </Text>
-            <Text style={styles.issuedCode}>
-              CODE: {issuedCode.code}  ·  PIN: {issuedCode.pin}
-            </Text>
-            <Text style={{ fontFamily: "PlusJakartaSans_500Medium", fontSize: 11, color: "#52525B", marginTop: 6 }}>
-              1. Open Sarai Desk on their phone → tap Pair Staff Device.{"\n"}
-              2. Enter Code {issuedCode.code}, then set daily PIN {issuedCode.pin}.
-            </Text>
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-              <Pressable
-                onPress={async () => {
-                  await Clipboard.setStringAsync(
-                    `Sarai Desk (${activeHotel?.hotel_name ?? "Hotel"}) — Code: ${issuedCode.code}, Daily PIN: ${issuedCode.pin} (valid 15 min)`,
-                  );
-                  setMsg("Copied pairing message.");
-                }}
-                style={styles.issuedBtn}
-              >
-                <Copy size={12} color="#0D0D0D" />
-                <Text style={styles.issuedBtnText}>COPY</Text>
-              </Pressable>
-              {issuedCode.phone ? (
-                <Pressable
-                  onPress={() => {
-                    const digits = issuedCode.phone!.replace(/\D/g, "");
-                    const text = encodeURIComponent(
-                      `Sarai Desk (${activeHotel?.hotel_name ?? "Hotel"}) pairing code: ${issuedCode.code} (valid 15 min). Your 4-digit daily PIN: ${issuedCode.pin}`,
-                    );
-                    void Linking.openURL(`https://wa.me/${digits}?text=${text}`);
-                  }}
-                  style={styles.issuedBtn}
-                >
-                  <Share2 size={12} color="#0D0D0D" />
-                  <Text style={styles.issuedBtnText}>WHATSAPP</Text>
-                </Pressable>
-              ) : null}
+      {issuedCode ? (
+        <Card tone="green">
+          <Text style={[styles.codeEyebrow, { fontFamily: fonts.bold }]}>
+            INVITE CODE READY · {issuedCode.memberName.toUpperCase()}
+          </Text>
+          <View style={styles.issuedRow}>
+            <View style={styles.issuedBox}>
+              <Text style={[styles.issuedLbl, { fontFamily: fonts.semibold }]}>6-Digit Code</Text>
+              <Text style={[styles.issuedVal, { fontFamily: fonts.extrabold }]}>
+                {issuedCode.code}
+              </Text>
+            </View>
+            <View style={styles.issuedBox}>
+              <Text style={[styles.issuedLbl, { fontFamily: fonts.semibold }]}>4-Digit PIN</Text>
+              <Text style={[styles.issuedVal, { fontFamily: fonts.extrabold }]}>
+                {issuedCode.pin}
+              </Text>
             </View>
           </View>
-        ) : null}
+          <View style={styles.twoCol}>
+            <Button
+              label="Copy"
+              variant="outline"
+              size="sm"
+              style={{ flex: 1 }}
+              leftIcon={<Copy size={14} color={SARAI_V2_COLORS.inkPrimary} />}
+              onPress={async () => {
+                await Clipboard.setStringAsync(`Code: ${issuedCode.code} | PIN: ${issuedCode.pin}`);
+                setMsg("Copied code & PIN.");
+              }}
+            />
+            <Button
+              label="Share on WhatsApp"
+              variant="green"
+              size="sm"
+              style={{ flex: 1 }}
+              leftIcon={<Share2 size={14} color={SARAI_V2_COLORS.white} />}
+              onPress={shareOnWhatsApp}
+            />
+          </View>
+        </Card>
+      ) : null}
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          <Text style={styles.boxEyebrow}>{t("staff.defaultPinLabel")}</Text>
-          <TextInput
-            style={styles.pinSmallInput}
+      <Card>
+        <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+          {lang === "hi" ? "नया स्टाफ जोड़ें" : "Add Staff Member"}
+        </Text>
+        <SegmentedControl
+          options={[
+            { value: "kitchen", label: "Kitchen" },
+            { value: "front_desk", label: "Front Desk" },
+            { value: "owner", label: "Co-Owner" },
+          ]}
+          value={role}
+          onChange={setRole}
+        />
+        <Input label="Staff Name" value={name} onChangeText={setName} placeholder="e.g. Ankit / Chef Ramesh" />
+        <Input
+          label="Mobile Number"
+          prefix="+91"
+          value={phone}
+          onChangeText={(v) => setPhone(v.replace(/\D/g, "").slice(0, 10))}
+          keyboardType="phone-pad"
+          placeholder="9876543210"
+        />
+        {role !== "owner" ? (
+          <Input
+            label="4-Digit Shared Phone PIN"
             value={pinDraft}
-            onChangeText={(t) => setPinDraft(t.replace(/\D/g, "").slice(0, 4))}
+            onChangeText={(v) => setPinDraft(v.replace(/\D/g, "").slice(0, 4))}
             keyboardType="number-pad"
-            maxLength={4}
+            hint="Optional for personal phones"
           />
-        </View>
+        ) : null}
+        <Button
+          label={role === "owner" ? "Add Co-Owner" : "Add Staff & Create Code"}
+          variant="primary"
+          size="md"
+          loading={saving}
+          onPress={() => void handleInvite()}
+        />
+      </Card>
 
-        {err ? <Text style={styles.errText}>{err}</Text> : null}
-        {msg ? <Text style={styles.okText}>{msg}</Text> : null}
-
-        {members.map((m) => (
-          <View key={m.id} style={styles.memberCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.memberName}>
-                {m.display_name || m.role.replace("_", " ")}
-              </Text>
-              <Text style={styles.memberMeta}>
-                {m.role.replace("_", " ").toUpperCase()} · {m.status.toUpperCase()} ·{" "}
-                {m.staff_phone_e164 ?? m.invited_phone_e164 ?? "—"}
+      <Card>
+        <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+          Team ({members.filter((m) => m.status !== "revoked").length})
+        </Text>
+        {members.map((m, idx) => (
+          <View
+            key={m.id}
+            style={[styles.memberRow, idx > 0 && styles.memberDivider]}
+          >
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={styles.memberTop}>
+                <Text style={[styles.memberName, { fontFamily: fonts.bold }]} numberOfLines={1}>
+                  {m.display_name || m.role.replace("_", " ")}
+                </Text>
+                <Pill
+                  label={m.status}
+                  tone={m.status === "active" ? "green" : m.status === "invited" ? "amber" : "red"}
+                  size="sm"
+                />
+              </View>
+              <Text style={[styles.memberMeta, { fontFamily: fonts.medium }]}>
+                {m.role.replace("_", " ")} · {m.staff_phone_e164 ?? m.invited_phone_e164 ?? "No phone"}
               </Text>
             </View>
             {m.status !== "revoked" && m.role !== "owner" ? (
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <Pressable
-                  onPress={() => void handleGenerateCodeAndPin(m)}
-                  style={styles.iconAction}
-                >
-                  <KeyRound size={14} color="#FFFFFF" />
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleRevoke(m)}
-                  style={styles.revokeAction}
-                >
-                  <Trash2 size={14} color={SARAI_COLORS.crimsonBg} />
-                </Pressable>
-              </View>
+              <Pressable
+                onPress={() => void handleGenerateCodeAndPin(m)}
+                style={styles.iconBtn}
+                accessibilityLabel="Generate new invite code"
+              >
+                <KeyRound size={15} color={SARAI_V2_COLORS.brandPrimary} />
+              </Pressable>
+            ) : null}
+            {m.status !== "revoked" ? (
+              <Pressable
+                onPress={() => void handleRevoke(m)}
+                style={[styles.iconBtn, { backgroundColor: SARAI_V2_COLORS.redSoft }]}
+                accessibilityLabel="Remove staff member"
+              >
+                <Trash2 size={15} color={SARAI_V2_COLORS.red} />
+              </Pressable>
             ) : null}
           </View>
         ))}
-      </ScrollView>
-    </SafeAreaView>
+      </Card>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
+  sectionTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
+  codeEyebrow: { fontSize: 11, color: SARAI_V2_COLORS.green },
+  issuedRow: { flexDirection: "row", gap: 10 },
+  issuedBox: {
+    flex: 1,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingVertical: 10,
+    alignItems: "center",
+    gap: 2,
+  },
+  issuedLbl: { fontSize: 11, color: SARAI_V2_COLORS.inkSecondary },
+  issuedVal: { fontSize: 22, letterSpacing: 2, color: SARAI_V2_COLORS.inkPrimary },
+  twoCol: { flexDirection: "row", gap: 8 },
+  memberRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+  memberDivider: { borderTopWidth: 1, borderTopColor: SARAI_V2_COLORS.borderSubtle },
+  memberTop: { flexDirection: "row", alignItems: "center", gap: 6 },
+  memberName: { fontSize: 13.5, color: SARAI_V2_COLORS.inkPrimary, flexShrink: 1 },
+  memberMeta: { fontSize: 11.5, color: SARAI_V2_COLORS.inkSecondary },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
-  },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.5,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF" },
-  box: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    padding: 14,
-    marginBottom: 14,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  boxEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.3,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 8,
-  },
-  roleRow: { flexDirection: "row", gap: 6, marginBottom: 10 },
-  rolePill: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingVertical: 7,
-    alignItems: "center",
-  },
-  rolePillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  rolePillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  rolePillTextActive: { color: "#FFFFFF" },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 8,
-  },
-  inputMono: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 10,
-    fontVariant: ["tabular-nums"],
-  },
-  primaryBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  primaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: "#FFFFFF",
-  },
-  issuedBox: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    padding: 14,
-    marginBottom: 14,
-  },
-  issuedEyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    letterSpacing: 1.3,
-    color: SARAI_COLORS.amberAccent,
-    marginBottom: 6,
-  },
-  issuedCode: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 16,
-    color: "#FFFFFF",
-    fontVariant: ["tabular-nums"],
-  },
-  issuedBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  issuedBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  pinSmallInput: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    width: 68,
-    textAlign: "center",
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  errText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.crimsonBg,
-    marginBottom: 8,
-  },
-  okText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: "#166534",
-    marginBottom: 8,
-  },
-  memberCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-    paddingVertical: 12,
-  },
-  memberName: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  memberMeta: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-    fontVariant: ["tabular-nums"],
-  },
-  iconAction: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    padding: 9,
-  },
-  revokeAction: {
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    padding: 9,
   },
 });

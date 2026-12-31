@@ -1,48 +1,43 @@
 import { Tabs } from "expo-router";
-import { ChefHat, PackageCheck } from "lucide-react-native";
-import { SARAI_COLORS } from "@sarai/shared";
+import { ChefHat, UtensilsCrossed } from "lucide-react-native";
+import { SARAI_V2_COLORS } from "@sarai/shared";
 import { useI18n } from "../../lib/i18n";
 
 export default function KitchenTabsLayout() {
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: SARAI_COLORS.canvasDark,
+          backgroundColor: SARAI_V2_COLORS.surface,
           borderTopWidth: 1,
-          borderTopColor: SARAI_COLORS.hairlineDark,
-          height: 72,
-          paddingBottom: 6,
-          paddingTop: 4,
+          borderTopColor: SARAI_V2_COLORS.borderSubtle,
+          height: 68,
+          paddingBottom: 8,
+          paddingTop: 6,
         },
-        tabBarItemStyle: { paddingVertical: 2 },
-        tabBarIconStyle: { marginBottom: 0 },
-        tabBarActiveTintColor: "#FFFFFF",
-        tabBarInactiveTintColor: "#71717A",
+        tabBarActiveTintColor: SARAI_V2_COLORS.brandPrimary,
+        tabBarInactiveTintColor: SARAI_V2_COLORS.inkSecondary,
         tabBarLabelStyle: {
-          fontFamily: "JetBrainsMono_700Bold",
-          fontSize: 10,
-          letterSpacing: 1,
-          lineHeight: 14,
-          marginTop: 0,
-          marginBottom: 2,
+          fontFamily: fonts.bold,
+          fontSize: 11,
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="kds"
         options={{
-          title: t("tab.kds"),
-          tabBarIcon: ({ color }) => <ChefHat size={18} color={color} />,
+          title: lang === "hi" ? "ऑर्डर" : "Orders",
+          tabBarIcon: ({ color }) => <ChefHat size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
-          title: t("tab.stock"),
-          tabBarIcon: ({ color }) => <PackageCheck size={18} color={color} />,
+          title: lang === "hi" ? "मेन्यू" : "Menu",
+          tabBarIcon: ({ color }) => <UtensilsCrossed size={20} color={color} strokeWidth={2.2} />,
         }}
       />
     </Tabs>

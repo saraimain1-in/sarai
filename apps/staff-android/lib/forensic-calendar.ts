@@ -162,6 +162,12 @@ export function formatFinancialDiffChips(payload: Record<string, unknown>): stri
       `Checkout: ${payload.old_planned_checkout_date} → ${payload.new_planned_checkout_date}`,
     );
   }
+  if (typeof payload.short_collected_amount === "number" && payload.short_collected_amount > 0) {
+    chips.push(`Short-Collected: ${formatInrShort(payload.short_collected_amount)}`);
+  }
+  if (typeof payload.bill_number === "string" && payload.bill_number.trim()) {
+    chips.push(`Bill: ${payload.bill_number.trim()}`);
+  }
   if (typeof payload.reason === "string" && payload.reason.trim()) {
     chips.push(`Reason: ${payload.reason.trim()}`);
   }
@@ -192,6 +198,11 @@ export function getAlertTypeMeta(alertType: string): {
       return {
         title: "Tariff or Advance Reduced",
         explanation: "Logged stay financials were lowered after initial check-in.",
+      };
+    case "short_collected_bill":
+      return {
+        title: "Short-Collected Bill",
+        explanation: "Paid amount recorded at checkout was lower than the bill balance due.",
       };
     case "return_code_redeemed":
       return {

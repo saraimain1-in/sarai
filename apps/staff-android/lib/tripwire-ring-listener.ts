@@ -1,9 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useRouter } from "expo-router";
-import { startAlarm } from "../modules/sarai-alarm";
-import { buildIncomingRingHref } from "./alarm-payload";
 import { reconcileNewAlertIds } from "./alert-reconcile";
-import { getAlertTypeMeta } from "./forensic-calendar";
 import { createUniqueRealtimeChannelName } from "./realtime";
 import { supabase } from "./supabase";
 
@@ -18,10 +14,11 @@ interface RealtimeAlertRow {
 }
 
 /**
- * Listens for open Crimson anti-pilferage alerts strictly on Owner sessions
- * via BOTH Supabase Realtime (INSERT + UPDATE with REPLICA IDENTITY FULL)
- * AND snapshot reconciliation on focus / reconnect / poll.
- * Strictly deduplicates per alert.id.
+ * Subscribes to Owner Tier 3 audit / anti-pilferage alert updates via Supabase Realtime.
+ *
+ * v2 Rule (locked after Ankit pilot feedback):
+ * Tier 3 Owner audit & unresolved_overstay flags NEVER hijack the phone with a loud
+ * full-screen siren — they refresh Home badges, Notification feed, and Calendar Log only.
  */
 export function useOwnerTripwireAlarm(input: {
   hotelId: string | null;
@@ -29,25 +26,25 @@ export function useOwnerTripwireAlarm(input: {
   roomLabelsById?: Record<string, string>;
   alertsSnapshot?: ReadonlyArray<Omit<RealtimeAlertRow, "hotel_id">> | null;
   onReconnect?: () => void;
+  onAlertReceived?: (alertId: string) => void;
 }) {
-  const router = useRouter();
   const seenIdsRef = useRef<Set<string>>(new Set());
   const hydratedRef = useRef(false);
   const enabledRef = useRef(input.enabled);
-  const labelsRef = useRef(input.roomLabelsById ?? {});
   const onReconnectRef = useRef(input.onReconnect);
+  const onAlertReceivedRef = useRef(input.onAlertReceived);
 
   useEffect(() => {
     enabledRef.current = input.enabled;
   }, [input.enabled]);
 
   useEffect(() => {
-    labelsRef.current = input.roomLabelsById ?? {};
-  }, [input.roomLabelsById]);
-
-  useEffect(() => {
     onReconnectRef.current = input.onReconnect;
   }, [input.onReconnect]);
+
+  useEffect(() => {
+    onAlertReceivedRef.current = input.onAlertReceived;
+  }, [input.onAlertReceived]);
 
   // Reset dedupe set cleanly when switching hotels
   useEffect(() => {
@@ -55,39 +52,23 @@ export function useOwnerTripwireAlarm(input: {
     hydratedRef.current = false;
   }, [input.hotelId]);
 
-  // Snapshot reconciliation: catches alerts missed during WebSocket drops
+  // Snapshot reconciliation: tracks new alerts silently without launching full-screen siren
   useEffect(() => {
     if (!input.hotelId || !input.alertsSnapshot) return;
-    const crimsonOpen = input.alertsSnapshot.filter(
-      (a) => a.status === "open" && a.severity === "crimson",
-    );
+    const openAlerts = input.alertsSnapshot.filter((a) => a.status === "open");
     const freshIds = reconcileNewAlertIds(
-      crimsonOpen.map((a) => a.id),
+      openAlerts.map((a) => a.id),
       seenIdsRef.current,
       hydratedRef.current,
     );
     hydratedRef.current = true;
     if (!enabledRef.current || freshIds.length === 0) return;
 
-    const latest = crimsonOpen.find((a) => a.id === freshIds[0]);
-    if (!latest) return;
-
-    const roomLabel = latest.room_id
-      ? (labelsRef.current[latest.room_id] ?? "ROOM")
-      : "HOTEL";
-    const meta = getAlertTypeMeta(latest.alert_type);
-    const alarmPayload = {
-      channel: "owner_tripwire" as const,
-      title: meta.title,
-      subtitle: latest.summary || meta.explanation,
-      roomLabel,
-      orderId: latest.id,
-      alertId: latest.id,
-      hotelId: input.hotelId,
-    };
-    void startAlarm(alarmPayload);
-    router.push(buildIncomingRingHref(alarmPayload));
-  }, [input.alertsSnapshot, input.hotelId, router]);
+    const firstId = freshIds[0];
+    if (firstId) {
+      onAlertReceivedRef.current?.(firstId);
+    }
+  }, [input.alertsSnapshot, input.hotelId]);
 
   useEffect(() => {
     if (!input.hotelId) return;
@@ -95,28 +76,12 @@ export function useOwnerTripwireAlarm(input: {
 
     const handleAlertRow = (row: RealtimeAlertRow | undefined) => {
       if (disposed || !enabledRef.current) return;
-      if (!row?.id || row.status !== "open" || row.severity !== "crimson") {
-        return;
-      }
-      if (seenIdsRef.current.has(row.id)) {
-        return;
-      }
+      if (!row?.id || row.status !== "open") return;
+      if (seenIdsRef.current.has(row.id)) return;
       seenIdsRef.current.add(row.id);
 
-      const roomLabel = row.room_id ? (labelsRef.current[row.room_id] ?? "ROOM") : "HOTEL";
-      const meta = getAlertTypeMeta(row.alert_type);
-      const alarmPayload = {
-        channel: "owner_tripwire" as const,
-        title: meta.title,
-        subtitle: row.summary || meta.explanation,
-        roomLabel,
-        orderId: row.id,
-        alertId: row.id,
-        hotelId: row.hotel_id,
-      };
-
-      void startAlarm(alarmPayload);
-      router.push(buildIncomingRingHref(alarmPayload));
+      onAlertReceivedRef.current?.(row.id);
+      onReconnectRef.current?.();
     };
 
     const channel = supabase
@@ -151,5 +116,5 @@ export function useOwnerTripwireAlarm(input: {
       disposed = true;
       void supabase.removeChannel(channel);
     };
-  }, [input.hotelId, router]);
+  }, [input.hotelId]);
 }

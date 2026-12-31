@@ -7,13 +7,12 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   forensicCalendarResponseSchema,
   forensicDayDetailSchema,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   type ForensicCalendarDay,
   type ForensicCalendarResponse,
   type ForensicDayDetail,
@@ -21,8 +20,16 @@ import {
 import { InfoTipButton } from "../../components/InfoTipButton";
 import { OwnerAlertResolutionModal } from "../../components/OwnerAlertResolutionModal";
 import { OwnerCheckinRecordsTab } from "../../components/OwnerCheckinRecordsTab";
+import { OwnerEarningsTab } from "../../components/OwnerEarningsTab";
+import {
+  AlertBanner,
+  Card,
+  Pill,
+  ResolutionDot,
+  ScreenShell,
+  SegmentedControl,
+} from "../../components/ui";
 import { useAppContext } from "../../lib/app-context";
-import { useI18n } from "../../lib/i18n";
 import {
   buildMonthCalendarGrid,
   formatFinancialDiffChips,
@@ -32,15 +39,18 @@ import {
   getNextAlertDate,
   shiftMonthIso,
 } from "../../lib/forensic-calendar";
+import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 
-export default function OwnerForensicLogScreen() {
-  const { activeHotelId, activeHotel } = useAppContext();
-  const { t } = useI18n();
+type RecordsTab = "checkins" | "earnings" | "logs";
 
-  const [recordsTab, setRecordsTab] = useState<"checkins" | "logs">("checkins");
+export default function OwnerForensicLogScreen() {
+  const { activeHotelId } = useAppContext();
+  const { fonts, lang, t } = useI18n();
+
+  const [recordsTab, setRecordsTab] = useState<RecordsTab>("checkins");
   const [windowDays, setWindowDays] = useState<30 | 60 | 90>(30);
   const [monthStart, setMonthStart] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -71,7 +81,7 @@ export default function OwnerForensicLogScreen() {
           },
         );
         if (rpcErr || !data) {
-          throw new Error(rpcErr?.message ?? "Failed to load forensic calendar.");
+          throw new Error(rpcErr?.message ?? "Failed to load calendar log.");
         }
         const parsed = forensicCalendarResponseSchema.parse(data);
         setCalendar(parsed);
@@ -79,7 +89,7 @@ export default function OwnerForensicLogScreen() {
         setSelectedDate((prev) => prev ?? parsed.today_ist);
         setError(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load forensic calendar.");
+        setError(err instanceof Error ? err.message : "Could not load calendar log.");
       } finally {
         setLoadingCal(false);
       }
@@ -118,16 +128,14 @@ export default function OwnerForensicLogScreen() {
   }, [activeHotelId]);
 
   useEffect(() => {
-    if (selectedDate) {
+    if (selectedDate && recordsTab === "logs") {
       void loadDayDetail(selectedDate);
     }
-  }, [loadDayDetail, selectedDate]);
+  }, [loadDayDetail, recordsTab, selectedDate]);
 
   const daysByDate = useMemo(() => {
     const map: Record<string, ForensicCalendarDay> = {};
-    for (const d of calendar?.days ?? []) {
-      map[d.date] = d;
-    }
+    for (const d of calendar?.days ?? []) map[d.date] = d;
     return map;
   }, [calendar?.days]);
 
@@ -151,167 +159,133 @@ export default function OwnerForensicLogScreen() {
   const handleJumpAlertDay = () => {
     if (!calendar) return;
     const nextDate = getNextAlertDate(calendar.alert_dates, selectedDate ?? "");
-    if (nextDate) {
-      setSelectedDate(nextDate);
-    }
+    if (nextDate) setSelectedDate(nextDate);
   };
 
   const handleRefreshAll = async () => {
     await loadCalendar();
-    if (selectedDate) {
-      await loadDayDetail(selectedDate);
-    }
+    if (selectedDate) await loadDayDetail(selectedDate);
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
-      {/* TOP RECORDS SWITCHER: CHECK-INS (Digital Guest Register) | LOGS (Forensic Calendar) */}
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: SARAI_COLORS.canvasDark,
-          paddingHorizontal: 16,
-          paddingTop: 10,
-          paddingBottom: 10,
-          gap: 8,
-          alignItems: "center",
-          borderBottomWidth: 1,
-          borderBottomColor: SARAI_COLORS.hairlineDark,
-        }}
-      >
-        {(
-          [
-            { id: "checkins", label: t("records.tabCheckins") },
-            { id: "logs", label: t("records.tabLogs") },
-          ] as const
-        ).map((tab) => {
-          const active = recordsTab === tab.id;
-          return (
-            <Pressable
-              key={tab.id}
-              onPress={() => setRecordsTab(tab.id)}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                borderWidth: 1,
-                borderColor: active ? "#FFFFFF" : SARAI_COLORS.hairlineDark,
-                backgroundColor: active ? "#FFFFFF" : "transparent",
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: "JetBrainsMono_700Bold",
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                  color: active ? SARAI_COLORS.inkPrimary : SARAI_COLORS.inkMutedOnDark,
-                }}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-        <InfoTipButton
-          title={t("info.recordsTitle")}
-          body={t("info.recordsBody")}
-          variant="dark"
-        />
-      </View>
-
-      {recordsTab === "checkins" ? (
-        <OwnerCheckinRecordsTab hotelId={activeHotelId} />
-      ) : (
-      <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
-        {/* PITCH-BLACK TOP STAGE: 30/60/90D + DOT CALENDAR */}
-        <View style={styles.darkStage}>
-          <View style={styles.headerRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>
-                {t("records.calendarEyebrow")} · {activeHotel?.hotel_name ?? "HOTEL"}
-              </Text>
-              <Text style={styles.title}>{t("records.calendarTitle")}</Text>
-            </View>
-            <View style={styles.windowRow}>
-              {([30, 60, 90] as const).map((d) => (
-                <Pressable
-                  key={d}
-                  onPress={() => handleWindowChange(d)}
-                  style={[
-                    styles.windowPill,
-                    windowDays === d && styles.windowPillActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.windowText,
-                      windowDays === d && styles.windowTextActive,
-                    ]}
-                  >
-                    {d}D
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.monthNavRow}>
-            <Pressable
-              onPress={() => handleShiftMonth(-1)}
-              style={styles.monthBtn}
-            >
-              <ChevronLeft size={14} color="#FFFFFF" />
-            </Pressable>
-            <Text style={styles.monthTitle}>
-              {formatMonthTitle(currentMonthStart).toUpperCase()}
+    <ScreenShell
+      scroll={false}
+      header={
+        <View style={styles.headerWrap}>
+          <View style={styles.headerTop}>
+            <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>
+              {lang === "hi" ? "रिकॉर्ड्स" : "Records"}
             </Text>
-            <Pressable
-              onPress={() => handleShiftMonth(1)}
-              style={styles.monthBtn}
-            >
-              <ChevronRight size={14} color="#FFFFFF" />
-            </Pressable>
+            <View style={styles.headerRight}>
+              {(calendar?.alert_days_count ?? 0) > 0 ? (
+                <Pill
+                  label={`${calendar!.alert_days_count} ${calendar!.alert_days_count === 1 ? "alert day" : "alert days"}`}
+                  tone="red"
+                  onPress={() => {
+                    setRecordsTab("logs");
+                    handleJumpAlertDay();
+                  }}
+                />
+              ) : null}
+              <InfoTipButton
+                title={t("info.recordsTitle")}
+                body={t("info.recordsBody")}
+                variant="light"
+              />
+            </View>
           </View>
 
-          <Pressable
-            onPress={handleJumpAlertDay}
-            disabled={!calendar || calendar.alert_days_count === 0}
-            style={[
-              styles.jumpPill,
-              (!calendar || calendar.alert_days_count === 0) && { opacity: 0.5 },
+          <SegmentedControl<RecordsTab>
+            options={[
+              { value: "checkins", label: lang === "hi" ? "चेक-इन" : "Check-ins" },
+              { value: "earnings", label: lang === "hi" ? "कमाई" : "Earnings" },
+              { value: "logs", label: lang === "hi" ? "लॉग कैलेंडर" : "Calendar Log" },
             ]}
-          >
-            <AlertTriangle size={12} color="#FECACA" />
-            <Text style={styles.jumpPillText}>
-              {calendar && calendar.alert_days_count > 0
-                ? `JUMP TO ALERT DAYS (${calendar.alert_days_count} THIS MONTH) →`
-                : "NO ANOMALY DAYS THIS MONTH"}
-            </Text>
-          </Pressable>
+            value={recordsTab}
+            onChange={setRecordsTab}
+          />
+        </View>
+      }
+    >
+      {recordsTab === "checkins" ? (
+        <OwnerCheckinRecordsTab hotelId={activeHotelId} role="owner" />
+      ) : recordsTab === "earnings" ? (
+        <OwnerEarningsTab
+          hotelId={activeHotelId}
+          onOpenCalendarLog={() => setRecordsTab("logs")}
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.logContent} showsVerticalScrollIndicator={false}>
+          {error ? <AlertBanner tone="red" title={error} /> : null}
 
-          {/* 7-Column Mon–Sun Dot Calendar */}
-          <View style={styles.calendarBox}>
+          {/* Daylight Dot Calendar Card */}
+          <Card>
+            <View style={styles.calHeader}>
+              <Text style={[styles.calTitle, { fontFamily: fonts.extrabold }]}>
+                {lang === "hi" ? "दैनिक लॉग" : "Daily Log"}
+              </Text>
+              <View style={styles.windowRow}>
+                {([30, 60, 90] as const).map((d) => (
+                  <Pill
+                    key={d}
+                    label={`${d}D`}
+                    size="sm"
+                    tone={windowDays === d ? "dark" : "neutral"}
+                    onPress={() => handleWindowChange(d)}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.monthNavRow}>
+              <Pressable onPress={() => handleShiftMonth(-1)} style={styles.monthBtn}>
+                <ChevronLeft size={16} color={SARAI_V2_COLORS.inkPrimary} />
+              </Pressable>
+              <Text style={[styles.monthTitle, { fontFamily: fonts.extrabold }]}>
+                {formatMonthTitle(currentMonthStart)}
+              </Text>
+              <Pressable onPress={() => handleShiftMonth(1)} style={styles.monthBtn}>
+                <ChevronRight size={16} color={SARAI_V2_COLORS.inkPrimary} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleJumpAlertDay}
+              disabled={!calendar || calendar.alert_days_count === 0}
+              style={[
+                styles.jumpPill,
+                (!calendar || calendar.alert_days_count === 0) && { opacity: 0.55 },
+              ]}
+            >
+              <AlertTriangle size={13} color={SARAI_V2_COLORS.red} />
+              <Text style={[styles.jumpText, { fontFamily: fonts.bold }]}>
+                {calendar && calendar.alert_days_count > 0
+                  ? `Jump to Alert Days (${calendar.alert_days_count} this month)`
+                  : "No open alerts this month"}
+              </Text>
+            </Pressable>
+
             <View style={styles.weekRow}>
               {WEEKDAYS.map((w, idx) => (
-                <Text key={`${w}-${idx}`} style={styles.weekLabel}>
+                <Text key={`${w}-${idx}`} style={[styles.weekLabel, { fontFamily: fonts.bold }]}>
                   {w}
                 </Text>
               ))}
             </View>
 
             {loadingCal ? (
-              <ActivityIndicator color="#FFFFFF" style={{ marginVertical: 20 }} />
+              <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginVertical: 20 }} />
             ) : (
               <View style={styles.gridWrap}>
                 {grid.map((cell, idx) => {
                   const isSelected = cell.date !== null && cell.date === selectedDate;
                   const dotColor =
                     cell.status === "critical"
-                      ? SARAI_COLORS.crimsonAccent
+                      ? SARAI_V2_COLORS.red
                       : cell.status === "override"
-                        ? SARAI_COLORS.amberAccent
+                        ? SARAI_V2_COLORS.amber
                         : cell.status === "clean"
-                          ? SARAI_COLORS.emeraldAccent
+                          ? SARAI_V2_COLORS.green
                           : "transparent";
 
                   return (
@@ -321,27 +295,20 @@ export default function OwnerForensicLogScreen() {
                       onPress={() => {
                         if (cell.date) setSelectedDate(cell.date);
                       }}
-                      style={[
-                        styles.dayCell,
-                        isSelected && styles.dayCellSelected,
-                      ]}
+                      style={[styles.dayCell, isSelected && styles.dayCellSelected]}
                     >
                       {cell.dayNum ? (
                         <>
                           <Text
                             style={[
                               styles.dayNum,
-                              isSelected && styles.dayNumSelected,
+                              { fontFamily: isSelected ? fonts.extrabold : fonts.semibold },
+                              isSelected && { color: SARAI_V2_COLORS.white },
                             ]}
                           >
                             {cell.dayNum}
                           </Text>
-                          <View
-                            style={[
-                              styles.dot,
-                              { backgroundColor: dotColor },
-                            ]}
-                          />
+                          <View style={[styles.dot, { backgroundColor: dotColor }]} />
                         </>
                       ) : null}
                     </Pressable>
@@ -352,493 +319,284 @@ export default function OwnerForensicLogScreen() {
 
             <View style={styles.legendRow}>
               <View style={styles.legendItem}>
-                <View style={[styles.dot, { backgroundColor: SARAI_COLORS.crimsonAccent }]} />
-                <Text style={styles.legendText}>CRITICAL</Text>
+                <View style={[styles.dot, { backgroundColor: SARAI_V2_COLORS.red }]} />
+                <Text style={[styles.legendText, { fontFamily: fonts.semibold }]}>Open</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.dot, { backgroundColor: SARAI_COLORS.amberAccent }]} />
-                <Text style={styles.legendText}>OVERRIDE</Text>
+                <View style={[styles.dot, { backgroundColor: SARAI_V2_COLORS.amber }]} />
+                <Text style={[styles.legendText, { fontFamily: fonts.semibold }]}>Review Later</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.dot, { backgroundColor: SARAI_COLORS.emeraldAccent }]} />
-                <Text style={styles.legendText}>CLEAN</Text>
+                <View style={[styles.dot, { backgroundColor: SARAI_V2_COLORS.green }]} />
+                <Text style={[styles.legendText, { fontFamily: fonts.semibold }]}>Clean / Resolved</Text>
               </View>
             </View>
-          </View>
-        </View>
+          </Card>
 
-        {/* STARK WHITE OPERATIONAL SHEET: DAY CONTEXT + IMMUTABLE TIMELINE */}
-        <View style={styles.lightSheet}>
-          {error ? <Text style={styles.errorBox}>{error}</Text> : null}
-
-          <View style={styles.dayHeader}>
-            <Text style={styles.sectionLabel}>
-              DAY CONTEXT · {selectedDate ?? "—"}
-            </Text>
-            {dayDetail ? (
-              <View style={styles.contextStrip}>
-                <View style={styles.ctxCard}>
-                  <Text style={styles.ctxVal}>
-                    {dayDetail.context.occupied_rooms_count}/{dayDetail.context.total_rooms}
-                  </Text>
-                  <Text style={styles.ctxLabel}>OCCUPIED</Text>
-                </View>
-                <View style={styles.ctxCard}>
-                  <Text style={styles.ctxVal}>{dayDetail.context.orders_count}</Text>
-                  <Text style={styles.ctxLabel}>
-                    {dayDetail.context.kitchen_orders_count}K·
-                    {dayDetail.context.room_service_orders_count}R
-                  </Text>
-                </View>
-                <View style={styles.ctxCard}>
-                  <Text
-                    style={[
-                      styles.ctxVal,
-                      dayDetail.context.critical_count > 0 && {
-                        color: SARAI_COLORS.crimsonBg,
-                      },
-                    ]}
-                  >
-                    {dayDetail.context.critical_count}
-                  </Text>
-                  <Text style={styles.ctxLabel}>CRITICAL</Text>
-                </View>
+          {/* Day Context KPI Strip */}
+          {dayDetail ? (
+            <View style={styles.kpiRow}>
+              <View style={styles.kpiBox}>
+                <Text style={[styles.kpiVal, { fontFamily: fonts.extrabold }]}>
+                  {dayDetail.context.occupied_rooms_count}/{dayDetail.context.total_rooms}
+                </Text>
+                <Text style={[styles.kpiLbl, { fontFamily: fonts.semibold }]}>Occupied</Text>
               </View>
-            ) : null}
-          </View>
+              <View style={styles.kpiBox}>
+                <Text style={[styles.kpiVal, { fontFamily: fonts.extrabold }]}>
+                  {dayDetail.context.orders_count}
+                </Text>
+                <Text style={[styles.kpiLbl, { fontFamily: fonts.semibold }]}>Orders</Text>
+              </View>
+              <View style={styles.kpiBox}>
+                <Text
+                  style={[
+                    styles.kpiVal,
+                    {
+                      fontFamily: fonts.extrabold,
+                      color:
+                        dayDetail.context.critical_count > 0
+                          ? SARAI_V2_COLORS.red
+                          : SARAI_V2_COLORS.green,
+                    },
+                  ]}
+                >
+                  {dayDetail.context.critical_count}
+                </Text>
+                <Text style={[styles.kpiLbl, { fontFamily: fonts.semibold }]}>Open Alerts</Text>
+              </View>
+            </View>
+          ) : null}
 
           {loadingDay ? (
-            <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} />
+            <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginVertical: 20 }} />
           ) : dayDetail ? (
             <>
-              {/* Day Alerts */}
+              {/* Alerts on This Date (with 🔴 → 🟡 → 🟢 ResolutionDot!) */}
               {dayDetail.alerts_on_day.length > 0 ? (
-                <View style={{ marginBottom: 18 }}>
-                  <Text style={styles.sectionLabel}>
-                    ALERTS ON THIS DATE ({dayDetail.alerts_on_day.length})
+                <View style={{ gap: 8 }}>
+                  <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+                    Alerts on {selectedDate} ({dayDetail.alerts_on_day.length})
                   </Text>
                   {dayDetail.alerts_on_day.map((al) => {
                     const meta = getAlertTypeMeta(al.alert_type);
-                    const isCrit = al.severity === "crimson";
+                    const isResolved =
+                      al.status === "acknowledged" ||
+                      al.status === "false_alarm_whitelisted" ||
+                      al.status === "resolved_auto";
                     return (
-                      <Pressable
+                      <Card
                         key={al.id}
+                        tone={
+                          isResolved
+                            ? "green"
+                            : al.status === "review_later"
+                              ? "amber"
+                              : al.severity === "crimson"
+                                ? "red"
+                                : "amber"
+                        }
                         onPress={() => setActiveAlertId(al.id)}
-                        style={[
-                          styles.alertRow,
-                          isCrit ? styles.alertRowCrit : styles.alertRowAmber,
-                        ]}
                       >
-                        <View style={styles.alertRowTop}>
-                          <Text
-                            style={[
-                              styles.alertBadge,
-                              {
-                                color: isCrit
-                                  ? SARAI_COLORS.crimsonBg
-                                  : SARAI_COLORS.amberBg,
-                              },
-                            ]}
-                          >
-                            {al.severity.toUpperCase()} ·{" "}
-                            {al.status.replaceAll("_", " ").toUpperCase()}
-                            {al.room_label ? ` · RM ${al.room_label}` : ""}
-                          </Text>
-                          <Text style={styles.alertLink}>OPEN →</Text>
+                        <View style={styles.alertTop}>
+                          <ResolutionDot
+                            status={al.status}
+                            initialSeverity={al.initial_severity ?? al.severity}
+                          />
+                          {al.room_label ? (
+                            <Pill label={`RM ${al.room_label}`} tone="dark" size="sm" />
+                          ) : null}
                         </View>
-                        <Text style={styles.alertTitle}>{meta.title}</Text>
-                        <Text style={styles.alertSub}>{al.summary}</Text>
+                        <Text style={[styles.alertTitle, { fontFamily: fonts.extrabold }]}>
+                          {meta.title}
+                        </Text>
+                        <Text style={[styles.alertSub, { fontFamily: fonts.medium }]}>
+                          {al.summary}
+                        </Text>
                         {al.owner_note ? (
-                          <Text style={styles.ownerNoteText}>
-                            OWNER NOTE: {al.owner_note}
+                          <Text style={[styles.ownerNote, { fontFamily: fonts.semibold }]}>
+                            Note: {al.owner_note}
                           </Text>
                         ) : null}
-                      </Pressable>
+                      </Card>
                     );
                   })}
                 </View>
               ) : null}
 
-              {/* Immutable Evidence Timeline */}
-              <Text style={styles.sectionLabel}>
-                IMMUTABLE EVIDENCE TIMELINE ({dayDetail.timeline.length})
-              </Text>
-              {dayDetail.timeline.length === 0 ? (
-                <Text style={styles.emptyText}>
-                  No logged operational events for this date.
+              {/* Activity Timeline */}
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+                  Activity Log ({dayDetail.timeline.length})
                 </Text>
-              ) : (
-                dayDetail.timeline.map((ev) => {
-                  const gapLabel = formatGapLabel(ev.is_backfilled, ev.gap_minutes);
-                  const chips = formatFinancialDiffChips(ev.payload);
-                  const barColor =
-                    ev.severity === "crimson"
-                      ? SARAI_COLORS.crimsonAccent
-                      : ev.severity === "amber"
-                        ? SARAI_COLORS.amberAccent
-                        : SARAI_COLORS.inkPrimary;
-
-                  return (
-                    <View
-                      key={ev.id}
-                      style={[styles.timelineRow, { borderLeftColor: barColor }]}
-                    >
-                      <View style={styles.timelineTop}>
-                        <Text style={styles.timelineTime}>
-                          {new Date(ev.server_received_at).toLocaleTimeString("en-IN", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                          {ev.room_label ? ` · RM ${ev.room_label}` : ""}
-                        </Text>
-                        <Text style={styles.actorTag}>
-                          {(ev.actor_name || ev.actor_role || "SYSTEM").toUpperCase()}
-                        </Text>
-                      </View>
-
-                      <Text style={styles.timelineSummary}>{ev.summary}</Text>
-
-                      {gapLabel ? (
-                        <View style={styles.gapBadge}>
-                          <Clock size={11} color={SARAI_COLORS.amberBg} />
-                          <Text style={styles.gapBadgeText}>
-                            {gapLabel}
-                            {ev.client_recorded_at
-                              ? ` · Device ${new Date(ev.client_recorded_at).toLocaleTimeString(
-                                  "en-IN",
-                                  { hour: "2-digit", minute: "2-digit" },
-                                )}`
-                              : ""}
+                {dayDetail.timeline.length === 0 ? (
+                  <Card>
+                    <Text style={[styles.emptyText, { fontFamily: fonts.medium }]}>
+                      No activity logged for {selectedDate}.
+                    </Text>
+                  </Card>
+                ) : (
+                  dayDetail.timeline.map((ev) => {
+                    const gapLabel = formatGapLabel(ev.is_backfilled, ev.gap_minutes);
+                    const chips = formatFinancialDiffChips(ev.payload);
+                    const barColor =
+                      ev.severity === "crimson"
+                        ? SARAI_V2_COLORS.red
+                        : ev.severity === "amber"
+                          ? SARAI_V2_COLORS.amber
+                          : SARAI_V2_COLORS.brandPrimary;
+                    return (
+                      <Card key={ev.id} style={[styles.timelineCard, { borderLeftColor: barColor }]}>
+                        <View style={styles.evTop}>
+                          <Text style={[styles.evSummary, { fontFamily: fonts.bold }]}>
+                            {ev.summary}
                           </Text>
                         </View>
-                      ) : null}
-
-                      {chips.length > 0 ? (
-                        <View style={styles.chipsWrap}>
-                          {chips.map((c) => (
-                            <View key={`${ev.id}-${c}`} style={styles.chip}>
-                              <Text style={styles.chipText}>{c}</Text>
-                            </View>
-                          ))}
+                        <View style={styles.evMetaRow}>
+                          <Clock size={11} color={SARAI_V2_COLORS.inkMuted} />
+                          <Text style={[styles.evMeta, { fontFamily: fonts.medium }]}>
+                            {new Date(ev.created_at).toLocaleTimeString("en-IN", {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                            {ev.room_label ? ` · RM ${ev.room_label}` : ""}
+                            {ev.actor_name ? ` · ${ev.actor_name}` : ""}
+                          </Text>
                         </View>
-                      ) : null}
-
-                      {ev.owner_note ? (
-                        <Text style={styles.ownerNoteText}>
-                          OWNER NOTE: {ev.owner_note}
-                        </Text>
-                      ) : null}
-                    </View>
-                  );
-                })
-              )}
+                        {(gapLabel || chips.length > 0) ? (
+                          <View style={styles.chipWrap}>
+                            {gapLabel ? <Pill label={gapLabel} tone="amber" size="sm" /> : null}
+                            {chips.map((c) => (
+                              <Pill key={c} label={c} tone="neutral" size="sm" />
+                            ))}
+                          </View>
+                        ) : null}
+                      </Card>
+                    );
+                  })
+                )}
+              </View>
             </>
           ) : null}
-        </View>
-      </ScrollView>
+        </ScrollView>
       )}
 
       <OwnerAlertResolutionModal
-        visible={activeAlertId !== null}
+        visible={Boolean(activeAlertId)}
         hotelId={activeHotelId}
         alertId={activeAlertId}
         onClose={() => setActiveAlertId(null)}
         onResolved={handleRefreshAll}
       />
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 18 },
-  headerRow: {
+  headerWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 10,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+  },
+  headerTop: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
+    gap: 8,
   },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 2,
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { fontSize: 20, color: SARAI_V2_COLORS.inkPrimary },
+  logContent: { padding: 16, gap: 12, paddingBottom: 32 },
+  calHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-  },
-  windowRow: { flexDirection: "row", gap: 4 },
-  windowPill: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  windowPillActive: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#FFFFFF",
-  },
-  windowText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkMutedOnDark,
-  },
-  windowTextActive: { color: SARAI_COLORS.canvasDark },
+  calTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
+  windowRow: { flexDirection: "row", gap: 6 },
   monthNavRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
   },
   monthBtn: {
-    width: 30,
-    height: 30,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
+    width: 34,
+    height: 34,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     alignItems: "center",
     justifyContent: "center",
   },
-  monthTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    letterSpacing: 1.2,
-    color: "#FFFFFF",
-  },
+  monthTitle: { fontSize: 14.5, color: SARAI_V2_COLORS.inkPrimary },
   jumpPill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: SARAI_COLORS.crimsonBg,
     paddingVertical: 8,
-    paddingHorizontal: 10,
-    marginBottom: 10,
+    paddingHorizontal: 12,
+    backgroundColor: SARAI_V2_COLORS.redSoft,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
-  jumpPillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: "#FFFFFF",
-  },
-  calendarBox: {
-    backgroundColor: SARAI_COLORS.surfaceDark,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    padding: 8,
-  },
-  weekRow: {
-    flexDirection: "row",
-    marginBottom: 4,
-  },
+  jumpText: { fontSize: 12, color: SARAI_V2_COLORS.red },
+  weekRow: { flexDirection: "row", justifyContent: "space-between" },
   weekLabel: {
-    width: "14.285%",
+    width: "14.28%",
     textAlign: "center",
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkMutedOnDark,
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkMuted,
   },
   gridWrap: { flexDirection: "row", flexWrap: "wrap" },
   dayCell: {
-    width: "14.285%",
-    height: 38,
+    width: "14.28%",
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "transparent",
+    borderRadius: SARAI_V2_RADIUS.md,
+    gap: 3,
   },
   dayCellSelected: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
   },
-  dayNum: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: "#FFFFFF",
-    fontVariant: ["tabular-nums"],
-  },
-  dayNumSelected: { color: SARAI_COLORS.canvasDark },
-  dot: {
-    width: 5,
-    height: 5,
-    marginTop: 2,
-    borderRadius: SARAI_RADIUS.none,
-  },
+  dayNum: { fontSize: 12.5, color: SARAI_V2_COLORS.inkPrimary },
+  dot: { width: 6, height: 6, borderRadius: 3 },
   legendRow: {
     flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 12,
-    borderTopWidth: 1,
-    borderTopColor: SARAI_COLORS.hairlineDark,
+    justifyContent: "center",
+    gap: 14,
     paddingTop: 6,
-    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
   },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  legendText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkMutedOnDark,
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 16 },
-  errorBox: {
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    color: SARAI_COLORS.crimsonBg,
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    padding: 10,
-    marginBottom: 12,
-  },
-  dayHeader: { marginBottom: 16 },
-  sectionLabel: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.3,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 8,
-  },
-  contextStrip: { flexDirection: "row", gap: 8 },
-  ctxCard: {
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  legendText: { fontSize: 11, color: SARAI_V2_COLORS.inkSecondary },
+  kpiRow: { flexDirection: "row", gap: 8 },
+  kpiBox: {
     flex: 1,
+    backgroundColor: SARAI_V2_COLORS.surface,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FAFAFA",
-    padding: 10,
-  },
-  ctxVal: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 17,
-    color: SARAI_COLORS.inkPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  ctxLabel: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-  },
-  alertRow: {
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
-  },
-  alertRowCrit: {
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-  },
-  alertRowAmber: {
-    borderColor: "#FCD34D",
-    backgroundColor: "#FFFBEB",
-  },
-  alertRowTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  alertBadge: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 0.8,
-  },
-  alertLink: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  alertTitle: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  alertSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-  },
-  ownerNoteText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    color: "#166534",
-    backgroundColor: "#F0FDF4",
-    borderLeftWidth: 2,
-    borderLeftColor: SARAI_COLORS.emeraldAccent,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    marginTop: 6,
-  },
-  emptyText: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    color: SARAI_COLORS.inkSecondary,
-    paddingVertical: 12,
-  },
-  timelineRow: {
-    borderLeftWidth: 3,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-    paddingLeft: 12,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.lg,
     paddingVertical: 10,
-    marginBottom: 4,
-  },
-  timelineTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 3,
-  },
-  timelineTime: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-    fontVariant: ["tabular-nums"],
-  },
-  actorTag: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkSecondary,
-  },
-  timelineSummary: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  gapBadge: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FFFBEB",
-    borderWidth: 1,
-    borderColor: "#FCD34D",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    marginTop: 5,
-    alignSelf: "flex-start",
+    gap: 1,
   },
-  gapBadgeText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    color: SARAI_COLORS.amberBg,
-  },
-  chipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 5,
-    marginTop: 6,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FAFAFA",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  chipText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    color: SARAI_COLORS.inkPrimary,
-  },
+  kpiVal: { fontSize: 18, color: SARAI_V2_COLORS.inkPrimary, fontVariant: ["tabular-nums"] },
+  kpiLbl: { fontSize: 11, color: SARAI_V2_COLORS.inkSecondary },
+  sectionTitle: { fontSize: 14.5, color: SARAI_V2_COLORS.inkPrimary },
+  alertTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  alertTitle: { fontSize: 14, color: SARAI_V2_COLORS.inkPrimary },
+  alertSub: { fontSize: 12.5, color: SARAI_V2_COLORS.inkSecondary },
+  ownerNote: { fontSize: 11.5, color: SARAI_V2_COLORS.inkPrimary },
+  emptyText: { fontSize: 13, color: SARAI_V2_COLORS.inkSecondary, textAlign: "center", paddingVertical: 8 },
+  timelineCard: { borderLeftWidth: 3 },
+  evTop: { flexDirection: "row", alignItems: "flex-start" },
+  evSummary: { fontSize: 13, color: SARAI_V2_COLORS.inkPrimary, flex: 1 },
+  evMetaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  evMeta: { fontSize: 11, color: SARAI_V2_COLORS.inkSecondary },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
 });

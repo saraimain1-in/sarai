@@ -1,23 +1,32 @@
 import { useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { Clock, UtensilsCrossed } from "lucide-react-native";
 import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { Clock, X } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
+} from "@sarai/shared";
+import {
+  AlertBanner,
+  BottomSheet,
+  Button,
+  Input,
+  Pill,
+  ToggleSwitch,
+} from "./ui";
 import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
+
+export type DiningPolicyMode = "none" | "soft_nudge" | "tray_charge" | "dining_only";
 
 export interface KitchenDelayModalProps {
   visible: boolean;
   hotelId: string | null;
   currentDelayMinutes: number;
   basePrepMinutes: number;
+  acceptingLiveOrders?: boolean;
+  canToggleNightLock?: boolean;
+  diningPolicyMode?: DiningPolicyMode;
+  canEditDiningPolicy?: boolean;
   onUpdated: () => Promise<void> | void;
   onClose: () => void;
 }
@@ -25,20 +34,39 @@ export interface KitchenDelayModalProps {
 const PRESETS = [0, 15, 30, 45] as const;
 const DURATIONS = [60, 120, 180] as const;
 
+const DINING_POLICIES: ReadonlyArray<{
+  id: DiningPolicyMode;
+  label: string;
+  desc: string;
+}> = [
+  { id: "none", label: "No Prompt", desc: "Guests pick freely" },
+  { id: "soft_nudge", label: "Soft Nudge", desc: "Gently suggest dining hall" },
+  { id: "tray_charge", label: "Tray Charge", desc: "Show tray fee for room delivery" },
+  { id: "dining_only", label: "Dining Only", desc: "Ask guests to eat in dining hall" },
+];
+
 export function KitchenDelayModal({
   visible,
   hotelId,
   currentDelayMinutes,
   basePrepMinutes,
+  acceptingLiveOrders = true,
+  canToggleNightLock = false,
+  diningPolicyMode = "none",
+  canEditDiningPolicy = false,
   onUpdated,
   onClose,
 }: KitchenDelayModalProps) {
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   const [delayMinutes, setDelayMinutes] = useState(currentDelayMinutes);
   const [customInput, setCustomInput] = useState(
     currentDelayMinutes > 0 ? String(currentDelayMinutes) : "",
   );
   const [durationMinutes, setDurationMinutes] = useState(60);
+  const [liveOrdersOn, setLiveOrdersOn] = useState(acceptingLiveOrders);
+  const [policy, setPolicy] = useState<DiningPolicyMode>(diningPolicyMode);
+  const [togglingLock, setTogglingLock] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,11 +75,54 @@ export function KitchenDelayModal({
     setDelayMinutes(currentDelayMinutes);
     setCustomInput(currentDelayMinutes > 0 ? String(currentDelayMinutes) : "");
     setDurationMinutes(60);
+    setLiveOrdersOn(acceptingLiveOrders);
+    setPolicy(diningPolicyMode);
     setError(null);
-  }, [visible, currentDelayMinutes]);
+  }, [visible, currentDelayMinutes, acceptingLiveOrders, diningPolicyMode]);
 
   const effectiveEta = basePrepMinutes + Math.max(0, Math.min(120, delayMinutes));
   const etaUpper = effectiveEta + (effectiveEta >= 35 ? 10 : 5);
+
+  const handleToggleNightLock = async (next: boolean) => {
+    if (!hotelId) return;
+    setTogglingLock(true);
+    setError(null);
+    setLiveOrdersOn(next);
+    try {
+      const { error: lockErr } = await supabase.rpc("toggle_night_lock", {
+        p_hotel_id: hotelId,
+        p_accepting_live_orders: next,
+      });
+      if (lockErr) {
+        setLiveOrdersOn(!next);
+        throw new Error(lockErr.message);
+      }
+      await onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not toggle live orders");
+    } finally {
+      setTogglingLock(false);
+    }
+  };
+
+  const handleChangePolicy = async (nextPolicy: DiningPolicyMode) => {
+    if (!hotelId) return;
+    setSavingPolicy(true);
+    setError(null);
+    setPolicy(nextPolicy);
+    try {
+      const { error: polErr } = await supabase.rpc("update_kitchen_board_and_dining_policy", {
+        p_hotel_id: hotelId,
+        p_dining_hall_policy: nextPolicy,
+      });
+      if (polErr) throw new Error(polErr.message);
+      await onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save dining guidance");
+    } finally {
+      setSavingPolicy(false);
+    }
+  };
 
   const handleSelectPreset = (mins: number) => {
     setDelayMinutes(mins);
@@ -70,7 +141,7 @@ export function KitchenDelayModal({
   const handleSave = async () => {
     if (!hotelId) return;
     if (delayMinutes < 0 || delayMinutes > 120) {
-      setError(t("delay.invalidMins"));
+      setError("Enter a delay between 0 and 120 minutes.");
       return;
     }
     setSaving(true);
@@ -82,318 +153,214 @@ export function KitchenDelayModal({
         p_duration_minutes: durationMinutes,
         p_apply_to_active_orders: false,
       });
-      if (rpcErr) {
-        throw new Error(rpcErr.message);
-      }
+      if (rpcErr) throw new Error(rpcErr.message);
       await onUpdated();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("delay.saveError"));
+      setError(err instanceof Error ? err.message : "Could not save kitchen delay");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={lang === "hi" ? "किचन कंट्रोल" : "Kitchen Controls"}
+      subtitle={
+        lang === "hi"
+          ? "लाइव ऑर्डर, देरी का समय और डाइनिंग गाइड"
+          : "Live order switch, busy delay & dining guidance"
+      }
+      footer={
+        <Button
+          label={
+            delayMinutes > 0
+              ? `Save +${delayMinutes}m Delay`
+              : "Save Normal Pace"
+          }
+          variant="primary"
+          size="md"
+          loading={saving}
+          onPress={() => void handleSave()}
+        />
+      }
+    >
+      {error ? <AlertBanner tone="red" title={error} /> : null}
+
+      {canToggleNightLock ? (
+        <View style={[styles.sectionBox, !liveOrdersOn && styles.sectionOff]}>
+          <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Clock size={12} color={SARAI_COLORS.amberAccent} />
-                <Text style={styles.eyebrow}>{t("delay.eyebrow")}</Text>
-              </View>
-              <Text style={styles.title}>{t("delay.title")}</Text>
-            </View>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
-              <X size={16} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          <View style={styles.body}>
-            <Text style={styles.sub}>{t("delay.sub")}</Text>
-
-            <View style={styles.presetGrid}>
-              {PRESETS.map((mins) => {
-                const active = delayMinutes === mins;
-                const label =
-                  mins === 0
-                    ? t("delay.presetNormal")
-                    : mins === 15
-                      ? t("delay.presetBusy")
-                      : mins === 30
-                        ? t("delay.presetPacked")
-                        : t("delay.presetHeavy");
-                return (
-                  <Pressable
-                    key={mins}
-                    onPress={() => handleSelectPreset(mins)}
-                    style={[styles.presetBtn, active && styles.presetBtnActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.presetText,
-                        active && styles.presetTextActive,
-                      ]}
-                    >
-                      {label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.presetSub,
-                        active && { color: "#D4D4D8" },
-                      ]}
-                    >
-                      {mins === 0 ? t("orderModal.clearTime") : `+${mins}m`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>{t("delay.customLabel")}</Text>
-            <TextInput
-              value={customInput}
-              onChangeText={handleCustomChange}
-              placeholder="0 – 120"
-              placeholderTextColor="#A1A1AA"
-              keyboardType="number-pad"
-              style={styles.input}
-            />
-
-            {delayMinutes > 0 ? (
-              <>
-                <Text style={[styles.label, { marginTop: 12 }]}>
-                  {t("delay.autoResetLabel")}
-                </Text>
-                <View style={styles.durationRow}>
-                  {DURATIONS.map((dur) => {
-                    const active = durationMinutes === dur;
-                    return (
-                      <Pressable
-                        key={dur}
-                        onPress={() => setDurationMinutes(dur)}
-                        style={[
-                          styles.durChip,
-                          active && styles.durChipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.durChipText,
-                            active && styles.durChipTextActive,
-                          ]}
-                        >
-                          {dur / 60} {dur === 60 ? "HR" : "HRS"}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            ) : null}
-
-            <View
-              style={[
-                styles.previewBox,
-                delayMinutes === 0 && styles.previewBoxMuted,
-              ]}
-            >
-              <Text style={styles.previewEyebrow}>{t("delay.guestPreview")}</Text>
-              <Text
-                style={[
-                  styles.previewValue,
-                  delayMinutes === 0 && { color: SARAI_COLORS.inkSecondary },
-                ]}
-              >
-                {delayMinutes === 0
-                  ? t("orderModal.noTimeShown")
-                  : `APPROX. ${effectiveEta}–${etaUpper} MINS`}
+              <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+                {lang === "hi" ? "लाइव ऑर्डर चालू हैं" : "Accepting Live Orders"}
+              </Text>
+              <Text style={[styles.sectionSub, { fontFamily: fonts.medium }]}>
+                {lang === "hi"
+                  ? "बंद होने पर भी मेहमान सुबह के नाश्ते का प्री-ऑर्डर कर सकते हैं।"
+                  : "When OFF, guests can still pre-order breakfast for morning."}
               </Text>
             </View>
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-            <Pressable
-              disabled={saving}
-              onPress={() => void handleSave()}
-              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
-            >
-              {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.saveBtnText}>
-                  {delayMinutes === 0 ? t("delay.resetBtn") : t("delay.applyBtn", { mins: delayMinutes })}
-                </Text>
-              )}
-            </Pressable>
+            <ToggleSwitch
+              value={liveOrdersOn}
+              disabled={togglingLock}
+              onValueChange={(next) => void handleToggleNightLock(next)}
+              accessibilityLabel="Toggle accepting live orders"
+            />
           </View>
         </View>
+      ) : null}
+
+      <View style={styles.block}>
+        <View style={styles.labelRow}>
+          <Clock size={14} color={SARAI_V2_COLORS.amber} />
+          <Text style={[styles.blockTitle, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "किचन व्यस्त देरी (ETA)" : "Kitchen Busy Delay"}
+          </Text>
+        </View>
+        <Text style={[styles.sectionSub, { fontFamily: fonts.medium }]}>
+          {lang === "hi"
+            ? "भीड़ होने पर मेहमान को सही समय दिखाएँ।"
+            : "Adds extra minutes to guest order wait time automatically."}
+        </Text>
+
+        <View style={styles.chipRow}>
+          {PRESETS.map((mins) => (
+            <Pill
+              key={mins}
+              label={mins === 0 ? "Normal" : `+${mins} min`}
+              size="md"
+              tone={delayMinutes === mins ? (mins === 0 ? "green" : "amber") : "neutral"}
+              solid={delayMinutes === mins}
+              onPress={() => handleSelectPreset(mins)}
+            />
+          ))}
+        </View>
+
+        <Input
+          label="Custom Extra Minutes (0–120)"
+          value={customInput}
+          onChangeText={handleCustomChange}
+          placeholder="0"
+          keyboardType="number-pad"
+        />
+
+        {delayMinutes > 0 ? (
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.miniLabel, { fontFamily: fonts.semibold }]}>
+              Auto-reset back to Normal after
+            </Text>
+            <View style={styles.chipRow}>
+              {DURATIONS.map((dur) => (
+                <Pill
+                  key={dur}
+                  label={`${dur / 60} ${dur === 60 ? "hr" : "hrs"}`}
+                  size="sm"
+                  tone={durationMinutes === dur ? "brand" : "neutral"}
+                  solid={durationMinutes === dur}
+                  onPress={() => setDurationMinutes(dur)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        <View
+          style={[
+            styles.previewBox,
+            delayMinutes === 0 ? styles.previewNormal : styles.previewBusy,
+          ]}
+        >
+          <Text style={[styles.previewLabel, { fontFamily: fonts.semibold }]}>
+            Guests see estimated wait:
+          </Text>
+          <Text
+            style={[
+              styles.previewValue,
+              {
+                fontFamily: fonts.extrabold,
+                color: delayMinutes === 0 ? SARAI_V2_COLORS.green : SARAI_V2_COLORS.amber,
+              },
+            ]}
+          >
+            {effectiveEta}–{etaUpper} mins
+          </Text>
+        </View>
       </View>
-    </Modal>
+
+      {canEditDiningPolicy ? (
+        <View style={styles.block}>
+          <View style={styles.labelRow}>
+            <UtensilsCrossed size={14} color={SARAI_V2_COLORS.blue} />
+            <Text style={[styles.blockTitle, { fontFamily: fonts.extrabold }]}>
+              {lang === "hi" ? "डाइनिंग हॉल गाइड" : "Dining Hall Guidance"}
+            </Text>
+          </View>
+          <View style={styles.chipRow}>
+            {DINING_POLICIES.map((p) => (
+              <Pill
+                key={p.id}
+                label={p.label}
+                size="md"
+                tone={policy === p.id ? "blue" : "neutral"}
+                solid={policy === p.id}
+                onPress={() => {
+                  if (!savingPolicy) void handleChangePolicy(p.id);
+                }}
+              />
+            ))}
+          </View>
+          <Text style={[styles.sectionSub, { fontFamily: fonts.medium }]}>
+            {DINING_POLICIES.find((p) => p.id === policy)?.desc}
+          </Text>
+        </View>
+      ) : null}
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.72)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 16,
-  },
-  sheet: {
-    width: "100%",
-    maxWidth: 420,
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+  sectionBox: {
+    padding: 14,
+    borderRadius: SARAI_V2_RADIUS.lg,
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    borderColor: "#BBF7D0",
   },
-  header: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  sectionOff: {
+    backgroundColor: SARAI_V2_COLORS.redSoft,
+    borderColor: "#FECACA",
+  },
+  switchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
   },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.amberAccent,
-  },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 18,
-    color: "#FFFFFF",
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.hairlineDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  body: { padding: 16 },
-  sub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 12,
-    lineHeight: 18,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 12,
-  },
-  presetGrid: {
+  sectionTitle: { fontSize: 14, color: SARAI_V2_COLORS.inkPrimary },
+  sectionSub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, lineHeight: 16 },
+  block: { gap: 8, paddingTop: 4 },
+  labelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  blockTitle: { fontSize: 14, color: SARAI_V2_COLORS.inkPrimary },
+  miniLabel: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  previewBox: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 12,
-  },
-  presetBtn: {
-    width: "48.5%",
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    backgroundColor: "#FFFFFF",
-  },
-  presetBtnActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-  },
-  presetText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  presetTextActive: { color: "#FFFFFF" },
-  presetSub: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 2,
-    fontVariant: ["tabular-nums"],
-  },
-  label: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  durationRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  durChip: {
-    flex: 1,
+    borderRadius: SARAI_V2_RADIUS.md,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingVertical: 8,
-    alignItems: "center",
   },
-  durChipActive: { backgroundColor: SARAI_COLORS.canvasDark },
-  durChipText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.inkPrimary,
+  previewNormal: {
+    backgroundColor: SARAI_V2_COLORS.greenSoft,
+    borderColor: "#BBF7D0",
   },
-  durChipTextActive: { color: "#FFFFFF" },
-  previewBox: {
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1,
-    borderColor: "#D97706",
-    padding: 10,
-    marginTop: 4,
-    marginBottom: 12,
+  previewBusy: {
+    backgroundColor: SARAI_V2_COLORS.amberSoft,
+    borderColor: "#FDE68A",
   },
-  previewBoxMuted: {
-    backgroundColor: "#F4F4F5",
-    borderColor: SARAI_COLORS.dividerLight,
-  },
-  previewEyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 9,
-    letterSpacing: 1,
-    color: "#92400E",
-  },
-  previewValue: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 14,
-    color: "#78350F",
-    marginTop: 2,
-    fontVariant: ["tabular-nums"],
-  },
-  errorText: {
-    fontFamily: "PlusJakartaSans_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.crimsonBg,
-    backgroundColor: "#FEF2F2",
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    padding: 8,
-    marginBottom: 10,
-  },
-  saveBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 14,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  saveBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    letterSpacing: 0.8,
-    color: "#FFFFFF",
-  },
+  previewLabel: { fontSize: 12, color: SARAI_V2_COLORS.inkPrimary },
+  previewValue: { fontSize: 14 },
 });

@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
+import { Button } from "./ui";
 import { useI18n } from "../lib/i18n";
 
 interface ConfirmModalProps {
@@ -16,7 +17,7 @@ interface ConfirmModalProps {
 }
 
 /**
- * Reusable sharp 0px CRED confirmation modal.
+ * Daylight Blue rounded confirmation modal.
  * Works identically on Android AND Chrome Desktop (unlike Alert.alert on web).
  */
 export function ConfirmModal({
@@ -31,7 +32,7 @@ export function ConfirmModal({
   onConfirm,
   onDecline,
 }: ConfirmModalProps) {
-  const { t } = useI18n();
+  const { fonts, t } = useI18n();
   const resolvedEyebrow = eyebrow ?? t("common.confirm");
   const resolvedConfirm = confirmLabel ?? t("common.confirm");
   const resolvedDecline = declineLabel ?? t("common.decline");
@@ -42,45 +43,51 @@ export function ConfirmModal({
       animationType="fade"
       onRequestClose={onDecline}
     >
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
+      <Pressable style={styles.backdrop} onPress={onDecline}>
+        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
           <View
             style={[
               styles.headerBand,
-              destructive && { backgroundColor: SARAI_COLORS.crimsonBg },
+              destructive && { backgroundColor: SARAI_V2_COLORS.redSoft },
             ]}
           >
-            <Text style={styles.eyebrow}>{resolvedEyebrow}</Text>
+            <Text
+              style={[
+                styles.eyebrow,
+                {
+                  fontFamily: fonts.bold,
+                  color: destructive ? SARAI_V2_COLORS.red : SARAI_V2_COLORS.brandPrimary,
+                },
+              ]}
+            >
+              {resolvedEyebrow}
+            </Text>
           </View>
           <View style={styles.content}>
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.body}>{body}</Text>
+            <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>{title}</Text>
+            <Text style={[styles.body, { fontFamily: fonts.medium }]}>{body}</Text>
 
             <View style={styles.actions}>
-              <Pressable
+              <Button
+                label={resolvedDecline}
+                variant="outline"
+                size="md"
                 disabled={busy}
+                style={{ flex: 1 }}
                 onPress={onDecline}
-                style={styles.declineBtn}
-              >
-                <Text style={styles.declineText}>{resolvedDecline}</Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
+              />
+              <Button
+                label={resolvedConfirm}
+                variant={destructive ? "danger" : "primary"}
+                size="md"
+                loading={busy}
+                style={{ flex: 1 }}
                 onPress={onConfirm}
-                style={[
-                  styles.confirmBtn,
-                  destructive && { backgroundColor: SARAI_COLORS.crimsonBg },
-                  busy && { opacity: 0.6 },
-                ]}
-              >
-                <Text style={styles.confirmText}>
-                  {busy ? t("auth.wait") : resolvedConfirm}
-                </Text>
-              </Pressable>
+              />
             </View>
           </View>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -88,7 +95,7 @@ export function ConfirmModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.72)",
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -96,68 +103,37 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 380,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    borderRadius: SARAI_RADIUS.none,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
   },
   headerBand: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
   },
   eyebrow: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    letterSpacing: 1.5,
-    color: "#FFFFFF",
+    fontSize: 11,
+    letterSpacing: 0.4,
   },
   content: {
     padding: 18,
+    gap: 10,
   },
   title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
     fontSize: 18,
-    letterSpacing: -0.4,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 8,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   body: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 13,
-    lineHeight: 19,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 18,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   actions: {
     flexDirection: "row",
     gap: 10,
-  },
-  declineBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  declineText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 0.9,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  confirmBtn: {
-    flex: 1,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  confirmText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 0.9,
-    color: "#FFFFFF",
+    marginTop: 6,
   },
 });

@@ -108,8 +108,6 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
   const [refreshingOrders, setRefreshingOrders] = useState(false);
   const [nudgingOrderId, setNudgingOrderId] = useState<string | null>(null);
   const [nudgeFeedback, setNudgeFeedback] = useState<Record<string, string>>({});
-  const [contestingOrderId, setContestingOrderId] = useState<string | null>(null);
-  const [contestFeedback, setContestFeedback] = useState<Record<string, string>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const itemsById = useMemo(() => {
@@ -646,46 +644,6 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
     }
   }
 
-  async function handleContestOrder(orderId: string, reason: string) {
-    setContestingOrderId(orderId);
-    try {
-      const res = await fetch("/api/qr/contest", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          qr_token: initialData.qr_token,
-          qr_session_version: initialData.qr_session_version,
-          order_id: orderId,
-          reason,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as ApiErrorPayload;
-      if (!res.ok) {
-        if (data.error?.code === "STALE_QR_SESSION") {
-          triggerStaleStayEnd();
-          return;
-        }
-        setContestFeedback((prev) => ({
-          ...prev,
-          [orderId]: data.error?.message ?? "Could not send dispute right now.",
-        }));
-        return;
-      }
-      setContestFeedback((prev) => ({
-        ...prev,
-        [orderId]: "Sent to Reception for review.",
-      }));
-      void pollOrderStatuses(session?.trackedOrderIds ?? []);
-    } catch {
-      setContestFeedback((prev) => ({
-        ...prev,
-        [orderId]: "Network error — please try again.",
-      }));
-    } finally {
-      setContestingOrderId(null);
-    }
-  }
-
   async function handleRespondGuestAlert(
     alertId: string,
     response: "accepted_swap" | "declined_swap" | "acknowledged",
@@ -756,29 +714,29 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
 
   if (staleSession) {
     return (
-      <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
+      <main className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex items-center justify-center p-5">
         <section
           data-testid="stale-session-view"
-          className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7"
+          className="w-full max-w-[400px] bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm"
         >
-          <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-            {initialData.hotel_name.toUpperCase()} · {tGuest(lang, "room.sessionEnded")}
-          </p>
-          <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+          <span className="inline-block px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold mb-3">
+            {initialData.hotel_name} · {tGuest(lang, "room.sessionEnded")}
+          </span>
+          <h1 className="text-[22px] font-extrabold tracking-[-0.02em] leading-[1.2] mb-2">
             {tGuest(lang, "room.staleTitleRoom", { room: initialData.room_label })}
           </h1>
-          <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
+          <p className="text-[14px] leading-[1.55] text-[#64748B] mb-4">
             {tGuest(lang, "room.staleBody")}
           </p>
-          <div className="border border-[#222226] bg-[#0A0A0A] p-3.5 mb-5">
-            <p className="text-[12px] leading-[1.45] text-[#D4D4D8]">
+          <div className="border border-[#E2E8F0] bg-[#F1F5F9] rounded-xl p-3.5 mb-5">
+            <p className="text-[13px] leading-[1.45] text-[#334155]">
               {tGuest(lang, "room.staleScanAgainHint")}
             </p>
           </div>
           {initialData.reception_phone ? (
             <a
               href={`tel:${initialData.reception_phone}`}
-              className="inline-flex items-center justify-center w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[12px] font-bold uppercase tracking-[0.12em]"
+              className="inline-flex items-center justify-center w-full h-12 rounded-xl bg-[#007BFF] text-white text-[14px] font-bold"
             >
               {tGuest(lang, "room.callReception")} →
             </a>
@@ -796,23 +754,23 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         : tGuest(lang, "room.gateOrder", { room: initialData.room_label });
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A]">
-      <div className="w-full max-w-[440px] min-h-screen mx-auto bg-white shadow-[0_0_0_1px_#222226]">
-        {/* Pitch-Black Top Stage */}
-        <header className="bg-[#0A0A0A] text-white px-4 pt-5 pb-4">
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <div className="w-full max-w-[440px] min-h-screen mx-auto bg-[#F4F6F9]">
+        {/* Daylight Blue Top Header */}
+        <header className="bg-white text-[#0F172A] px-4 pt-5 pb-4 border-b border-[#E2E8F0]">
           <div className="flex items-start justify-between gap-2 mb-4">
-            <div className="min-w-0 flex items-center gap-2.5">
+            <div className="min-w-0 flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/sarai-logo.png"
                 alt="Sarai Desk"
-                className="w-7 h-7 shrink-0"
+                className="w-8 h-8 rounded-lg shrink-0"
               />
               <div className="min-w-0">
-                <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA] mb-1">
+                <p className="text-[11px] font-bold text-[#007BFF] mb-0.5">
                   {tGuest(lang, "room.headerEyebrow", { room: initialData.room_label })}
                 </p>
-                <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.1] truncate">
+                <h1 className="text-[21px] font-extrabold tracking-[-0.02em] leading-[1.15] truncate text-[#0F172A]">
                   {initialData.hotel_name}
                 </h1>
               </div>
@@ -822,15 +780,15 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                 type="button"
                 onClick={toggleGuestLang}
                 aria-label={tGuest(lang, "lang.a11y")}
-                className="px-2 py-1 border border-[#3F3F46] bg-[#18181B] text-white font-mono-tabular text-[10px] font-bold"
+                className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] text-[#0F172A] text-[11px] font-bold"
               >
                 {tGuest(lang, "lang.toggle")}
               </button>
               <span
-                className={`px-2 py-1 border font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em] ${
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
                   acceptingLiveOrders
-                    ? "border-[#16A34A] text-[#4ADE80] bg-[#052E16]"
-                    : "border-[#D97706] text-[#FCD34D] bg-[#451A03]"
+                    ? "bg-[#DCFCE7] text-[#15803D]"
+                    : "bg-[#FEF3C7] text-[#92400E]"
                 }`}
               >
                 {acceptingLiveOrders ? tGuest(lang, "room.liveOpen") : tGuest(lang, "room.nightLock")}
@@ -840,12 +798,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
 
           {/* 2-Column Utility Strip: Wi-Fi + Call Waiter */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-[#121214] border border-[#222226] p-3 flex flex-col justify-between min-h-[104px]">
+            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3 flex flex-col justify-between min-h-[106px]">
               <div>
-                <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#A1A1AA] mb-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#64748B] mb-0.5">
                   {tGuest(lang, "room.wifiLabel")}
                 </p>
-                <p className="text-[12px] font-bold text-white truncate">
+                <p className="text-[13px] font-bold text-[#0F172A] truncate">
                   {initialData.wifi_ssid || tGuest(lang, "room.wifiAskReception")}
                 </p>
               </div>
@@ -854,14 +812,14 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                 <div className="mt-2">
                   <p
                     data-testid="wifi-password-revealed"
-                    className="font-mono-tabular text-[12px] font-bold text-[#4ADE80] break-all mb-1.5"
+                    className="font-mono-tabular text-[12px] font-bold text-[#15803D] break-all mb-1.5"
                   >
                     {session.wifiPassword}
                   </p>
                   <button
                     type="button"
                     onClick={handleCopyWifi}
-                    className="w-full h-8 bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
+                    className="w-full h-8 rounded-lg bg-[#007BFF] text-white text-[11px] font-bold"
                   >
                     {wifiCopied ? tGuest(lang, "room.wifiCopied") : tGuest(lang, "room.wifiCopy")}
                   </button>
@@ -872,22 +830,22 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                   data-testid="unlock-wifi-btn"
                   disabled={wifiBusy}
                   onClick={() => triggerWithIdentityGate({ kind: "wifi_unlock" })}
-                  className="mt-2.5 w-full h-9 bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-60"
+                  className="mt-2.5 w-full h-9 rounded-xl bg-[#007BFF] text-white text-[11px] font-bold disabled:opacity-60"
                 >
                   {wifiBusy ? "..." : tGuest(lang, "room.wifiBtn")}
                 </button>
               )}
               {wifiError ? (
-                <p className="mt-1.5 text-[10px] text-[#FCA5A5]">{wifiError}</p>
+                <p className="mt-1.5 text-[10px] font-medium text-[#DC2626]">{wifiError}</p>
               ) : null}
             </div>
 
-            <div className="bg-[#121214] border border-[#222226] p-3 flex flex-col justify-between min-h-[104px]">
+            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3 flex flex-col justify-between min-h-[106px]">
               <div>
-                <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#A1A1AA] mb-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#64748B] mb-0.5">
                   {tGuest(lang, "room.frontDeskLabel")}
                 </p>
-                <p className="text-[12px] font-bold text-white">
+                <p className="text-[13px] font-bold text-[#0F172A]">
                   {tGuest(lang, "room.needHelp")}
                 </p>
               </div>
@@ -898,7 +856,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                   setWaiterMessage(null);
                   setWaiterSheetOpen(true);
                 }}
-                className="mt-2.5 w-full h-9 bg-[#18181B] text-white border border-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] hover:bg-white hover:text-[#0A0A0A] transition-colors"
+                className="mt-2.5 w-full h-9 rounded-xl bg-[#E0F2FE] text-[#007BFF] border border-[#BAE6FD] text-[11px] font-bold hover:bg-[#BAE6FD] transition-colors"
               >
                 {tGuest(lang, "room.callWaiter")} →
               </button>
@@ -909,12 +867,12 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           {acceptingLiveOrders && kitchenDelayMinutes > 0 ? (
             <div
               data-testid="kitchen-busy-banner"
-              className="mt-3 border border-[#D97706] bg-[#451A03] px-3.5 py-2.5"
+              className="mt-3 border border-[#FDE68A] bg-[#FFFBEB] rounded-xl px-3.5 py-2.5"
             >
-              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#FCD34D]">
+              <p className="text-[11px] font-bold text-[#92400E]">
                 {tGuest(lang, "room.kitchenBusyHeading", { mins: kitchenDelayMinutes })}
               </p>
-              <p className="text-[11px] text-[#FEF3C7] leading-[1.4] mt-0.5">
+              <p className="text-[11px] text-[#78350F] leading-[1.4] mt-0.5">
                 {tGuest(lang, "room.kitchenBusySub", {
                   range: formatApproxEtaRange(basePrepMinutes + kitchenDelayMinutes),
                 })}
@@ -926,19 +884,19 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           {!acceptingLiveOrders ? (
             <div
               data-testid="night-lock-banner"
-              className="mt-3 border border-[#D97706] bg-[#451A03] p-3.5"
+              className="mt-3 border border-[#FDE68A] bg-[#FFFBEB] rounded-xl p-3.5"
             >
-              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#FCD34D] mb-1">
+              <p className="text-[11px] font-bold text-[#92400E] mb-1">
                 {tGuest(lang, "room.nightClosedHeading")}
               </p>
               {initialData.morning_slots.length > 0 ? (
-                <p className="text-[12px] text-[#FEF3C7] leading-[1.45] mb-2.5">
+                <p className="text-[12px] text-[#78350F] leading-[1.45] mb-2.5">
                   {tGuest(lang, "room.nightSlotSub", { cutoff: initialData.checkout_cutoff_time })}
                 </p>
               ) : (
                 <p
                   data-testid="empty-morning-slots-fallback"
-                  className="text-[12px] text-[#FEF3C7] leading-[1.45] mb-2.5"
+                  className="text-[12px] text-[#78350F] leading-[1.45] mb-2.5"
                 >
                   {tGuest(lang, "room.nightEmptySlots", { cutoff: initialData.checkout_cutoff_time })}
                 </p>
@@ -947,7 +905,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                 <a
                   href={`tel:${initialData.reception_phone}`}
                   data-testid="reception-call-link"
-                  className="inline-flex items-center justify-center w-full h-10 bg-[#FCD34D] text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
+                  className="inline-flex items-center justify-center w-full h-10 rounded-xl bg-[#D97706] text-white text-[12px] font-bold"
                 >
                   {tGuest(lang, "room.callReceptionPhone", { phone: initialData.reception_phone })}
                 </a>
@@ -957,7 +915,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         </header>
 
         {toast ? (
-          <div className="bg-[#15803D] text-white px-4 py-2 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.1em]">
+          <div className="bg-[#15803D] text-white px-4 py-2 text-[12px] font-bold">
             {toast}
           </div>
         ) : null}
@@ -966,7 +924,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         {guestAlerts.filter((a) => !a.guest_response).length > 0 ? (
           <div
             data-testid="guest-desk-alert-banner"
-            className="bg-[#FFFBEB] border-b-2 border-[#D97706] px-4 py-3 space-y-2.5"
+            className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-3 space-y-2.5"
           >
             {guestAlerts
               .filter((a) => !a.guest_response)
@@ -976,10 +934,10 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                 const busy = respondingAlertId === alert.id;
                 return (
                   <div key={alert.id} data-testid={`guest-alert-${alert.id}`}>
-                    <p className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.14em] text-[#92400E] mb-0.5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#92400E] mb-0.5">
                       {tGuest(lang, "tracker.deskUpdateEyebrow")}
                     </p>
-                    <p className="text-[13px] font-extrabold text-[#0D0D0D] leading-[1.25]">
+                    <p className="text-[13px] font-extrabold text-[#0F172A] leading-[1.25]">
                       {alert.title}
                     </p>
                     <p className="text-[12px] text-[#78350F] mt-0.5 leading-[1.35]">
@@ -995,7 +953,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                             onClick={() =>
                               void handleRespondGuestAlert(alert.id, "accepted_swap")
                             }
-                            className="h-8 px-3 bg-[#0A0A0A] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                            className="h-8 px-3 rounded-lg bg-[#007BFF] text-white text-[11px] font-bold disabled:opacity-50"
                           >
                             {tGuest(lang, "tracker.alertAcceptSwap")}
                           </button>
@@ -1006,7 +964,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                             onClick={() =>
                               void handleRespondGuestAlert(alert.id, "declined_swap")
                             }
-                            className="h-8 px-3 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                            className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] text-[11px] font-bold disabled:opacity-50"
                           >
                             {tGuest(lang, "tracker.alertDeclineSwap")}
                           </button>
@@ -1019,7 +977,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                           onClick={() =>
                             void handleRespondGuestAlert(alert.id, "acknowledged")
                           }
-                          className="h-8 px-3 bg-[#0A0A0A] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50"
+                          className="h-8 px-3 rounded-lg bg-[#007BFF] text-white text-[11px] font-bold disabled:opacity-50"
                         >
                           {tGuest(lang, "tracker.alertGotIt")}
                         </button>
@@ -1031,50 +989,52 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
           </div>
         ) : null}
 
-        {/* Sharp 0px Guest Navigation Tabs: MENU / ORDERS */}
-        <nav
-          aria-label="Guest desk sections"
-          className="grid grid-cols-2 border-b border-[#0A0A0A] bg-white"
-        >
-          <button
-            type="button"
-            data-testid="guest-tab-menu"
-            onClick={() => setActiveTab("menu")}
-            className={`h-11 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] border-b-2 transition-colors ${
-              activeTab === "menu"
-                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                : "bg-white text-[#52525B] border-transparent"
-            }`}
+        {/* Daylight Segmented Guest Navigation Tabs: MENU / ORDERS */}
+        <div className="bg-white border-b border-[#E2E8F0] px-4 py-2.5">
+          <nav
+            aria-label="Guest desk sections"
+            className="grid grid-cols-2 gap-1.5 bg-[#F1F5F9] p-1 rounded-xl"
           >
-            {tGuest(lang, "tab.menu")}
-          </button>
-          <button
-            type="button"
-            data-testid="guest-tab-orders"
-            onClick={() => {
-              setActiveTab("orders");
-              void pollOrderStatuses(session?.trackedOrderIds ?? []);
-            }}
-            className={`h-11 font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] border-b-2 flex items-center justify-center gap-1.5 transition-colors ${
-              activeTab === "orders"
-                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                : "bg-white text-[#52525B] border-transparent"
-            }`}
-          >
-            <span>{tGuest(lang, "tab.orders")}</span>
-            {trackedOrders.length > 0 ? (
-              <span
-                className={`px-1.5 py-0.5 text-[9px] font-bold ${
-                  activeTab === "orders"
-                    ? "bg-white text-[#0A0A0A]"
-                    : "bg-[#0A0A0A] text-white"
-                }`}
-              >
-                {trackedOrders.length}
-              </span>
-            ) : null}
-          </button>
-        </nav>
+            <button
+              type="button"
+              data-testid="guest-tab-menu"
+              onClick={() => setActiveTab("menu")}
+              className={`h-9 rounded-lg text-[12px] font-bold transition-colors ${
+                activeTab === "menu"
+                  ? "bg-white text-[#007BFF] shadow-sm"
+                  : "bg-transparent text-[#64748B]"
+              }`}
+            >
+              {tGuest(lang, "tab.menu")}
+            </button>
+            <button
+              type="button"
+              data-testid="guest-tab-orders"
+              onClick={() => {
+                setActiveTab("orders");
+                void pollOrderStatuses(session?.trackedOrderIds ?? []);
+              }}
+              className={`h-9 rounded-lg text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                activeTab === "orders"
+                  ? "bg-white text-[#007BFF] shadow-sm"
+                  : "bg-transparent text-[#64748B]"
+              }`}
+            >
+              <span>{tGuest(lang, "tab.orders")}</span>
+              {trackedOrders.length > 0 ? (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === "orders"
+                      ? "bg-[#007BFF] text-white"
+                      : "bg-[#CBD5E1] text-[#0F172A]"
+                  }`}
+                >
+                  {trackedOrders.length}
+                </span>
+              ) : null}
+            </button>
+          </nav>
+        </div>
 
         {activeTab === "orders" ? (
           <GuestOrderTracker
@@ -1087,14 +1047,11 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
             refreshing={refreshingOrders}
             nudgingOrderId={nudgingOrderId}
             nudgeFeedback={nudgeFeedback}
-            contestingOrderId={contestingOrderId}
-            contestFeedback={contestFeedback}
             nowMs={nowMs}
             onRefresh={() => {
               void pollOrderStatuses(session?.trackedOrderIds ?? []);
             }}
             onNudge={(orderId) => void handleNudgeOrder(orderId)}
-            onContest={(orderId, reason) => void handleContestOrder(orderId, reason)}
             onBrowseMenu={() => setActiveTab("menu")}
           />
         ) : (
@@ -1146,22 +1103,22 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
         {/* Quick Call Waiter Sheet */}
         {waiterSheetOpen ? (
           <div
-            className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end justify-center"
             role="dialog"
             aria-modal="true"
             aria-label="Call Waiter"
             onClick={() => !waiterBusy && setWaiterSheetOpen(false)}
           >
             <div
-              className="w-full max-w-[440px] bg-white text-[#0D0D0D] border-t-2 border-[#0A0A0A] p-5"
+              className="w-full max-w-[440px] bg-white text-[#0F172A] border-t border-[#E2E8F0] rounded-t-2xl p-5 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div>
-                  <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B]">
+                  <p className="text-[11px] font-bold text-[#007BFF]">
                     {tGuest(lang, "room.waiterEyebrow", { room: initialData.room_label })}
                   </p>
-                  <h2 className="text-[20px] font-extrabold tracking-[-0.025em]">
+                  <h2 className="text-[20px] font-extrabold tracking-[-0.02em]">
                     {tGuest(lang, "room.waiterTitle")}
                   </h2>
                 </div>
@@ -1169,7 +1126,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                   type="button"
                   disabled={waiterBusy}
                   onClick={() => setWaiterSheetOpen(false)}
-                  className="h-9 px-3 border border-[#EBEBEB] font-mono-tabular text-[11px] font-bold uppercase text-[#52525B]"
+                  className="h-9 px-3 rounded-lg bg-[#F1F5F9] text-[12px] font-bold text-[#334155]"
                 >
                   {tGuest(lang, "room.close")}
                 </button>
@@ -1182,10 +1139,10 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                     type="button"
                     disabled={waiterBusy}
                     onClick={() => setWaiterNote(quick)}
-                    className={`h-10 px-2 border text-[12px] font-semibold ${
+                    className={`h-10 px-2 rounded-xl border text-[12px] font-semibold transition-colors ${
                       waiterNote === quick
-                        ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                        : "bg-white text-[#0D0D0D] border-[#D4D4D8]"
+                        ? "bg-[#007BFF] text-white border-[#007BFF]"
+                        : "bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]"
                     }`}
                   >
                     {quick}
@@ -1199,11 +1156,11 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                 value={waiterNote}
                 onChange={(e) => setWaiterNote(e.target.value)}
                 placeholder={tGuest(lang, "room.waiterPlaceholder")}
-                className="w-full h-11 px-3 border border-[#0D0D0D] bg-white text-[#0D0D0D] text-[13px] mb-3 focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] text-[#0F172A] text-[13px] mb-3 focus:bg-white focus:border-[#93C5FD] focus:ring-2 focus:ring-[#93C5FD]/25 focus:outline-none"
               />
 
               {waiterMessage ? (
-                <p className="mb-3 border border-[#B91C1C] bg-[#FEF2F2] text-[#991B1B] px-3 py-2 text-[12px]">
+                <p className="mb-3 border border-[#FCA5A5] bg-[#FEF2F2] rounded-xl text-[#991B1B] px-3 py-2 text-[12px]">
                   {waiterMessage}
                 </p>
               ) : null}
@@ -1219,7 +1176,7 @@ export function GuestRoomShell({ initialData }: { initialData: GuestQrReadonlyDt
                     note: waiterNote,
                   });
                 }}
-                className="w-full h-12 bg-[#0A0A0A] text-white font-mono-tabular text-[12px] font-bold uppercase tracking-[0.14em] disabled:opacity-60"
+                className="w-full h-12 rounded-xl bg-[#007BFF] text-white text-[14px] font-bold disabled:opacity-60"
               >
                 {waiterBusy ? tGuest(lang, "room.waiterSending") : tGuest(lang, "room.waiterSend")}
               </button>

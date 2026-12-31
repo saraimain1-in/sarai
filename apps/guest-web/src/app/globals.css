@@ -1,18 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --sarai-canvas-dark: #0a0a0a;
-  --sarai-surface-dark: #121214;
-  --sarai-hairline-dark: #222226;
-  --sarai-surface-light: #ffffff;
-  --sarai-ink-primary: #0d0d0d;
-  --sarai-ink-secondary: #52525b;
-  --sarai-divider-light: #ebebeb;
-  --sarai-radius-none: 0px;
+  --sarai-canvas: #f4f6f9;
+  --sarai-surface: #ffffff;
+  --sarai-subtle: #f1f5f9;
+  --sarai-brand: #007bff;
+  --sarai-brand-soft: #e0f2fe;
+  --sarai-ink: #0f172a;
+  --sarai-ink-secondary: #64748b;
+  --sarai-ink-muted: #94a3b8;
+  --sarai-border: #e2e8f0;
+  --sarai-green: #16a34a;
+  --sarai-green-soft: #dcfce7;
+  --sarai-amber: #d97706;
+  --sarai-amber-soft: #fef3c7;
+  --sarai-red: #dc2626;
+  --sarai-red-soft: #fee2e2;
 }
 
 * {
-  border-radius: 0px;
   box-sizing: border-box;
 }
 
@@ -20,14 +26,23 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--sarai-canvas-dark);
-  color: #ffffff;
-  font-family: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
+  background-color: var(--sarai-canvas);
+  color: var(--sarai-ink);
+  font-family:
+    var(--font-plus-jakarta-sans),
+    var(--font-noto-devanagari),
+    system-ui,
+    -apple-system,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-mono-tabular {
-  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  font-family:
+    var(--font-plus-jakarta-sans),
+    var(--font-noto-devanagari),
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -37,4 +52,21 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+input,
+textarea,
+select {
+  caret-color: #007bff;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.32);
+  outline-offset: 2px;
 }

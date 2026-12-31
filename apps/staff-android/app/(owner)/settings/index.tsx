@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   BellRing,
   Building2,
@@ -19,14 +10,28 @@ import {
   KeyRound,
   LogOut,
   QrCode,
+  ReceiptText,
   ShieldCheck,
   SlidersHorizontal,
   Users,
 } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS, type HotelPlaceCandidate, type PlaceProvider } from "@sarai/shared";
+import {
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
+  type HotelPlaceCandidate,
+  type PlaceProvider,
+} from "@sarai/shared";
 import { HotelPlaceSearchField } from "../../../components/HotelPlaceSearchField";
-import { InfoTipButton } from "../../../components/InfoTipButton";
 import { LanguageToggle } from "../../../components/LanguageToggle";
+import {
+  AlertBanner,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+  SegmentedControl,
+} from "../../../components/ui";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
@@ -34,26 +39,29 @@ import { supabase } from "../../../lib/supabase";
 export default function OwnerSettingsScreen() {
   const router = useRouter();
   const { activeHotelId, activeHotel, refreshProfile, signOut } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
 
   const [wifiSsid, setWifiSsid] = useState("");
   const [wifiPassword, setWifiPassword] = useState("");
   const [upiVpa, setUpiVpa] = useState("");
   const [receptionPhone, setReceptionPhone] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [billHeaderNote, setBillHeaderNote] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [externalPlaceId, setExternalPlaceId] = useState<string | null>(null);
   const [placeProvider, setPlaceProvider] = useState<PlaceProvider | null>(null);
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
-  const [activeSeason, setActiveSeason] = useState<"off_season" | "peak_season">(
-    "off_season",
-  );
+  const [activeSeason, setActiveSeason] = useState<"off_season" | "peak_season">("off_season");
   const [diningPolicy, setDiningPolicy] = useState<
     "none" | "soft_nudge" | "tray_charge" | "dining_only"
   >("none");
   const [trayFee, setTrayFee] = useState("0");
+  const [savingBilling, setSavingBilling] = useState(false);
+  const [savingHotel, setSavingHotel] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [regenCode, setRegenCode] = useState<string | null>(null);
 
   const loadHotel = useCallback(async () => {
@@ -61,7 +69,7 @@ export default function OwnerSettingsScreen() {
     const { data } = await supabase
       .from("hotels")
       .select(
-        "city, address, external_place_id, place_provider, latitude, longitude, wifi_ssid, wifi_password, upi_vpa, reception_phone, active_season, dining_hall_policy, room_service_tray_fee",
+        "city, address, external_place_id, place_provider, latitude, longitude, wifi_ssid, wifi_password, upi_vpa, reception_phone, gstin, bill_header_note, active_season, dining_hall_policy, room_service_tray_fee",
       )
       .eq("id", activeHotelId)
       .maybeSingle();
@@ -76,6 +84,8 @@ export default function OwnerSettingsScreen() {
       setWifiPassword(data.wifi_password ?? "");
       setUpiVpa(data.upi_vpa ?? "");
       setReceptionPhone(data.reception_phone ?? "");
+      setGstin(data.gstin ?? "");
+      setBillHeaderNote(data.bill_header_note ?? "");
       setActiveSeason(data.active_season);
       setDiningPolicy(
         (data.dining_hall_policy as "none" | "soft_nudge" | "tray_charge" | "dining_only") ?? "none",
@@ -88,404 +98,385 @@ export default function OwnerSettingsScreen() {
     void loadHotel();
   }, [loadHotel]);
 
+  const handleSaveBilling = async () => {
+    if (!activeHotelId) return;
+    setSavingBilling(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      const { error } = await supabase.rpc("update_hotel_gst_settings", {
+        p_hotel_id: activeHotelId,
+        p_gstin: gstin.trim().toUpperCase() || undefined,
+        p_bill_header_note: billHeaderNote.trim() || undefined,
+      });
+      if (error) throw new Error(error.message);
+      setMsg("Billing & GSTIN details saved.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save billing details.");
+    } finally {
+      setSavingBilling(false);
+    }
+  };
+
   const handleSaveSettings = async () => {
     if (!activeHotelId) return;
-    const { error } = await supabase.rpc("update_hotel_settings", {
-      p_hotel_id: activeHotelId,
-      p_city: city || undefined,
-      p_address: address || undefined,
-      p_wifi_ssid: wifiSsid || undefined,
-      p_wifi_password: wifiPassword || undefined,
-      p_upi_vpa: upiVpa || undefined,
-      p_reception_phone: receptionPhone || undefined,
-      p_active_season: activeSeason,
-      p_external_place_id: externalPlaceId ?? undefined,
-      p_place_provider: placeProvider ?? undefined,
-      p_latitude: latitude ?? undefined,
-      p_longitude: longitude ?? undefined,
-    });
-    const feeNum = Math.max(0, Number.parseFloat(trayFee) || 0);
-    const { error: diningErr } = await supabase.rpc("update_kitchen_board_and_dining_policy", {
-      p_hotel_id: activeHotelId,
-      p_dining_hall_policy: diningPolicy,
-      p_room_service_tray_fee: diningPolicy === "tray_charge" ? feeNum : 0,
-    });
-    setMsg(error?.message ?? diningErr?.message ?? "Hotel settings saved.");
-    await refreshProfile();
+    setSavingHotel(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      const { error } = await supabase.rpc("update_hotel_settings", {
+        p_hotel_id: activeHotelId,
+        p_city: city || undefined,
+        p_address: address || undefined,
+        p_wifi_ssid: wifiSsid || undefined,
+        p_wifi_password: wifiPassword || undefined,
+        p_upi_vpa: upiVpa || undefined,
+        p_reception_phone: receptionPhone || undefined,
+        p_active_season: activeSeason,
+        p_external_place_id: externalPlaceId ?? undefined,
+        p_place_provider: placeProvider ?? undefined,
+        p_latitude: latitude ?? undefined,
+        p_longitude: longitude ?? undefined,
+      });
+      const feeNum = Math.max(0, Number.parseFloat(trayFee) || 0);
+      const { error: diningErr } = await supabase.rpc("update_kitchen_board_and_dining_policy", {
+        p_hotel_id: activeHotelId,
+        p_dining_hall_policy: diningPolicy,
+        p_room_service_tray_fee: diningPolicy === "tray_charge" ? feeNum : 0,
+      });
+      if (error || diningErr) {
+        throw new Error(error?.message ?? diningErr?.message ?? "Save failed");
+      }
+      setMsg("Hotel settings saved.");
+      await refreshProfile();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save settings.");
+    } finally {
+      setSavingHotel(false);
+    }
   };
 
   const handleRegenerateRecovery = async () => {
+    setErr(null);
     const { data, error } = await supabase.rpc("regenerate_owner_recovery_code");
     if (error || !data) {
-      setMsg(error?.message ?? "Could not regenerate recovery code");
+      setErr(error?.message ?? "Could not regenerate backup code");
       return;
     }
     const res = data as unknown as { recovery_code: string };
     setRegenCode(res.recovery_code);
     await Clipboard.setStringAsync(res.recovery_code);
-    setMsg("New 8-character Recovery Code generated & copied.");
+    setMsg("New 8-character Backup Code generated & copied.");
   };
 
   const handleSignOut = async () => {
     await signOut();
-    if (router.canDismiss()) {
-      router.dismissAll();
-    }
+    if (router.canDismiss()) router.dismissAll();
     router.replace("/(auth)/welcome");
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={styles.darkStage}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={styles.eyebrow}>{t("tab.settings")} · {activeHotel?.hotel_name ?? "HOTEL"}</Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <InfoTipButton
-                title={t("info.settingsTitle")}
-                body={t("info.settingsBody")}
-                variant="dark"
-              />
-              <LanguageToggle variant="dark" />
-            </View>
-          </View>
-          <Text style={styles.title}>{t("settings.title")}</Text>
-        </View>
+  const navItems = [
+    {
+      label: lang === "hi" ? "कमरे और न्यूनतम किराया" : "Rooms & Minimum Rates",
+      sub: "Add/edit rooms, labels & seasonal minimums",
+      route: "/(owner)/settings/rooms-rates" as const,
+      Icon: SlidersHorizontal,
+    },
+    {
+      label: lang === "hi" ? "QR स्टिकर प्रिंट करें" : "Print QR Stickers",
+      sub: "Room wall QRs & reception check-in poster",
+      route: "/(owner)/settings/qr-print" as const,
+      Icon: QrCode,
+    },
+    {
+      label: lang === "hi" ? "स्टाफ और इनवाइट कोड" : "Staff & Invite Codes",
+      sub: "Add Front Desk, Kitchen or Co-Owner",
+      route: "/(owner)/settings/staff" as const,
+      Icon: Users,
+    },
+    {
+      label: lang === "hi" ? "अलर्ट और साउंड सेटिंग" : "Alerts & Sound",
+      sub: "Full-screen ring, push & Telegram alerts",
+      route: "/(owner)/settings/alerts" as const,
+      Icon: BellRing,
+    },
+    {
+      label: lang === "hi" ? "सुरक्षित फोन नंबर" : "Whitelisted Phones",
+      sub: "Numbers exempt from vacant-room alerts",
+      route: "/(owner)/settings/whitelist" as const,
+      Icon: ShieldCheck,
+    },
+    {
+      label: lang === "hi" ? "मेरे होटल" : "My Hotels",
+      sub: "Switch property or add another hotel",
+      route: "/portfolio-hub" as const,
+      Icon: Building2,
+    },
+    {
+      label: lang === "hi" ? "फोन बैटरी और अलार्म जाँचें" : "Check Phone Alarm & Battery",
+      sub: "Make sure orders ring even when screen is off",
+      route: "/hardware-spike" as const,
+      Icon: BellRing,
+    },
+  ];
 
-        <View style={styles.lightSheet}>
-          {/* QUICK NAVIGATION */}
-          <Text style={styles.sectionLabel}>{t("settings.opsLabel")}</Text>
+  return (
+    <ScreenShell
+      header={
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { fontFamily: fonts.extrabold }]}>
+              {lang === "hi" ? "सेटिंग्स" : "Settings"}
+            </Text>
+            <Text style={[styles.sub, { fontFamily: fonts.medium }]} numberOfLines={1}>
+              {activeHotel?.hotel_name ?? "Sarai Hotel"}
+            </Text>
+          </View>
+          <LanguageToggle variant="light" />
+        </View>
+      }
+    >
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
+      {err ? <AlertBanner tone="red" title={err} onPress={() => setErr(null)} /> : null}
+
+      {/* Navigation List Card */}
+      <Card padding={0} style={{ overflow: "hidden" }}>
+        {navItems.map(({ label, sub, route, Icon }, idx) => (
+          <Pressable
+            key={route}
+            onPress={() => router.push(route)}
+            style={({ pressed }) => [
+              styles.navRow,
+              idx > 0 && styles.navDivider,
+              pressed && { backgroundColor: SARAI_V2_COLORS.subtle },
+            ]}
+          >
+            <View style={styles.navIcon}>
+              <Icon size={17} color={SARAI_V2_COLORS.brandPrimary} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.navTitle, { fontFamily: fonts.bold }]}>{label}</Text>
+              <Text style={[styles.navSub, { fontFamily: fonts.medium }]} numberOfLines={1}>
+                {sub}
+              </Text>
+            </View>
+            <ChevronRight size={17} color={SARAI_V2_COLORS.inkMuted} />
+          </Pressable>
+        ))}
+      </Card>
+
+      {/* GSTIN & Bill Header Card */}
+      <Card>
+        <View style={styles.sectionHead}>
+          <ReceiptText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+          <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "GSTIN और बिल हेडर" : "GSTIN & Bill Header"}
+          </Text>
+        </View>
+        <Input
+          label="Hotel GSTIN (Optional)"
+          value={gstin}
+          onChangeText={(v) => setGstin(v.toUpperCase().slice(0, 15))}
+          autoCapitalize="characters"
+          placeholder="05ABCDE1234F1Z5"
+        />
+        <Input
+          label="Bill Header / Address Note"
+          value={billHeaderNote}
+          onChangeText={setBillHeaderNote}
+          placeholder="e.g. Opp. Eco Park, Dhanaulti"
+        />
+        <Button
+          label={lang === "hi" ? "बिलिंग जानकारी सेव करें" : "Save Billing Details"}
+          variant="outline"
+          size="md"
+          loading={savingBilling}
+          onPress={() => void handleSaveBilling()}
+        />
+      </Card>
+
+      {/* Hotel & Season Settings Card */}
+      <Card>
+        <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+          {lang === "hi" ? "होटल और सीज़न सेटिंग्स" : "Hotel & Season Settings"}
+        </Text>
+        <SegmentedControl
+          options={[
+            { value: "off_season", label: "Off Season" },
+            { value: "peak_season", label: "Peak Season" },
+          ]}
+          value={activeSeason}
+          onChange={setActiveSeason}
+        />
+        <Input label="Wi-Fi Name" value={wifiSsid} onChangeText={setWifiSsid} />
+        <Input label="Wi-Fi Password" value={wifiPassword} onChangeText={setWifiPassword} />
+        <Input label="Reception Phone" value={receptionPhone} onChangeText={setReceptionPhone} />
+        <Input
+          label="UPI ID (Optional)"
+          value={upiVpa}
+          onChangeText={setUpiVpa}
+          autoCapitalize="none"
+        />
+
+        <Text style={[styles.fieldLabel, { fontFamily: fonts.semibold }]}>
+          Hotel Map Location
+        </Text>
+        <HotelPlaceSearchField
+          cityBias={city}
+          selectedPin={{ externalPlaceId, placeProvider, latitude, longitude }}
+          onSelectCandidate={(candidate: HotelPlaceCandidate) => {
+            if (candidate.city) setCity(candidate.city);
+            if (candidate.formatted_address) setAddress(candidate.formatted_address);
+            setExternalPlaceId(candidate.place_id);
+            setPlaceProvider(candidate.provider);
+            setLatitude(candidate.latitude);
+            setLongitude(candidate.longitude);
+          }}
+          onManualCoords={(lat, lng) => {
+            setLatitude(lat);
+            setLongitude(lng);
+            setExternalPlaceId(null);
+            setPlaceProvider(lat !== null && lng !== null ? "manual" : null);
+          }}
+          onClearPin={() => {
+            setExternalPlaceId(null);
+            setPlaceProvider(null);
+            setLatitude(null);
+            setLongitude(null);
+          }}
+        />
+
+        <Text style={[styles.fieldLabel, { fontFamily: fonts.semibold }]}>
+          Dining Hall Guidance (Full Meals)
+        </Text>
+        <View style={styles.chipWrap}>
           {(
             [
-              { label: t("settings.roomsRates"), sub: t("settings.roomsRatesSub"), route: "/(owner)/settings/rooms-rates", Icon: SlidersHorizontal },
-              { label: t("settings.qrPrint"), sub: t("settings.qrPrintSub"), route: "/(owner)/settings/qr-print", Icon: QrCode },
-              { label: t("settings.staff"), sub: t("settings.staffSub"), route: "/(owner)/settings/staff", Icon: Users },
-              { label: t("settings.alerts"), sub: t("settings.alertsSub"), route: "/(owner)/settings/alerts", Icon: BellRing },
-              { label: t("settings.whitelist"), sub: t("settings.whitelistSub"), route: "/(owner)/settings/whitelist", Icon: ShieldCheck },
-              { label: t("settings.myHotels"), sub: t("settings.myHotelsSub"), route: "/portfolio-hub", Icon: Building2 },
-              { label: t("settings.phoneCheck"), sub: t("settings.phoneCheckSub"), route: "/hardware-spike", Icon: BellRing },
+              { id: "none", label: "Off" },
+              { id: "soft_nudge", label: "Soft Nudge" },
+              { id: "tray_charge", label: "Tray Charge" },
+              { id: "dining_only", label: "Dining Only" },
             ] as const
-          ).map(({ label, sub, route, Icon }) => (
-            <Pressable
-              key={route}
-              onPress={() => router.push(route)}
-              style={styles.navRow}
-            >
-              <View style={styles.navIcon}>
-                <Icon size={16} color={SARAI_COLORS.inkPrimary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.navTitle}>{label}</Text>
-                <Text style={styles.navSub}>{sub}</Text>
-              </View>
-              <ChevronRight size={16} color={SARAI_COLORS.inkSecondary} />
-            </Pressable>
+          ).map((opt) => (
+            <Pill
+              key={opt.id}
+              label={opt.label}
+              size="md"
+              tone={diningPolicy === opt.id ? "brand" : "neutral"}
+              solid={diningPolicy === opt.id}
+              onPress={() => setDiningPolicy(opt.id)}
+            />
           ))}
-
-          {/* ACTIVE SEASON & HOTEL SETTINGS */}
-          <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-            {t("settings.seasonLabel")}
-          </Text>
-          <View style={styles.pillRow}>
-            {(
-              [
-                { id: "off_season", label: t("settings.offSeason") },
-                { id: "peak_season", label: t("settings.peakSeason") },
-              ] as const
-            ).map((s) => (
-              <Pressable
-                key={s.id}
-                onPress={() => setActiveSeason(s.id)}
-                style={[styles.pill, activeSeason === s.id && styles.pillActive]}
-              >
-                <Text
-                  style={[
-                    styles.pillText,
-                    activeSeason === s.id && styles.pillTextActive,
-                  ]}
-                >
-                  {s.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.fieldLabel}>{t("settings.wifiName")}</Text>
-          <TextInput style={styles.input} value={wifiSsid} onChangeText={setWifiSsid} />
-
-          <Text style={styles.fieldLabel}>{t("settings.wifiPassword")}</Text>
-          <TextInput style={styles.input} value={wifiPassword} onChangeText={setWifiPassword} />
-
-          <Text style={styles.fieldLabel}>{t("settings.receptionPhone")}</Text>
-          <TextInput style={styles.input} value={receptionPhone} onChangeText={setReceptionPhone} />
-
-          <Text style={styles.fieldLabel}>{t("settings.upiId")}</Text>
-          <TextInput style={styles.input} value={upiVpa} onChangeText={setUpiVpa} autoCapitalize="none" />
-
-          <Text style={[styles.sectionLabel, { marginTop: 10 }]}>
-            {t("settings.locationLabel")}
-          </Text>
-          <HotelPlaceSearchField
-            cityBias={city}
-            selectedPin={{
-              externalPlaceId,
-              placeProvider,
-              latitude,
-              longitude,
-            }}
-            onSelectCandidate={(candidate: HotelPlaceCandidate) => {
-              if (candidate.city) setCity(candidate.city);
-              if (candidate.formatted_address) setAddress(candidate.formatted_address);
-              setExternalPlaceId(candidate.place_id);
-              setPlaceProvider(candidate.provider);
-              setLatitude(candidate.latitude);
-              setLongitude(candidate.longitude);
-            }}
-            onManualCoords={(lat, lng) => {
-              setLatitude(lat);
-              setLongitude(lng);
-              setExternalPlaceId(null);
-              setPlaceProvider(lat !== null && lng !== null ? "manual" : null);
-            }}
-            onClearPin={() => {
-              setExternalPlaceId(null);
-              setPlaceProvider(null);
-              setLatitude(null);
-              setLongitude(null);
-            }}
+        </View>
+        {diningPolicy === "tray_charge" ? (
+          <Input
+            label="Tray Fee (₹)"
+            prefix="₹"
+            value={trayFee}
+            onChangeText={(v) => setTrayFee(v.replace(/[^0-9.]/g, ""))}
+            keyboardType="decimal-pad"
+            placeholder="50"
           />
+        ) : null}
 
-          <Text style={[styles.sectionLabel, { marginTop: 14 }]}>
-            DINING HALL STEERING (FULL MEALS)
-          </Text>
-          <View style={[styles.pillRow, { flexWrap: "wrap" }]}>
-            {(
-              [
-                { id: "none", label: "OFF (ROOM DEFAULT)" },
-                { id: "soft_nudge", label: "SOFT NUDGE" },
-                { id: "tray_charge", label: "TRAY CHARGE (+₹)" },
-                { id: "dining_only", label: "DINING HALL ONLY" },
-              ] as const
-            ).map((opt) => (
-              <Pressable
-                key={opt.id}
-                onPress={() => setDiningPolicy(opt.id)}
-                style={[styles.pill, { minWidth: "46%" }, diningPolicy === opt.id && styles.pillActive]}
-              >
-                <Text
-                  style={[
-                    styles.pillText,
-                    diningPolicy === opt.id && styles.pillTextActive,
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {diningPolicy === "tray_charge" ? (
-            <>
-              <Text style={styles.fieldLabel}>ROOM-SERVICE TRAY FEE (₹)</Text>
-              <TextInput
-                style={styles.input}
-                value={trayFee}
-                onChangeText={(v) => setTrayFee(v.replace(/[^0-9.]/g, ""))}
-                keyboardType="decimal-pad"
-                placeholder="50"
-              />
-            </>
-          ) : null}
+        <Button
+          label={lang === "hi" ? "होटल सेटिंग्स सेव करें" : "Save Hotel Settings"}
+          variant="primary"
+          size="md"
+          loading={savingHotel}
+          onPress={() => void handleSaveSettings()}
+        />
+      </Card>
 
-          <Pressable onPress={() => void handleSaveSettings()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>{t("settings.saveHotelBtn")}</Text>
-          </Pressable>
-
-          {/* RECOVERY CODE REGENERATION */}
-          <View style={styles.recoveryBox}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <KeyRound size={14} color={SARAI_COLORS.inkPrimary} />
-              <Text style={styles.navTitle}>{t("settings.backupTitle")}</Text>
-            </View>
-            <Text style={styles.navSub}>{t("settings.backupSub")}</Text>
-            {regenCode ? (
-              <Text style={styles.regenCode}>{regenCode}</Text>
-            ) : null}
-            <Pressable
-              onPress={() => void handleRegenerateRecovery()}
-              style={styles.secondaryBtn}
-            >
-              <Text style={styles.secondaryBtnText}>{t("settings.backupBtn")}</Text>
-            </Pressable>
-          </View>
-
-          {msg ? <Text style={styles.msg}>{msg}</Text> : null}
-
-          <Pressable onPress={() => void handleSignOut()} style={styles.signOutBtn}>
-            <LogOut size={14} color={SARAI_COLORS.crimsonBg} />
-            <Text style={styles.signOutText}>{t("common.signOut")}</Text>
-          </Pressable>
-
-          <Text style={styles.buildMeta}>
-            {`v0.1.0 (b2) · ${Platform.OS === "web" ? "web" : (Updates.channel ?? "local")} · OTA: ${Platform.OS === "web" ? "n/a" : (Updates.updateId?.slice(0, 8) ?? "embedded")}`}
+      {/* Account & Backup Card */}
+      <Card>
+        <View style={styles.sectionHead}>
+          <KeyRound size={16} color={SARAI_V2_COLORS.inkPrimary} />
+          <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+            {lang === "hi" ? "बैकअप कोड और अकाउंट" : "Backup Code & Account"}
           </Text>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+        <Text style={[styles.navSub, { fontFamily: fonts.medium }]}>
+          Use this 8-character code to recover your hotel if you ever lose your SIM.
+        </Text>
+        {regenCode ? (
+          <View style={styles.codeBox}>
+            <Text style={[styles.codeText, { fontFamily: fonts.extrabold }]}>{regenCode}</Text>
+          </View>
+        ) : null}
+        <Button
+          label={lang === "hi" ? "नया बैकअप कोड बनाएं" : "Generate New Backup Code"}
+          variant="outline"
+          size="md"
+          onPress={() => void handleRegenerateRecovery()}
+        />
+        <Button
+          label={lang === "hi" ? "लॉग आउट" : "Sign Out"}
+          variant="danger"
+          size="md"
+          leftIcon={<LogOut size={15} color={SARAI_V2_COLORS.red} />}
+          onPress={() => void handleSignOut()}
+        />
+        <Text style={[styles.buildMeta, { fontFamily: fonts.medium }]}>
+          {`v2.0 local · ${Platform.OS === "web" ? "web" : (Updates.channel ?? "local")} · OTA: ${Platform.OS === "web" ? "n/a" : (Updates.updateId?.slice(0, 8) ?? "embedded")}`}
+        </Text>
+      </Card>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
-  eyebrow: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.5,
-    color: SARAI_COLORS.inkMutedOnDark,
-    marginBottom: 4,
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    gap: 10,
   },
-  title: {
-    fontFamily: "PlusJakartaSans_800ExtraBold",
-    fontSize: 26,
-    letterSpacing: -0.6,
-    color: "#FFFFFF",
-  },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 20 },
-  sectionLabel: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 10,
-  },
+  title: { fontSize: 21, color: SARAI_V2_COLORS.inkPrimary },
+  sub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 1 },
   navRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
+    paddingHorizontal: 14,
     paddingVertical: 13,
+    backgroundColor: SARAI_V2_COLORS.surface,
+  },
+  navDivider: {
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
   },
   navIcon: {
     width: 34,
     height: 34,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
   },
-  navTitle: {
-    fontFamily: "PlusJakartaSans_700Bold",
-    fontSize: 14,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  navSub: {
-    fontFamily: "PlusJakartaSans_400Regular",
-    fontSize: 11,
-    color: SARAI_COLORS.inkSecondary,
-    marginTop: 1,
-  },
-  pillRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
-  pill: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  pillActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-  },
-  pillText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  pillTextActive: { color: "#FFFFFF" },
-  fieldLabel: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: SARAI_COLORS.inkSecondary,
-    marginBottom: 4,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 12,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  primaryBtn: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 13,
-    alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
-  },
-  primaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: "#FFFFFF",
-    letterSpacing: 0.8,
-  },
-  recoveryBox: {
-    marginTop: 20,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    backgroundColor: "#FAFAFA",
-    padding: 14,
-  },
-  regenCode: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 20,
-    letterSpacing: 3,
-    color: SARAI_COLORS.inkPrimary,
-    marginVertical: 10,
-  },
-  secondaryBtn: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.inkPrimary,
-    paddingVertical: 10,
+  navTitle: { fontSize: 13.5, color: SARAI_V2_COLORS.inkPrimary },
+  navSub: { fontSize: 11.5, color: SARAI_V2_COLORS.inkSecondary, marginTop: 1 },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
+  fieldLabel: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 4 },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  codeBox: {
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+    borderRadius: SARAI_V2_RADIUS.md,
+    paddingVertical: 12,
     alignItems: "center",
   },
-  secondaryBtnText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkPrimary,
-  },
-  msg: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 11,
-    color: SARAI_COLORS.emeraldAccent,
-    marginTop: 12,
-  },
-  signOutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 22,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    paddingVertical: 13,
-  },
-  signOutText: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    color: SARAI_COLORS.crimsonBg,
-  },
+  codeText: { fontSize: 20, letterSpacing: 3, color: SARAI_V2_COLORS.brandPrimary },
   buildMeta: {
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 9.5,
-    color: "#71717A",
+    fontSize: 10.5,
+    color: SARAI_V2_COLORS.inkMuted,
     textAlign: "center",
-    marginTop: 14,
+    marginTop: 4,
   },
 });

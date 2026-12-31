@@ -22,12 +22,9 @@ interface GuestOrderTrackerProps {
   refreshing: boolean;
   nudgingOrderId: string | null;
   nudgeFeedback: Record<string, string>;
-  contestingOrderId?: string | null;
-  contestFeedback?: Record<string, string>;
   nowMs: number;
   onRefresh: () => void;
   onNudge: (orderId: string) => void;
-  onContest?: (orderId: string, reason: string) => void;
   onBrowseMenu?: () => void;
 }
 
@@ -81,16 +78,11 @@ export function GuestOrderTracker({
   refreshing,
   nudgingOrderId,
   nudgeFeedback,
-  contestingOrderId = null,
-  contestFeedback = {},
   nowMs,
   onRefresh,
   onNudge,
-  onContest,
   onBrowseMenu,
 }: GuestOrderTrackerProps) {
-  const [openContestId, setOpenContestId] = useState<string | null>(null);
-  const [contestDraft, setContestDraft] = useState("");
   const [pushState, setPushState] = useState<
     "unsupported" | "prompt" | "enabling" | "enabled" | "denied"
   >("unsupported");
@@ -162,23 +154,25 @@ export function GuestOrderTracker({
     return (
       <section
         data-testid="guest-order-tracker-empty"
-        className="bg-white px-4 py-14 text-center pb-28"
+        className="bg-[#F4F6F9] px-4 py-8 pb-28"
       >
-        <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.16em] text-[#52525B] mb-1.5">
-          {tGuest(lang, "tracker.emptyTitle")}
-        </p>
-        <p className="text-[13px] text-[#71717A] leading-[1.45] max-w-[290px] mx-auto mb-5">
-          {tGuest(lang, "tracker.emptySub")}
-        </p>
-        {onBrowseMenu ? (
-          <button
-            type="button"
-            onClick={onBrowseMenu}
-            className="h-10 px-5 bg-[#0A0A0A] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em]"
-          >
-            {tGuest(lang, "tracker.browseMenu")}
-          </button>
-        ) : null}
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-8 text-center shadow-sm">
+          <p className="text-[14px] font-bold text-[#0F172A] mb-1.5">
+            {tGuest(lang, "tracker.emptyTitle")}
+          </p>
+          <p className="text-[13px] text-[#64748B] leading-[1.45] max-w-[290px] mx-auto mb-5">
+            {tGuest(lang, "tracker.emptySub")}
+          </p>
+          {onBrowseMenu ? (
+            <button
+              type="button"
+              onClick={onBrowseMenu}
+              className="h-10 px-5 rounded-xl bg-[#007BFF] text-white text-[13px] font-bold"
+            >
+              {tGuest(lang, "tracker.browseMenu")}
+            </button>
+          ) : null}
+        </div>
         <PostOrderAdSlot sponsor={sponsor} qrToken={qrToken} />
       </section>
     );
@@ -187,14 +181,14 @@ export function GuestOrderTracker({
   return (
     <section
       data-testid="guest-order-tracker"
-      className="bg-white border-b-8 border-[#F4F4F5] px-4 py-4"
+      className="bg-[#F4F6F9] px-4 py-4 pb-24"
     >
       <div className="flex items-center justify-between mb-3">
         <div>
-          <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#52525B]">
+          <p className="text-[11px] font-bold text-[#007BFF]">
             {tGuest(lang, "tracker.eyebrow")}
           </p>
-          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#0D0D0D]">
+          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#0F172A]">
             {tGuest(lang, "tracker.title", { count: orders.length })}
           </h2>
         </div>
@@ -202,7 +196,7 @@ export function GuestOrderTracker({
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="h-9 px-3 border border-[#0D0D0D] bg-white text-[#0D0D0D] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] disabled:opacity-50"
+          className="h-9 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] text-[12px] font-bold disabled:opacity-50 shadow-sm"
         >
           {refreshing ? tGuest(lang, "tracker.syncing") : tGuest(lang, "tracker.refresh")}
         </button>
@@ -215,16 +209,16 @@ export function GuestOrderTracker({
             type="button"
             data-testid="enable-push-alerts-btn"
             onClick={() => void handleEnablePush()}
-            className="w-full h-10 bg-[#0A0A0A] text-white border border-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
+            className="w-full h-10 rounded-xl bg-[#E0F2FE] text-[#007BFF] border border-[#BAE6FD] text-[12px] font-bold"
           >
             {tGuest(lang, "tracker.pushEnableBtn")}
           </button>
         ) : pushState === "enabling" ? (
-          <div className="w-full h-10 bg-[#F4F4F5] text-[#52525B] border border-[#D4D4D8] flex items-center justify-center font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]">
+          <div className="w-full h-10 rounded-xl bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0] flex items-center justify-center text-[12px] font-bold">
             {tGuest(lang, "tracker.pushEnabling")}
           </div>
         ) : pushState === "enabled" ? (
-          <div className="w-full h-8 bg-[#F0FDF4] text-[#15803D] border border-[#86EFAC] flex items-center justify-center font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em]">
+          <div className="w-full h-9 rounded-xl bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] flex items-center justify-center text-[11px] font-bold">
             {tGuest(lang, "tracker.pushEnabled")}
           </div>
         ) : null}
@@ -250,32 +244,32 @@ export function GuestOrderTracker({
             <article
               key={order.id}
               data-testid={`tracked-order-${order.id}`}
-              className="border border-[#0D0D0D] bg-white p-3.5"
+              className="border border-[#E2E8F0] rounded-2xl bg-white p-4 shadow-sm"
             >
               <div className="flex items-start justify-between gap-2 mb-2">
-                <div>
-                  <span className="inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 bg-[#0A0A0A] text-white">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#E0F2FE] text-[#007BFF]">
                     {formatKindLabel(lang, order)}
                   </span>
                   {order.source === "staff_manual" ? (
-                    <span className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#F4F4F5] text-[#0D0D0D] border border-[#0D0D0D]">
+                    <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155]">
                       {tGuest(lang, "tracker.addedByDesk")}
                     </span>
                   ) : null}
                   {order.delivery_mode === "morning_scheduled" && order.scheduled_slot ? (
-                    <span className="ml-1.5 inline-block font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
+                    <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
                       {formatMorningSlotLabel(order.scheduled_slot)}
                     </span>
                   ) : null}
                   {order.is_held && showLiveActive ? (
-                    <span className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
+                    <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
                       {tGuest(lang, "tracker.queuedBusy")}
                     </span>
                   ) : null}
                   {order.dining_mode === "dine_in" ? (
                     <span
                       data-testid={`order-dine-in-badge-${order.id}`}
-                      className="ml-1.5 inline-block font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#DCFCE7] text-[#166534] border border-[#16A34A]"
+                      className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D]"
                     >
                       {typeof order.dine_in_arrival_minutes === "number"
                         ? tGuest(lang, "tracker.dineInBadge", {
@@ -285,20 +279,20 @@ export function GuestOrderTracker({
                     </span>
                   ) : null}
                 </div>
-                <span className="font-mono-tabular text-[11px] font-bold text-[#0D0D0D]">
+                <span className="font-mono-tabular text-[13px] font-bold text-[#0F172A] shrink-0">
                   {order.total_amount > 0 ? formatInr(order.total_amount) : "FREE"}
                 </span>
               </div>
 
               {(order.tray_fee_amount ?? 0) > 0 ? (
-                <p className="text-[10px] font-semibold text-[#92400E] mb-1.5">
+                <p className="text-[11px] font-semibold text-[#92400E] mb-1.5">
                   {tGuest(lang, "tracker.trayFeeNote", { fee: order.tray_fee_amount! })}
                 </p>
               ) : null}
 
               {showEta && etaMins != null ? (
-                <div className="mb-2 border border-[#D97706] bg-[#FFFBEB] px-2.5 py-1.5">
-                  <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] text-[#92400E]">
+                <div className="mb-2.5 border border-[#FDE68A] bg-[#FFFBEB] rounded-xl px-3 py-2">
+                  <p className="text-[11px] font-bold text-[#92400E]">
                     {tGuest(lang, "tracker.approxEta", {
                       range: formatApproxEtaRange(etaMins),
                     })}
@@ -310,11 +304,11 @@ export function GuestOrderTracker({
               ) : null}
 
               {order.items.length > 0 ? (
-                <ul className="text-[13px] text-[#0D0D0D] space-y-0.5 mb-2">
+                <ul className="text-[13px] text-[#0F172A] space-y-0.5 mb-2">
                   {order.items.map((item, idx) => (
                     <li key={`${order.id}-item-${idx}`} className="flex justify-between gap-2">
                       <span>
-                        <span className="font-mono-tabular font-bold">{item.quantity}x</span>{" "}
+                        <span className="font-mono-tabular font-bold text-[#007BFF]">{item.quantity}x</span>{" "}
                         {item.name}
                       </span>
                     </li>
@@ -323,7 +317,7 @@ export function GuestOrderTracker({
               ) : null}
 
               {removedItems.length > 0 ? (
-                <div className="mb-2 border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5">
+                <div className="mb-2 border border-[#FECACA] bg-[#FEF2F2] rounded-xl px-3 py-2">
                   {removedItems.map((rm, rIdx) => (
                     <p
                       key={`${order.id}-rm-${rIdx}`}
@@ -342,30 +336,30 @@ export function GuestOrderTracker({
               ) : null}
 
               {order.note ? (
-                <p className="text-[11px] text-[#52525B] mb-2">
+                <p className="text-[11px] text-[#64748B] mb-2">
                   {tGuest(lang, "tracker.notePrefix")}{order.note}
                 </p>
               ) : null}
 
               {order.status === "cancelled" ? (
-                <p className="font-mono-tabular text-[11px] font-bold uppercase text-[#991B1B] border-t border-[#EBEBEB] pt-2">
+                <p className="text-[12px] font-bold text-[#DC2626] border-t border-[#E2E8F0] pt-2">
                   {tGuest(lang, "tracker.cancelled")}
                 </p>
               ) : (
-                <div className="border-t border-[#EBEBEB] pt-2.5">
-                  <div className="grid grid-cols-3 gap-1">
+                <div className="border-t border-[#E2E8F0] pt-2.5">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {STEPS.map((step, idx) => {
                       const active = idx <= stepIdx;
                       return (
                         <div key={step.key}>
                           <div
-                            className={`h-1.5 mb-1 ${
-                              active ? "bg-[#0A0A0A]" : "bg-[#E4E4E7]"
+                            className={`h-1.5 rounded-full mb-1 ${
+                              active ? "bg-[#007BFF]" : "bg-[#E2E8F0]"
                             }`}
                           />
                           <p
-                            className={`font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] ${
-                              active ? "text-[#0D0D0D]" : "text-[#A1A1AA]"
+                            className={`text-[10px] font-bold ${
+                              active ? "text-[#0F172A]" : "text-[#94A3B8]"
                             }`}
                           >
                             {tGuest(lang, step.labelKey)}
@@ -377,7 +371,7 @@ export function GuestOrderTracker({
                 </div>
               )}
 
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-mono-tabular text-[#52525B]">
+              <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
                 <span>
                   {countdown.elapsedMinutes === 0
                     ? tGuest(lang, "tracker.justNow")
@@ -388,7 +382,7 @@ export function GuestOrderTracker({
                 </span>
 
                 {order.status === "ready" ? (
-                  <span className="font-bold text-[#15803D] uppercase">
+                  <span className="font-bold text-[#15803D]">
                     {tGuest(lang, "tracker.onTheWay")}
                   </span>
                 ) : null}
@@ -402,14 +396,14 @@ export function GuestOrderTracker({
                       data-testid={`nudge-btn-${order.id}`}
                       onClick={() => onNudge(order.id)}
                       disabled={!canTriggerNudge}
-                      className="w-full h-10 bg-[#92400E] text-white font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] disabled:opacity-60"
+                      className="w-full h-10 rounded-xl bg-[#D97706] text-white text-[12px] font-bold disabled:opacity-60"
                     >
                       {nudgingOrderId === order.id
                         ? tGuest(lang, "tracker.nudging")
                         : tGuest(lang, "tracker.nudgeBtn")}
                     </button>
                   ) : (
-                    <p className="font-mono-tabular text-[10px] text-[#71717A] uppercase tracking-[0.08em]">
+                    <p className="text-[11px] text-[#64748B]">
                       {countdown.inCooldown
                         ? tGuest(lang, "tracker.nudgeRetry", { count: countdown.minutesUntilNextNudge })
                         : tGuest(lang, "tracker.nudgeUnlocks", { count: Math.max(1, countdown.minutesUntilEligible) })}
@@ -418,113 +412,6 @@ export function GuestOrderTracker({
                   {nudgeFeedback[order.id] ? (
                     <p className="mt-1.5 text-[11px] font-semibold text-[#15803D]">
                       {nudgeFeedback[order.id]}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Contest / Dispute state or expandable form */}
-              {order.contest_status === "contested" ? (
-                <div className="mt-2.5 border border-[#B91C1C] bg-[#FEF2F2] px-2.5 py-2">
-                  <p className="font-mono-tabular text-[10px] font-bold uppercase text-[#991B1B]">
-                    {tGuest(lang, "tracker.contestedBadge")}
-                  </p>
-                  {order.contest_reason ? (
-                    <p className="text-[11px] text-[#7F1D1D] mt-0.5">
-                      {order.contest_reason}
-                    </p>
-                  ) : null}
-                </div>
-              ) : order.contest_status === "resolved_cancelled" ? (
-                <p className="mt-2.5 font-mono-tabular text-[10px] font-bold uppercase text-[#15803D] border border-[#15803D] bg-[#F0FDF4] px-2.5 py-1.5">
-                  {tGuest(lang, "tracker.resolvedCancelled")}
-                  {order.contest_resolution_note ? ` · ${order.contest_resolution_note}` : ""}
-                </p>
-              ) : order.contest_status === "resolved_kept" ? (
-                <p className="mt-2.5 font-mono-tabular text-[10px] font-bold uppercase text-[#52525B] border border-[#D4D4D8] bg-[#F4F4F5] px-2.5 py-1.5">
-                  {tGuest(lang, "tracker.resolvedKept")}
-                  {order.contest_resolution_note ? ` · ${order.contest_resolution_note}` : ""}
-                </p>
-              ) : onContest && order.status !== "cancelled" && order.total_amount > 0 ? (
-                <div className="mt-2.5 pt-2 border-t border-[#EBEBEB]">
-                  {openContestId === order.id ? (
-                    <div className="space-y-2">
-                      <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] text-[#0D0D0D]">
-                        {tGuest(lang, "tracker.contestTitle")}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          [
-                            tGuest(lang, "tracker.contestQuick1"),
-                            tGuest(lang, "tracker.contestQuick2"),
-                            tGuest(lang, "tracker.contestQuick3"),
-                          ] as const
-                        ).map((q) => (
-                          <button
-                            key={q}
-                            type="button"
-                            onClick={() => setContestDraft(q)}
-                            className={`px-2 py-1 border text-[10px] font-semibold ${
-                              contestDraft === q
-                                ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                                : "bg-white text-[#0D0D0D] border-[#D4D4D8]"
-                            }`}
-                          >
-                            {q}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        type="text"
-                        maxLength={240}
-                        value={contestDraft}
-                        onChange={(e) => setContestDraft(e.target.value)}
-                        placeholder={tGuest(lang, "tracker.contestPlaceholder")}
-                        className="w-full h-9 px-2.5 border border-[#0D0D0D] text-[12px] text-[#0D0D0D] focus:outline-none"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={contestingOrderId === order.id || contestDraft.trim().length < 2}
-                          onClick={() => {
-                            onContest(order.id, contestDraft.trim());
-                            setOpenContestId(null);
-                            setContestDraft("");
-                          }}
-                          className="flex-1 h-9 bg-[#991B1B] text-white font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] disabled:opacity-50"
-                        >
-                          {contestingOrderId === order.id
-                            ? tGuest(lang, "tracker.contestSending")
-                            : tGuest(lang, "tracker.contestSend")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenContestId(null);
-                            setContestDraft("");
-                          }}
-                          className="h-9 px-3 border border-[#D4D4D8] text-[10px] font-mono-tabular font-bold uppercase text-[#52525B]"
-                        >
-                          {tGuest(lang, "room.cancel")}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid={`contest-btn-${order.id}`}
-                      onClick={() => {
-                        setOpenContestId(order.id);
-                        setContestDraft("");
-                      }}
-                      className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] text-[#991B1B] underline underline-offset-2"
-                    >
-                      {tGuest(lang, "tracker.contestBtn")}
-                    </button>
-                  )}
-                  {contestFeedback[order.id] ? (
-                    <p className="mt-1 text-[11px] font-semibold text-[#92400E]">
-                      {contestFeedback[order.id]}
                     </p>
                   ) : null}
                 </div>

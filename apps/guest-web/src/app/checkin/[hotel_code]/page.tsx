@@ -35,15 +35,15 @@ export default async function HotelCheckinPage({
 
 function InvalidHotelQrFallback() {
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7">
-        <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-          SARAI DESK · INVALID CHECK-IN QR
-        </p>
-        <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+    <main className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex items-center justify-center p-5">
+      <section className="w-full max-w-[400px] bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <span className="inline-block px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold mb-3">
+          Invalid Check-in QR
+        </span>
+        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] leading-[1.2] mb-2">
           Check-in QR Not Recognized
         </h1>
-        <p className="text-[14px] leading-[1.55] text-[#A1A1AA]">
+        <p className="text-[14px] leading-[1.55] text-[#64748B]">
           This hotel self-check-in code could not be found. Please scan the Reception Desk QR stand again or ask staff for help.
         </p>
       </section>
@@ -53,22 +53,22 @@ function InvalidHotelQrFallback() {
 
 function UnavailableHotelQrFallback() {
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-[400px] bg-[#121214] border border-[#222226] p-7">
-        <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#D97706] mb-3">
-          SARAI DESK · CONNECTION ISSUE
-        </p>
-        <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] mb-3">
+    <main className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex items-center justify-center p-5">
+      <section className="w-full max-w-[400px] bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <span className="inline-block px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold mb-3">
+          Connection Issue
+        </span>
+        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] leading-[1.2] mb-2">
           Unable to Load Check-in
         </h1>
-        <p className="text-[14px] leading-[1.55] text-[#A1A1AA] mb-5">
+        <p className="text-[14px] leading-[1.55] text-[#64748B] mb-5">
           The connection dropped briefly. Please refresh in a moment or check in at Reception.
         </p>
         <a
           href=""
-          className="inline-flex items-center justify-center w-full h-12 bg-white text-[#0A0A0A] font-mono-tabular text-[12px] font-bold uppercase tracking-[0.12em]"
+          className="inline-flex items-center justify-center w-full h-12 rounded-xl bg-[#007BFF] text-white text-[14px] font-bold"
         >
-          TRY AGAIN →
+          Try Again
         </a>
       </section>
     </main>

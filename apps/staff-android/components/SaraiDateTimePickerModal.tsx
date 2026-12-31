@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronLeft, ChevronRight, X } from "lucide-react-native";
-import { SARAI_COLORS, SARAI_RADIUS } from "@sarai/shared";
+import { SARAI_COLORS, SARAI_RADIUS, SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { addDaysToIstDate } from "../lib/desk-helpers";
 import {
   buildMonthCalendarGrid,
@@ -134,7 +134,7 @@ export function SaraiDateTimePickerModal({
               {title}
             </Text>
             <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel={t("common.close")}>
-              <X size={16} color="#FFFFFF" />
+              <X size={16} color={SARAI_V2_COLORS.inkPrimary} />
             </Pressable>
           </View>
 
@@ -307,7 +307,7 @@ export function SaraiDateTimePickerModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(10, 10, 10, 0.72)",
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
     justifyContent: "center",
     alignItems: "center",
     padding: 16,
@@ -315,63 +315,61 @@ const styles = StyleSheet.create({
   sheet: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 2,
-    borderColor: SARAI_COLORS.canvasDark,
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.card,
+    overflow: "hidden",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
   headerTitle: {
     flex: 1,
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: "#FFFFFF",
-    textTransform: "uppercase",
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 14,
+    color: SARAI_V2_COLORS.inkPrimary,
     paddingRight: 8,
   },
   closeBtn: {
-    width: 28,
-    height: 28,
-    borderWidth: 1,
-    borderColor: "#3F3F46",
+    width: 32,
+    height: 32,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
   },
   monthNav: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.canvas,
   },
   navBtn: {
     width: 34,
     height: 34,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FFFFFF",
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   monthTitle: {
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 12,
-    letterSpacing: 0.8,
-    color: SARAI_COLORS.inkPrimary,
-    textTransform: "uppercase",
+    fontFamily: "PlusJakartaSans_800ExtraBold",
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   weekRow: {
     flexDirection: "row",
@@ -382,9 +380,9 @@ const styles = StyleSheet.create({
   weekLabel: {
     width: "14.285%",
     textAlign: "center",
-    fontFamily: "JetBrainsMono_700Bold",
-    fontSize: 10,
-    color: SARAI_COLORS.inkSecondary,
+    fontFamily: "PlusJakartaSans_700Bold",
+    fontSize: 11,
+    color: SARAI_V2_COLORS.inkSecondary,
   },
   grid: {
     flexDirection: "row",
@@ -395,48 +393,42 @@ const styles = StyleSheet.create({
   cellEmpty: {
     width: "14.285%",
     height: 38,
-    borderWidth: 0.5,
-    borderColor: "#F4F4F5",
   },
   cell: {
     width: "14.285%",
     height: 38,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 0.5,
-    borderColor: "#E4E4E7",
     backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   cellToday: {
     borderWidth: 1.5,
-    borderColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   cellSelected: {
-    backgroundColor: SARAI_COLORS.canvasDark,
-    borderColor: SARAI_COLORS.canvasDark,
-    borderWidth: 1.5,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
   },
   cellDisabled: {
-    backgroundColor: "#F4F4F5",
+    backgroundColor: SARAI_V2_COLORS.subtle,
   },
   cellText: {
-    fontFamily: "JetBrainsMono_600SemiBold",
-    fontSize: 12,
-    color: SARAI_COLORS.inkPrimary,
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    fontSize: 12.5,
+    color: SARAI_V2_COLORS.inkPrimary,
     fontVariant: ["tabular-nums"],
   },
   cellTextSelected: {
     color: "#FFFFFF",
-    fontFamily: "JetBrainsMono_700Bold",
+    fontFamily: "PlusJakartaSans_800ExtraBold",
   },
   cellTextDisabled: {
-    color: "#A1A1AA",
+    color: SARAI_V2_COLORS.inkMuted,
   },
   timeBox: {
-    borderTopWidth: 1.5,
-    borderTopColor: SARAI_COLORS.canvasDark,
-    backgroundColor: "#FAFAFA",
+    borderTopWidth: 1,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
+    backgroundColor: SARAI_V2_COLORS.canvas,
     padding: 12,
   },
   timeHeaderRow: {
@@ -476,11 +468,12 @@ const styles = StyleSheet.create({
   stepper: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: SARAI_COLORS.canvasDark,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     backgroundColor: "#FFFFFF",
     height: 40,
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
+    overflow: "hidden",
   },
   stepBtn: {
     width: 36,
@@ -515,14 +508,15 @@ const styles = StyleSheet.create({
   presetChip: {
     flex: 1,
     borderWidth: 1,
-    borderColor: SARAI_COLORS.canvasDark,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     backgroundColor: "#FFFFFF",
     paddingVertical: 7,
     alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   presetChipActive: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
+    borderColor: SARAI_V2_COLORS.brandPrimary,
   },
   presetText: {
     fontFamily: "JetBrainsMono_700Bold",
@@ -537,31 +531,31 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     borderTopWidth: 1,
-    borderTopColor: SARAI_COLORS.canvasDark,
+    borderTopColor: SARAI_V2_COLORS.borderSubtle,
     padding: 10,
     backgroundColor: "#FFFFFF",
   },
   todayBtn: {
     flex: 1,
-    borderWidth: 1.5,
-    borderColor: SARAI_COLORS.canvasDark,
+    borderWidth: 1,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
     paddingVertical: 11,
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: SARAI_RADIUS.none,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   todayBtnText: {
     fontFamily: "JetBrainsMono_700Bold",
     fontSize: 10.5,
     letterSpacing: 0.8,
-    color: SARAI_COLORS.inkPrimary,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
   doneBtn: {
     flex: 1.3,
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.brandPrimary,
     paddingVertical: 11,
     alignItems: "center",
-    borderRadius: SARAI_RADIUS.none,
+    borderRadius: SARAI_V2_RADIUS.md,
   },
   doneBtnText: {
     fontFamily: "JetBrainsMono_700Bold",

@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ShieldCheck, Trash2 } from "lucide-react-native";
+import { ShieldCheck, Trash2 } from "lucide-react-native";
 import {
-  SARAI_COLORS,
-  SARAI_RADIUS,
   normalizeIndianPhoneE164,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   whitelistedPhonesListSchema,
   type WhitelistedPhonesList,
 } from "@sarai/shared";
 import { InfoTipButton } from "../../../components/InfoTipButton";
+import {
+  AlertBanner,
+  AppHeader,
+  Button,
+  Card,
+  Input,
+  Pill,
+  ScreenShell,
+} from "../../../components/ui";
 import { useAppContext } from "../../../lib/app-context";
 import { useI18n } from "../../../lib/i18n";
 import { supabase } from "../../../lib/supabase";
@@ -26,7 +26,7 @@ import { supabase } from "../../../lib/supabase";
 export default function WhitelistSettingsScreen() {
   const router = useRouter();
   const { activeHotelId, activeHotel } = useAppContext();
-  const { t } = useI18n();
+  const { fonts, lang, t } = useI18n();
 
   const [list, setList] = useState<WhitelistedPhonesList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,171 +99,131 @@ export default function WhitelistSettingsScreen() {
       return;
     }
     setList(whitelistedPhonesListSchema.parse(data));
-    setMsg(`Removed ${phone} — QR tripwires re-enabled for this number.`);
+    setMsg(`Removed ${phone} — alerts re-enabled for this number.`);
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={styles.darkStage}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <Pressable
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/(owner)/settings"))}
-              style={[styles.backRow, { marginBottom: 0 }]}
-            >
-              <ArrowLeft size={16} color="#FFFFFF" />
-              <Text style={styles.backText}>{t("tab.settings")}</Text>
-            </Pressable>
+    <ScreenShell
+      header={
+        <AppHeader
+          title={lang === "hi" ? "सुरक्षित फोन नंबर" : "Whitelisted Phones"}
+          subtitle={activeHotel?.hotel_name ?? "Sarai Hotel"}
+          onBack={() =>
+            router.canGoBack() ? router.back() : router.replace("/(owner)/settings")
+          }
+          right={
             <InfoTipButton
               title={t("info.whitelistTitle")}
               body={t("info.whitelistBody")}
-              variant="dark"
+              variant="light"
             />
-          </View>
-          <Text style={styles.eyebrow}>
-            {t("whitelist.eyebrow")} · {activeHotel?.hotel_name ?? "HOTEL"}
-          </Text>
-          <Text style={styles.title}>{t("whitelist.title")}</Text>
-        </View>
+          }
+        />
+      }
+    >
+      <Card>
+        <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+          Add a Trusted Phone
+        </Text>
+        <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+          These numbers won&apos;t trigger vacant-room QR alerts (staff numbers are added automatically).
+        </Text>
+        <Input
+          label="Mobile Number"
+          prefix="+91"
+          value={phoneInput}
+          onChangeText={(v) => setPhoneInput(v.replace(/\D/g, "").slice(0, 10))}
+          placeholder="9876543210"
+          keyboardType="phone-pad"
+        />
+        <Input
+          label="Reason (Optional)"
+          value={reasonInput}
+          onChangeText={setReasonInput}
+          placeholder="e.g. Family / Electrician / Test phone"
+        />
+        <Button
+          label="Whitelist Phone"
+          variant="primary"
+          size="md"
+          leftIcon={<ShieldCheck size={15} color={SARAI_V2_COLORS.white} />}
+          onPress={() => void handleAdd()}
+        />
+      </Card>
 
-        <View style={styles.lightSheet}>
-          <Text style={styles.sectionLabel}>{t("whitelist.addLabel")}</Text>
-          <Text style={styles.helper}>{t("whitelist.helper")}</Text>
-          <TextInput
-            style={styles.input}
-            value={phoneInput}
-            onChangeText={setPhoneInput}
-            placeholder="10-digit mobile (e.g. 9876543210)"
-            placeholderTextColor="#A1A1AA"
-            keyboardType="phone-pad"
-          />
-          <TextInput
-            style={styles.input}
-            value={reasonInput}
-            onChangeText={setReasonInput}
-            placeholder="Reason (e.g. Family / Electrician / Test phone)"
-            placeholderTextColor="#A1A1AA"
-          />
-          <Pressable onPress={() => void handleAdd()} style={styles.primaryBtn}>
-            <ShieldCheck size={14} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>{t("whitelist.addBtn")}</Text>
-          </Pressable>
+      {err ? <AlertBanner tone="red" title={err} onPress={() => setErr(null)} /> : null}
+      {msg ? <AlertBanner tone="green" title={msg} onPress={() => setMsg(null)} /> : null}
 
-          {err ? <Text style={styles.errBox}>{err}</Text> : null}
-          {msg ? <Text style={styles.msgBox}>{msg}</Text> : null}
-
-          {loading ? (
-            <ActivityIndicator color={SARAI_COLORS.inkPrimary} style={{ marginVertical: 20 }} />
-          ) : (
-            <>
-              <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-                {t("whitelist.manualLabel", { count: list?.manual.length ?? 0 })}
+      {loading ? (
+        <ActivityIndicator color={SARAI_V2_COLORS.brandPrimary} style={{ marginVertical: 20 }} />
+      ) : (
+        <>
+          <Card>
+            <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+              Added by You ({list?.manual.length ?? 0})
+            </Text>
+            {(list?.manual.length ?? 0) === 0 ? (
+              <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+                No extra numbers added yet.
               </Text>
-              {(list?.manual.length ?? 0) === 0 ? (
-                <Text style={styles.muted}>{t("whitelist.noneYet")}</Text>
-              ) : (
-                list?.manual.map((entry) => (
-                  <View key={entry.id} style={styles.row}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.phone}>{entry.phone_e164}</Text>
-                      <Text style={styles.reason}>{entry.reason}</Text>
-                    </View>
-                    <Pressable
-                      onPress={() => void handleRemove(entry.id, entry.phone_e164)}
-                      style={styles.removeBtn}
-                    >
-                      <Trash2 size={14} color={SARAI_COLORS.crimsonBg} />
-                      <Text style={styles.removeText}>{t("common.remove")}</Text>
-                    </Pressable>
-                  </View>
-                ))
-              )}
-
-              <Text style={[styles.sectionLabel, { marginTop: 22 }]}>
-                {t("whitelist.staffAutoLabel", { count: list?.staff_auto.length ?? 0 })}
-              </Text>
-              {list?.staff_auto.map((st) => (
-                <View key={st.membership_id} style={styles.row}>
+            ) : (
+              list?.manual.map((entry, idx) => (
+                <View key={entry.id} style={[styles.row, idx > 0 && styles.divider]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.phone}>{st.phone_e164}</Text>
-                    <Text style={styles.reason}>
-                      {st.display_name} · {st.role.replace("_", " ").toUpperCase()}
+                    <Text style={[styles.phone, { fontFamily: fonts.bold }]}>
+                      {entry.phone_e164}
+                    </Text>
+                    <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+                      {entry.reason}
                     </Text>
                   </View>
-                  <View style={styles.autoBadge}>
-                    <Text style={styles.autoBadgeText}>{t("whitelist.staffAutoBadge")}</Text>
-                  </View>
+                  <Pressable
+                    onPress={() => void handleRemove(entry.id, entry.phone_e164)}
+                    style={styles.removeBtn}
+                  >
+                    <Trash2 size={14} color={SARAI_V2_COLORS.red} />
+                  </Pressable>
                 </View>
-              ))}
-            </>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+              ))
+            )}
+          </Card>
+
+          <Card>
+            <Text style={[styles.sectionTitle, { fontFamily: fonts.extrabold }]}>
+              Staff Phones — Auto Safe ({list?.staff_auto.length ?? 0})
+            </Text>
+            {list?.staff_auto.map((st, idx) => (
+              <View key={st.membership_id} style={[styles.row, idx > 0 && styles.divider]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.phone, { fontFamily: fonts.bold }]}>
+                    {st.phone_e164}
+                  </Text>
+                  <Text style={[styles.sub, { fontFamily: fonts.medium }]}>
+                    {st.display_name} · {st.role.replace("_", " ")}
+                  </Text>
+                </View>
+                <Pill label="Auto Safe" tone="green" size="sm" />
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: SARAI_COLORS.canvasDark },
-  darkStage: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20 },
-  backRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
-  backText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, color: "#FFFFFF", letterSpacing: 1.2 },
-  eyebrow: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 10, letterSpacing: 1.4, color: SARAI_COLORS.inkMutedOnDark, marginBottom: 4 },
-  title: { fontFamily: "PlusJakartaSans_800ExtraBold", fontSize: 26, letterSpacing: -0.6, color: "#FFFFFF" },
-  lightSheet: { flex: 1, backgroundColor: "#FFFFFF", padding: 20 },
-  sectionLabel: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, letterSpacing: 1.3, color: SARAI_COLORS.inkSecondary, marginBottom: 8 },
-  helper: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 12, color: SARAI_COLORS.inkSecondary, marginBottom: 10 },
-  input: {
-    borderWidth: 1,
-    borderColor: SARAI_COLORS.dividerLight,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: "JetBrainsMono_500Medium",
-    fontSize: 13,
-    color: SARAI_COLORS.inkPrimary,
-    marginBottom: 10,
-    borderRadius: SARAI_RADIUS.none,
-  },
-  primaryBtn: {
-    flexDirection: "row",
+  sectionTitle: { fontSize: 15, color: SARAI_V2_COLORS.inkPrimary },
+  sub: { fontSize: 12, color: SARAI_V2_COLORS.inkSecondary },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+  divider: { borderTopWidth: 1, borderTopColor: SARAI_V2_COLORS.borderSubtle },
+  phone: { fontSize: 13.5, color: SARAI_V2_COLORS.inkPrimary },
+  removeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.redSoft,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    backgroundColor: SARAI_COLORS.canvasDark,
-    paddingVertical: 13,
-    borderRadius: SARAI_RADIUS.none,
   },
-  primaryBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 11, color: "#FFFFFF", letterSpacing: 0.8 },
-  errBox: { borderWidth: 1, borderColor: "#FCA5A5", backgroundColor: "#FEF2F2", color: SARAI_COLORS.crimsonBg, fontFamily: "JetBrainsMono_600SemiBold", fontSize: 11, padding: 10, marginTop: 12 },
-  msgBox: { borderWidth: 1, borderColor: "#86EFAC", backgroundColor: "#F0FDF4", color: "#166534", fontFamily: "JetBrainsMono_600SemiBold", fontSize: 11, padding: 10, marginTop: 12 },
-  muted: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 12, color: SARAI_COLORS.inkSecondary },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: SARAI_COLORS.dividerLight,
-    paddingVertical: 12,
-  },
-  phone: { fontFamily: "JetBrainsMono_700Bold", fontSize: 13, color: SARAI_COLORS.inkPrimary },
-  reason: { fontFamily: "PlusJakartaSans_400Regular", fontSize: 11, color: SARAI_COLORS.inkSecondary, marginTop: 2 },
-  removeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  removeText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: SARAI_COLORS.crimsonBg },
-  autoBadge: {
-    borderWidth: 1,
-    borderColor: "#86EFAC",
-    backgroundColor: "#F0FDF4",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  autoBadgeText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 9, color: "#166534" },
 });

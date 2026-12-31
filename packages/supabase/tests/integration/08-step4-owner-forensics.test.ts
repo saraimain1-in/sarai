@@ -283,7 +283,9 @@ describe("08 — Step 4 Owner Forensics, Alert Resolution, Whitelist, Multi-Owne
     const todayEntry = (cal.data.days as Array<{ date: string; day_status: string }>).find(
       (d) => d.date === cal.data.today_ist,
     );
-    expect(todayEntry?.day_status).toBe("critical");
+    // Under v2 synced calendar dots, T4-02's crimson alert is resolved (false_alarm_whitelisted),
+    // while T4-05 seeds a backfilled check-in (override), so today's dot reflects 'override' (not stuck red).
+    expect(todayEntry?.day_status).toBe("override");
 
     const detail = await env.ownerA1.client.rpc("get_owner_forensic_day_detail", {
       p_hotel_id: env.hotelA.hotelId,

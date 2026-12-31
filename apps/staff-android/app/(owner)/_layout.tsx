@@ -1,67 +1,71 @@
 import { Tabs } from "expo-router";
-import { CalendarDays, Home, Settings, UtensilsCrossed } from "lucide-react-native";
-import { SARAI_COLORS } from "@sarai/shared";
+import {
+  CalendarDays,
+  ConciergeBell,
+  Home,
+  Menu,
+  Settings,
+} from "lucide-react-native";
+import { SARAI_V2_COLORS } from "@sarai/shared";
 import { useI18n } from "../../lib/i18n";
 
 export default function OwnerTabsLayout() {
-  const { t } = useI18n();
+  const { fonts, lang } = useI18n();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: SARAI_COLORS.canvasDark,
+          backgroundColor: SARAI_V2_COLORS.surface,
           borderTopWidth: 1,
-          borderTopColor: SARAI_COLORS.hairlineDark,
-          height: 72,
-          paddingBottom: 6,
-          paddingTop: 4,
+          borderTopColor: SARAI_V2_COLORS.borderSubtle,
+          height: 68,
+          paddingBottom: 8,
+          paddingTop: 6,
         },
-        tabBarItemStyle: {
-          paddingVertical: 2,
-        },
-        tabBarIconStyle: {
-          marginBottom: 0,
-        },
-        tabBarActiveTintColor: "#FFFFFF",
-        tabBarInactiveTintColor: "#71717A",
+        tabBarActiveTintColor: SARAI_V2_COLORS.brandPrimary,
+        tabBarInactiveTintColor: SARAI_V2_COLORS.inkSecondary,
         tabBarLabelStyle: {
-          fontFamily: "JetBrainsMono_700Bold",
+          fontFamily: fonts.bold,
           fontSize: 10,
-          letterSpacing: 1,
-          lineHeight: 14,
-          marginTop: 0,
-          marginBottom: 2,
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="home"
         options={{
-          title: t("tab.home"),
-          tabBarIcon: ({ color }) => <Home size={18} color={color} />,
+          title: lang === "hi" ? "होम" : "Home",
+          tabBarIcon: ({ color }) => <Home size={20} color={color} strokeWidth={2.2} />,
+        }}
+      />
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: lang === "hi" ? "ऑर्डर" : "Orders",
+          tabBarIcon: ({ color }) => <ConciergeBell size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="menu"
         options={{
-          title: t("tab.menu"),
-          tabBarIcon: ({ color }) => <UtensilsCrossed size={18} color={color} />,
+          title: lang === "hi" ? "मेन्यू" : "Menu",
+          tabBarIcon: ({ color }) => <Menu size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="log"
         options={{
-          title: t("tab.records"),
-          tabBarIcon: ({ color }) => <CalendarDays size={18} color={color} />,
+          title: lang === "hi" ? "रिकॉर्ड" : "Records",
+          tabBarIcon: ({ color }) => <CalendarDays size={20} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
-          title: t("tab.settings"),
+          title: lang === "hi" ? "सेटिंग्स" : "Settings",
           popToTopOnBlur: true,
-          tabBarIcon: ({ color }) => <Settings size={18} color={color} />,
+          tabBarIcon: ({ color }) => <Settings size={20} color={color} strokeWidth={2.2} />,
         }}
         listeners={({ navigation }) => ({
           tabPress: () => {

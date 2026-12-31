@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { Bell, MessageCircle, Send, X } from "lucide-react-native";
 import {
-  SARAI_COLORS,
+  SARAI_V2_COLORS,
+  SARAI_V2_RADIUS,
   roomGuestAlertReadinessSchema,
   type RoomGuestAlertReadiness,
 } from "@sarai/shared";
@@ -144,14 +145,14 @@ export function DeskGuestAlertModal({
               <Text style={styles.title}>Alert Guest</Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
-              <X size={18} color="#FFFFFF" />
+              <X size={18} color={SARAI_V2_COLORS.inkPrimary} />
             </Pressable>
           </View>
 
           <ScrollView contentContainerStyle={styles.body}>
             {/* Readiness Indicator */}
             {loading ? (
-              <ActivityIndicator size="small" color="#0A0A0A" style={{ marginBottom: 12 }} />
+              <ActivityIndicator size="small" color={SARAI_V2_COLORS.brandPrimary} style={{ marginBottom: 12 }} />
             ) : readiness ? (
               <View
                 style={[
@@ -263,44 +264,48 @@ export function DeskGuestAlertModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" },
-  sheet: { maxHeight: "90%", backgroundColor: "#FFFFFF", borderTopWidth: 2, borderTopColor: "#0A0A0A" },
+  backdrop: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.48)", justifyContent: "flex-end" },
+  sheet: { maxHeight: "90%", backgroundColor: SARAI_V2_COLORS.surface, borderTopLeftRadius: SARAI_V2_RADIUS.sheet, borderTopRightRadius: SARAI_V2_RADIUS.sheet, overflow: "hidden" },
   darkHeader: {
-    backgroundColor: SARAI_COLORS.canvasDark,
+    backgroundColor: SARAI_V2_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: SARAI_V2_COLORS.borderSubtle,
     paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
   },
-  eyebrow: { fontFamily: "JetBrainsMono_600SemiBold", fontSize: 9, letterSpacing: 1.2, color: "#A1A1AA" },
-  title: { fontFamily: "PlusJakartaSans_800ExtraBold", fontSize: 20, color: "#FFFFFF", marginTop: 2 },
-  closeBtn: { width: 34, height: 34, borderWidth: 1, borderColor: "#27272A", alignItems: "center", justifyContent: "center" },
+  eyebrow: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 10.5, color: SARAI_V2_COLORS.brandPrimary },
+  title: { fontFamily: "PlusJakartaSans_800ExtraBold", fontSize: 19, color: SARAI_V2_COLORS.inkPrimary, marginTop: 2 },
+  closeBtn: { width: 34, height: 34, borderRadius: SARAI_V2_RADIUS.md, backgroundColor: SARAI_V2_COLORS.subtle, alignItems: "center", justifyContent: "center" },
   body: { padding: 16, paddingBottom: 32 },
-  readyBox: { padding: 12, borderWidth: 1, marginBottom: 14 },
-  readyGreen: { backgroundColor: "#DCFCE7", borderColor: "#86EFAC" },
-  readyGray: { backgroundColor: "#F4F4F5", borderColor: "#D4D4D8" },
-  readyText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, letterSpacing: 0.8 },
-  readySub: { fontFamily: "PlusJakartaSans_600SemiBold", fontSize: 12, color: "#3F3F46", marginTop: 4 },
-  label: { fontFamily: "JetBrainsMono_700Bold", fontSize: 10, letterSpacing: 1.1, color: "#52525B", marginBottom: 6 },
+  readyBox: { padding: 12, borderRadius: SARAI_V2_RADIUS.md, borderWidth: 1, marginBottom: 14 },
+  readyGreen: { backgroundColor: SARAI_V2_COLORS.greenSoft, borderColor: "#BBF7D0" },
+  readyGray: { backgroundColor: SARAI_V2_COLORS.subtle, borderColor: SARAI_V2_COLORS.borderSubtle },
+  readyText: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 11.5 },
+  readySub: { fontFamily: "PlusJakartaSans_600SemiBold", fontSize: 12, color: SARAI_V2_COLORS.inkSecondary, marginTop: 4 },
+  label: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 11, color: SARAI_V2_COLORS.inkSecondary, marginBottom: 6 },
   presetsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 14 },
-  presetBtn: { borderWidth: 1, borderColor: "#D4D4D8", backgroundColor: "#FAFAFA", paddingHorizontal: 10, paddingVertical: 8 },
-  presetBtnActive: { backgroundColor: "#0A0A0A", borderColor: "#0A0A0A" },
-  presetText: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 11, color: "#0D0D0D" },
+  presetBtn: { borderWidth: 1, borderColor: SARAI_V2_COLORS.borderSubtle, borderRadius: SARAI_V2_RADIUS.pill, backgroundColor: SARAI_V2_COLORS.subtle, paddingHorizontal: 12, paddingVertical: 8 },
+  presetBtnActive: { backgroundColor: SARAI_V2_COLORS.brandPrimary, borderColor: SARAI_V2_COLORS.brandPrimary },
+  presetText: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 11.5, color: SARAI_V2_COLORS.inkPrimary },
   input: {
     borderWidth: 1,
-    borderColor: "#0A0A0A",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: SARAI_V2_COLORS.borderSubtle,
+    borderRadius: SARAI_V2_RADIUS.md,
+    backgroundColor: SARAI_V2_COLORS.subtle,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginBottom: 12,
     fontFamily: "PlusJakartaSans_500Medium",
-    fontSize: 13,
-    color: "#0D0D0D",
+    fontSize: 13.5,
+    color: SARAI_V2_COLORS.inkPrimary,
   },
-  errText: { padding: 8, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FCA5A5", color: "#991B1B", fontSize: 12, marginBottom: 10 },
-  okText: { padding: 8, backgroundColor: "#DCFCE7", borderWidth: 1, borderColor: "#86EFAC", color: "#166534", fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold", marginBottom: 10 },
-  sendBtn: { backgroundColor: "#0A0A0A", paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 },
-  sendBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 11, letterSpacing: 1, color: "#FFFFFF" },
-  waBtn: { borderWidth: 1, borderColor: "#16A34A", backgroundColor: "#F0FDF4", paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  waBtnPrimary: { backgroundColor: "#15803D", borderColor: "#15803D" },
-  waBtnText: { fontFamily: "JetBrainsMono_700Bold", fontSize: 11, letterSpacing: 1, color: "#166534" },
+  errText: { padding: 10, borderRadius: SARAI_V2_RADIUS.md, backgroundColor: SARAI_V2_COLORS.redSoft, color: SARAI_V2_COLORS.red, fontSize: 12, marginBottom: 10 },
+  okText: { padding: 10, borderRadius: SARAI_V2_RADIUS.md, backgroundColor: SARAI_V2_COLORS.greenSoft, color: SARAI_V2_COLORS.green, fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold", marginBottom: 10 },
+  sendBtn: { backgroundColor: SARAI_V2_COLORS.brandPrimary, borderRadius: SARAI_V2_RADIUS.md, paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 },
+  sendBtnText: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 13, color: "#FFFFFF" },
+  waBtn: { borderWidth: 1, borderColor: SARAI_V2_COLORS.green, borderRadius: SARAI_V2_RADIUS.md, backgroundColor: SARAI_V2_COLORS.greenSoft, paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  waBtnPrimary: { backgroundColor: SARAI_V2_COLORS.green, borderColor: SARAI_V2_COLORS.green },
+  waBtnText: { fontFamily: "PlusJakartaSans_700Bold", fontSize: 13, color: SARAI_V2_COLORS.green },
 });

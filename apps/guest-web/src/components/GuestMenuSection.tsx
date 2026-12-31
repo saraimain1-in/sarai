@@ -305,14 +305,14 @@ export function GuestMenuSection({
   }
 
   return (
-    <section className="bg-white text-[#0D0D0D] pb-28">
+    <section className="bg-[#F4F6F9] text-[#0F172A] pb-28">
       {/* Live Kitchen Announcement Banner */}
       {kitchenAnnouncement ? (
         <div
           data-testid="kitchen-announcement-banner"
-          className="bg-[#FFFBEB] border-b border-[#D97706] px-4 py-2.5"
+          className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-2.5"
         >
-          <p className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.14em] text-[#92400E] mb-0.5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#92400E] mb-0.5">
             {tGuest(lang, "menu.kitchenUpdate")}
           </p>
           <p className="text-[12px] font-semibold text-[#78350F] leading-[1.35]">
@@ -325,16 +325,16 @@ export function GuestMenuSection({
       {kitchenBoardMode === "todays_board" ? (
         <div
           data-testid="todays-board-banner"
-          className="bg-[#F4F4F5] border-b border-[#D4D4D8] px-4 py-1.5"
+          className="bg-[#E0F2FE] border-b border-[#BAE6FD] px-4 py-1.5"
         >
-          <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.14em] text-[#0D0D0D]">
+          <p className="text-[11px] font-bold text-[#007BFF]">
             {tGuest(lang, "menu.todaysBoardBadge")}
           </p>
         </div>
       ) : null}
 
       {/* Sticky Search + Intent + Category Bar */}
-      <div className="sticky top-0 z-20 bg-white border-b border-[#EBEBEB] px-3 py-2.5">
+      <div className="sticky top-0 z-20 bg-white border-b border-[#E2E8F0] px-3 py-2.5">
         <div className="relative mb-2">
           <input
             type="search"
@@ -343,14 +343,14 @@ export function GuestMenuSection({
             data-testid="guest-menu-search-input"
             placeholder={tGuest(lang, "menu.searchPlaceholder")}
             aria-label={tGuest(lang, "menu.searchPlaceholder")}
-            className="w-full h-9 pl-3 pr-9 border border-[#0D0D0D] bg-white text-[13px] text-[#0D0D0D] placeholder:text-[#71717A] focus:outline-none"
+            className="w-full h-10 pl-3.5 pr-9 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#93C5FD] focus:ring-2 focus:ring-[#93C5FD]/25 focus:outline-none"
           />
           {searchQuery ? (
             <button
               type="button"
               aria-label={tGuest(lang, "menu.clearSearch")}
               onClick={() => setSearchQuery("")}
-              className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center font-mono-tabular text-[14px] font-bold text-[#0D0D0D]"
+              className="absolute right-0 top-0 h-10 w-9 flex items-center justify-center text-[16px] font-bold text-[#64748B]"
             >
               ×
             </button>
@@ -371,10 +371,10 @@ export function GuestMenuSection({
                     setIntentFilter(tab.key);
                     setActiveCatId("all");
                   }}
-                  className={`shrink-0 h-7 px-2.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] ${
+                  className={`shrink-0 h-7 px-3 rounded-full border text-[11px] font-bold ${
                     active
-                      ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                      : "bg-[#F4F4F5] text-[#0D0D0D] border-[#D4D4D8]"
+                      ? "bg-[#007BFF] text-white border-[#007BFF]"
+                      : "bg-[#F1F5F9] text-[#334155] border-[#E2E8F0]"
                   }`}
                 >
                   {tab.label}
@@ -389,7 +389,7 @@ export function GuestMenuSection({
             type="button"
             aria-label="Scroll categories left"
             onClick={() => scrollPills(-1)}
-            className="h-8 w-7 shrink-0 border border-[#EBEBEB] bg-white text-[#0D0D0D] font-mono-tabular text-[14px] flex items-center justify-center"
+            className="h-8 w-7 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] text-[14px] flex items-center justify-center"
           >
             ‹
           </button>
@@ -401,10 +401,10 @@ export function GuestMenuSection({
             <button
               type="button"
               onClick={() => jumpToCategory("all")}
-              className={`shrink-0 h-8 px-2.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] ${
+              className={`shrink-0 h-8 px-3 rounded-full border text-[11px] font-bold ${
                 activeCatId === "all"
-                  ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                  : "bg-white text-[#0D0D0D] border-[#EBEBEB]"
+                  ? "bg-[#007BFF] text-white border-[#007BFF]"
+                  : "bg-white text-[#334155] border-[#E2E8F0]"
               }`}
             >
               {tGuest(lang, "menu.all")}
@@ -414,10 +414,10 @@ export function GuestMenuSection({
                 key={group.id}
                 type="button"
                 onClick={() => jumpToCategory(group.id)}
-                className={`shrink-0 h-8 px-2.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.1em] ${
+                className={`shrink-0 h-8 px-3 rounded-full border text-[11px] font-bold ${
                   activeCatId === group.id
-                    ? "bg-[#0A0A0A] text-white border-[#0A0A0A]"
-                    : "bg-white text-[#0D0D0D] border-[#EBEBEB]"
+                    ? "bg-[#007BFF] text-white border-[#007BFF]"
+                    : "bg-white text-[#334155] border-[#E2E8F0]"
                 }`}
               >
                 {group.name}
@@ -429,7 +429,7 @@ export function GuestMenuSection({
             type="button"
             aria-label="Scroll categories right"
             onClick={() => scrollPills(1)}
-            className="h-8 w-7 shrink-0 border border-[#EBEBEB] bg-white text-[#0D0D0D] font-mono-tabular text-[14px] flex items-center justify-center"
+            className="h-8 w-7 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] text-[14px] flex items-center justify-center"
           >
             ›
           </button>
@@ -439,21 +439,21 @@ export function GuestMenuSection({
           <button
             type="button"
             onClick={() => setVegOnly(!vegOnly)}
-            className={`h-7 px-2.5 border font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] flex items-center gap-1.5 ${
+            className={`h-7 px-3 rounded-full border text-[11px] font-bold flex items-center gap-1.5 ${
               vegOnly
                 ? "bg-[#15803D] text-white border-[#15803D]"
-                : "bg-white text-[#15803D] border-[#15803D]"
+                : "bg-white text-[#15803D] border-[#86EFAC]"
             }`}
           >
             <span
-              className={`inline-block w-2 h-2 ${
+              className={`inline-block w-2 h-2 rounded-full ${
                 vegOnly ? "bg-white" : "bg-[#15803D]"
               }`}
             />
             {tGuest(lang, "menu.vegOnly")}
           </button>
 
-          <span className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#52525B]">
+          <span className="text-[11px] font-medium text-[#64748B]">
             {acceptingLiveOrders
               ? tGuest(lang, "menu.hintLive")
               : morningSlotsAvailable
@@ -467,13 +467,13 @@ export function GuestMenuSection({
       {freshHeroItems.length > 0 ? (
         <div
           data-testid="fresh-hero-section"
-          className="bg-[#0A0A0A] text-white px-4 py-3.5 border-b-8 border-[#F4F4F5]"
+          className="bg-[#E0F2FE]/60 border-b border-[#BAE6FD] px-4 py-3.5"
         >
           <div className="mb-2.5">
-            <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCD34D]">
+            <p className="text-[12px] font-extrabold text-[#007BFF]">
               {tGuest(lang, "menu.freshTitle")}
             </p>
-            <p className="text-[11px] text-[#A1A1AA]">
+            <p className="text-[11px] text-[#475569]">
               {tGuest(lang, "menu.freshSub")}
             </p>
           </div>
@@ -492,33 +492,33 @@ export function GuestMenuSection({
                 <div
                   key={`hero-${item.id}`}
                   data-testid={`fresh-hero-item-${item.id}`}
-                  className="shrink-0 w-[196px] bg-[#121214] border border-[#222226] p-3 flex flex-col justify-between gap-2"
+                  className="shrink-0 w-[196px] bg-white border border-[#BAE6FD] rounded-2xl p-3 shadow-sm flex flex-col justify-between gap-2"
                 >
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                       <DietaryIcon type={item.dietary} />
                       {item.is_featured_fresh ? (
-                        <span className="font-mono-tabular text-[8px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FCD34D] text-[#0A0A0A]">
+                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D]">
                           {tGuest(lang, "menu.freshBadge")}
                         </span>
                       ) : null}
                       {showLimited ? (
-                        <span className="font-mono-tabular text-[8px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#7F1D1D] text-[#FECACA]">
+                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626]">
                           {tGuest(lang, "menu.onlyLeft", { count: item.stock_remaining! })}
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-[13px] font-bold text-white leading-[1.25] line-clamp-2">
+                    <p className="text-[13px] font-bold text-[#0F172A] leading-[1.25] line-clamp-2">
                       {item.name}
                     </p>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[12px] font-bold text-white">
+                    <span className="font-mono-tabular text-[12px] font-bold text-[#0F172A]">
                       {item.price > 0 ? formatInr(item.price) : tGuest(lang, "menu.free")}
                     </span>
                     {qty > 0 ? (
-                      <div className="flex items-center border border-white bg-white text-[#0A0A0A] h-7">
+                      <div className="flex items-center rounded-lg bg-[#007BFF] text-white h-7 overflow-hidden">
                         <button
                           type="button"
                           onClick={() => onRemove(item.id)}
@@ -543,7 +543,7 @@ export function GuestMenuSection({
                         type="button"
                         disabled={disabled}
                         onClick={() => handleAddWithPairing(item.id)}
-                        className="h-7 px-2.5 bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em] disabled:opacity-40"
+                        className="h-7 px-3 rounded-lg bg-[#007BFF] text-white text-[11px] font-bold disabled:opacity-40"
                       >
                         {tGuest(lang, "menu.add")}
                       </button>
@@ -556,13 +556,13 @@ export function GuestMenuSection({
         </div>
       ) : null}
 
-      {/* Typographic Item Rows (zero heavy food photos) */}
+      {/* Rounded Card Item Rows */}
       {grouped.length === 0 ? (
-        <div className="px-4 py-12 text-center">
-          <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B] mb-1">
+        <div className="mx-4 mt-4 bg-white border border-[#E2E8F0] rounded-2xl px-4 py-10 text-center">
+          <p className="text-[13px] font-bold text-[#0F172A] mb-1">
             {tGuest(lang, "menu.emptyTitle")}
           </p>
-          <p className="text-[13px] text-[#71717A]">
+          <p className="text-[13px] text-[#64748B]">
             {normalizedQuery
               ? tGuest(lang, "menu.emptySearch", { query: searchQuery.trim() })
               : vegOnly
@@ -573,7 +573,7 @@ export function GuestMenuSection({
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="mt-3 h-9 px-3.5 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em]"
+              className="mt-3 h-9 px-4 rounded-xl bg-[#007BFF] text-white text-[12px] font-bold"
             >
               {tGuest(lang, "menu.clearSearch")}
             </button>
@@ -584,18 +584,18 @@ export function GuestMenuSection({
           <div
             key={group.id}
             id={`menu-cat-${group.id}`}
-            className="scroll-mt-[156px] border-b-8 border-[#F4F4F5]"
+            className="scroll-mt-[156px] mx-3 mt-3 bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-sm"
           >
-            <div className="px-4 pt-4 pb-2 flex items-center justify-between border-b border-[#EBEBEB]">
-              <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#0D0D0D]">
+            <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC]">
+              <h2 className="text-[14px] font-extrabold tracking-[-0.015em] text-[#0F172A]">
                 {group.name}
               </h2>
-              <span className="font-mono-tabular text-[10px] font-bold text-[#71717A]">
+              <span className="font-mono-tabular text-[11px] font-bold text-[#64748B] bg-white border border-[#E2E8F0] rounded-full px-2 py-0.5">
                 {group.items.length}
               </span>
             </div>
 
-            <div className="divide-y divide-[#EBEBEB]">
+            <div className="divide-y divide-[#F1F5F9]">
               {group.items.map((item) => {
                 const qty = cart[item.id] ?? 0;
                 const cap = getItemCap(item);
@@ -627,57 +627,57 @@ export function GuestMenuSection({
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <DietaryIcon type={item.dietary} />
                           {item.department === "room_service" ? (
-                            <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] px-1.5 py-0.5 bg-[#F4F4F5] text-[#0D0D0D] border border-[#D4D4D8]">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155]">
                               {tGuest(lang, "menu.rmSvc")}
                             </span>
                           ) : null}
                           {item.is_featured_fresh && item.is_available ? (
-                            <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#0A0A0A] text-[#FCD34D]">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D]">
                               {tGuest(lang, "menu.freshBadge")}
                             </span>
                           ) : null}
                           {showLimited ? (
-                            <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626]">
                               {tGuest(lang, "menu.onlyLeft", { count: item.stock_remaining! })}
                             </span>
                           ) : null}
                           {item.is_morning_preorder_eligible ? (
-                            <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.1em] px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
                               {tGuest(lang, "menu.morning")}
                             </span>
                           ) : null}
                         </div>
 
-                        <h3 className="text-[14px] font-bold tracking-[-0.01em] text-[#0D0D0D] leading-[1.3]">
+                        <h3 className="text-[14px] font-bold tracking-[-0.01em] text-[#0F172A] leading-[1.3]">
                           {item.name}
                         </h3>
 
                         {item.description ? (
-                          <p className="text-[12px] text-[#52525B] mt-0.5 leading-[1.35]">
+                          <p className="text-[12px] text-[#64748B] mt-0.5 leading-[1.35]">
                             {item.description}
                           </p>
                         ) : null}
 
-                        <p className="font-mono-tabular text-[13px] font-bold text-[#0D0D0D] mt-1.5">
+                        <p className="font-mono-tabular text-[13px] font-bold text-[#0F172A] mt-1.5">
                           {item.price > 0 ? formatInr(item.price) : tGuest(lang, "menu.free")}
                         </p>
                       </div>
 
                       <div className="shrink-0 pt-1">
                         {!item.is_available ? (
-                          <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D4D4D8] bg-[#F4F4F5] text-[#71717A] font-mono-tabular text-[10px] font-bold uppercase tracking-[0.08em]">
+                          <span className="inline-flex items-center justify-center h-9 px-3 rounded-xl bg-[#F1F5F9] text-[#94A3B8] text-[11px] font-bold">
                             {tGuest(lang, "menu.outOfStock")}
                           </span>
                         ) : nightLockedRoomService ? (
-                          <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D97706] bg-[#FFFBEB] text-[#92400E] font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em]">
+                          <span className="inline-flex items-center justify-center h-9 px-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[10px] font-bold">
                             {tGuest(lang, "menu.callDesk")}
                           </span>
                         ) : nightLockedNoSlots ? (
-                          <span className="inline-flex items-center justify-center h-9 px-2.5 border border-[#D4D4D8] bg-[#F4F4F5] text-[#71717A] font-mono-tabular text-[9px] font-bold uppercase tracking-[0.08em]">
+                          <span className="inline-flex items-center justify-center h-9 px-3 rounded-xl bg-[#F1F5F9] text-[#94A3B8] text-[10px] font-bold">
                             {tGuest(lang, "menu.closed")}
                           </span>
                         ) : qty > 0 ? (
-                          <div className="flex items-center border border-[#0A0A0A] bg-[#0A0A0A] text-white h-9">
+                          <div className="flex items-center rounded-xl bg-[#007BFF] text-white h-9 overflow-hidden">
                             <button
                               type="button"
                               aria-label={`Remove one ${item.name}`}
@@ -704,7 +704,7 @@ export function GuestMenuSection({
                             type="button"
                             disabled={disabled}
                             onClick={() => handleAddWithPairing(item.id)}
-                            className="h-9 px-3.5 border border-[#0A0A0A] bg-white text-[#0A0A0A] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.12em] hover:bg-[#0A0A0A] hover:text-white transition-colors"
+                            className="h-9 px-4 rounded-xl border border-[#007BFF] bg-[#E0F2FE] text-[#007BFF] text-[12px] font-bold hover:bg-[#007BFF] hover:text-white transition-colors"
                           >
                             {acceptingLiveOrders
                               ? tGuest(lang, "menu.add")
@@ -718,19 +718,19 @@ export function GuestMenuSection({
                     {showInlinePairings && inlinePairing ? (
                       <div
                         data-testid="inline-pairing-strip"
-                        className="bg-[#FAFAFA] border-t border-[#EBEBEB] px-4 py-2.5"
+                        className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-4 py-2.5"
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="font-mono-tabular text-[9px] font-bold uppercase tracking-[0.12em] text-[#52525B] truncate">
+                          <span className="text-[11px] font-bold text-[#64748B] truncate">
                             {tGuest(lang, "menu.pairWith", {
-                              name: inlinePairing.anchorName.toUpperCase(),
+                              name: inlinePairing.anchorName,
                             })}
                           </span>
                           <button
                             type="button"
                             aria-label="Close suggestions"
                             onClick={() => setLastAddedItemId(null)}
-                            className="font-mono-tabular text-[13px] font-bold text-[#71717A] px-1"
+                            className="text-[14px] font-bold text-[#64748B] px-1"
                           >
                             ×
                           </button>
@@ -742,13 +742,13 @@ export function GuestMenuSection({
                               type="button"
                               data-testid={`inline-pair-add-${sug.id}`}
                               onClick={() => onAdd(sug.id)}
-                              className="shrink-0 h-8 px-2.5 border border-[#0A0A0A] bg-white text-[#0D0D0D] flex items-center gap-1.5 text-[11px] font-bold"
+                              className="shrink-0 h-8 px-3 rounded-full border border-[#BAE6FD] bg-white text-[#0F172A] flex items-center gap-1.5 text-[11px] font-bold"
                             >
                               <span className="truncate max-w-[125px]">{sug.name}</span>
-                              <span className="font-mono-tabular text-[10px] text-[#52525B]">
+                              <span className="font-mono-tabular text-[10px] text-[#64748B]">
                                 {sug.price > 0 ? formatInr(sug.price) : tGuest(lang, "menu.free")}
                               </span>
-                              <span className="font-mono-tabular text-[12px] font-bold text-[#0A0A0A]">
+                              <span className="font-mono-tabular text-[12px] font-bold text-[#007BFF]">
                                 +
                               </span>
                             </button>
@@ -768,7 +768,7 @@ export function GuestMenuSection({
       {scheduledClosedGroups.length > 0 ? (
         <div
           data-testid="scheduled-closed-categories"
-          className="border-b-8 border-[#F4F4F5] px-4 py-3"
+          className="mx-3 mt-3 bg-white border border-[#E2E8F0] rounded-2xl px-4 py-3"
         >
           <button
             type="button"
@@ -776,25 +776,25 @@ export function GuestMenuSection({
             className="w-full flex items-center justify-between text-left py-1"
           >
             <div>
-              <p className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.12em] text-[#71717A]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
                 {tGuest(lang, "menu.closedForNow")}
               </p>
-              <p className="text-[13px] font-bold text-[#52525B]">
+              <p className="text-[13px] font-bold text-[#334155]">
                 {scheduledClosedGroups.map((g) => `${g.name} · ${g.windowLabel}`).join(" / ")}
               </p>
             </div>
-            <span className="font-mono-tabular text-[12px] font-bold text-[#71717A] pl-2">
+            <span className="font-mono-tabular text-[14px] font-bold text-[#64748B] pl-2">
               {scheduledOpen ? "−" : "+"}
             </span>
           </button>
 
           {scheduledOpen ? (
-            <div className="mt-2 space-y-3 opacity-60">
+            <div className="mt-2 space-y-3 opacity-65">
               {scheduledClosedGroups.map((group) => (
-                <div key={`sched-${group.id}`} className="border-t border-[#EBEBEB] pt-2">
+                <div key={`sched-${group.id}`} className="border-t border-[#E2E8F0] pt-2">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[13px] font-bold text-[#52525B]">{group.name}</span>
-                    <span className="font-mono-tabular text-[9px] font-bold uppercase text-[#71717A]">
+                    <span className="text-[13px] font-bold text-[#334155]">{group.name}</span>
+                    <span className="text-[10px] font-bold text-[#64748B]">
                       {group.windowLabel}
                     </span>
                   </div>
@@ -831,7 +831,7 @@ export function GuestMenuSection({
           type="button"
           data-testid="floating-menu-jump-btn"
           onClick={() => setJumpOpen(true)}
-          className="pointer-events-auto h-11 px-4 bg-[#0A0A0A] text-white border border-[#222226] font-mono-tabular text-[11px] font-bold uppercase tracking-[0.16em] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+          className="pointer-events-auto h-10 px-4 rounded-full bg-[#0F172A] text-white text-[12px] font-bold shadow-lg"
         >
           {tGuest(lang, "menu.floatingBtn")}
         </button>
@@ -840,38 +840,38 @@ export function GuestMenuSection({
       {/* Category Jump Overlay */}
       {jumpOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end justify-center"
           role="dialog"
           aria-modal="true"
           aria-label="Menu Categories"
           onClick={() => setJumpOpen(false)}
         >
           <div
-            className="w-full max-w-[440px] max-h-[70vh] overflow-y-auto bg-[#0A0A0A] text-white border-t border-[#222226] p-4"
+            className="w-full max-w-[440px] max-h-[70vh] overflow-y-auto bg-white text-[#0F172A] border-t border-[#E2E8F0] rounded-t-2xl p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 mb-2 border-b border-[#222226]">
-              <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-[0.16em] text-[#A1A1AA]">
+            <div className="flex items-center justify-between pb-3 mb-2 border-b border-[#E2E8F0]">
+              <span className="text-[12px] font-bold text-[#64748B]">
                 {tGuest(lang, "menu.jumpTitle")}
               </span>
               <button
                 type="button"
                 onClick={() => setJumpOpen(false)}
-                className="font-mono-tabular text-[11px] font-bold uppercase text-white px-2 py-1 border border-[#222226]"
+                className="text-[12px] font-bold text-[#334155] px-2.5 py-1 rounded-lg bg-[#F1F5F9]"
               >
                 {tGuest(lang, "room.close")}
               </button>
             </div>
-            <div className="divide-y divide-[#222226]">
+            <div className="divide-y divide-[#F1F5F9]">
               {grouped.map((group) => (
                 <button
                   key={group.id}
                   type="button"
                   onClick={() => jumpToCategory(group.id)}
-                  className="w-full py-3 flex items-center justify-between text-left hover:bg-[#121214]"
+                  className="w-full py-3 flex items-center justify-between text-left hover:bg-[#F8FAFC] px-2 rounded-lg"
                 >
-                  <span className="text-[14px] font-bold text-white">{group.name}</span>
-                  <span className="font-mono-tabular text-[12px] text-[#A1A1AA]">
+                  <span className="text-[14px] font-bold text-[#0F172A]">{group.name}</span>
+                  <span className="font-mono-tabular text-[12px] font-bold text-[#007BFF]">
                     {group.items.length}
                   </span>
                 </button>
