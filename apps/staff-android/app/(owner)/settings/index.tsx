@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Application from "expo-application";
 import * as Clipboard from "expo-clipboard";
 import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
@@ -63,6 +64,33 @@ export default function OwnerSettingsScreen() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [regenCode, setRegenCode] = useState<string | null>(null);
+  const [otaStatus, setOtaStatus] = useState<string | null>(null);
+  const [checkingOta, setCheckingOta] = useState(false);
+
+  const handleCheckOta = async () => {
+    if (Platform.OS === "web" || checkingOta) return;
+    if (!Updates.isEnabled) {
+      setOtaStatus("Updates disabled in this build");
+      return;
+    }
+    setCheckingOta(true);
+    setOtaStatus("Checking for update...");
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        setOtaStatus("App is up to date");
+        return;
+      }
+      setOtaStatus("Downloading update...");
+      await Updates.fetchUpdateAsync();
+      setOtaStatus("Applying update...");
+      await Updates.reloadAsync();
+    } catch (e) {
+      setOtaStatus(e instanceof Error ? e.message : "Could not check update");
+    } finally {
+      setCheckingOta(false);
+    }
+  };
 
   const loadHotel = useCallback(async () => {
     if (!activeHotelId) return;
@@ -418,8 +446,26 @@ export default function OwnerSettingsScreen() {
           onPress={() => void handleSignOut()}
         />
         <Text style={[styles.buildMeta, { fontFamily: fonts.medium }]}>
-          {`v2.0 local · ${Platform.OS === "web" ? "web" : (Updates.channel ?? "local")} · OTA: ${Platform.OS === "web" ? "n/a" : (Updates.updateId?.slice(0, 8) ?? "embedded")}`}
+          {`v${Application.nativeApplicationVersion ?? "0.2.0"} · ${Platform.OS === "web" ? "web" : (Updates.channel ?? "local")} · OTA: ${Platform.OS === "web" ? "n/a" : (Updates.updateId?.slice(0, 8) ?? "embedded")}`}
         </Text>
+        {Platform.OS !== "web" ? (
+          <View style={styles.otaRow}>
+            <Pressable
+              onPress={() => void handleCheckOta()}
+              disabled={checkingOta}
+              style={({ pressed }) => [styles.otaBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={[styles.otaBtnText, { fontFamily: fonts.bold }]}>
+                {checkingOta ? "Checking..." : "Check for Update"}
+              </Text>
+            </Pressable>
+            {otaStatus ? (
+              <Text style={[styles.otaStatusText, { fontFamily: fonts.medium }]}>
+                {otaStatus}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </Card>
     </ScreenShell>
   );
@@ -478,5 +524,25 @@ const styles = StyleSheet.create({
     color: SARAI_V2_COLORS.inkMuted,
     textAlign: "center",
     marginTop: 4,
+  },
+  otaRow: {
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
+  otaBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: SARAI_V2_RADIUS.sm,
+    backgroundColor: SARAI_V2_COLORS.brandPrimarySoft,
+  },
+  otaBtnText: {
+    fontSize: 11,
+    color: SARAI_V2_COLORS.brandPrimary,
+  },
+  otaStatusText: {
+    fontSize: 10.5,
+    color: SARAI_V2_COLORS.inkSecondary,
+    textAlign: "center",
   },
 });

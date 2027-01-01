@@ -50,12 +50,114 @@ function extractExtension(fileNameOrUri?: string | null): string | null {
   return clean.slice(dotIdx + 1).trim().toLowerCase();
 }
 
+function readAscii(bytes: Uint8Array, start: number, len: number): string {
+  let out = "";
+  for (let i = start; i < start + len && i < bytes.length; i += 1) {
+    out += String.fromCharCode(bytes[i]!);
+  }
+  return out;
+}
+
+export function detectKycMetaFromMagicBytes(
+  bytes?: Uint8Array | null,
+): { mime: string; ext: string } | null {
+  if (!bytes || bytes.length < 4) return null;
+
+  // PDF: %PDF-
+  if (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  ) {
+    return { mime: "application/pdf", ext: "pdf" };
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { mime: "image/png", ext: "png" };
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    readAscii(bytes, 0, 4) === "RIFF" &&
+    readAscii(bytes, 8, 4) === "WEBP"
+  ) {
+    return { mime: "image/webp", ext: "webp" };
+  }
+
+  // GIF: GIF87a / GIF89a
+  if (bytes.length >= 6) {
+    const header6 = readAscii(bytes, 0, 6);
+    if (header6 === "GIF87a" || header6 === "GIF89a") {
+      return { mime: "image/gif", ext: "gif" };
+    }
+  }
+
+  // BMP: BM
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    return { mime: "image/bmp", ext: "bmp" };
+  }
+
+  // TIFF: II*\0 or MM\0*
+  if (
+    (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+    (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+  ) {
+    return { mime: "image/tiff", ext: "tiff" };
+  }
+
+  // ISO BMFF (AVIF / HEIC / HEIF): ftyp at bytes 4..7, brand at bytes 8..11
+  if (bytes.length >= 12 && readAscii(bytes, 4, 4) === "ftyp") {
+    const brand = readAscii(bytes, 8, 4).toLowerCase();
+    if (brand === "avif" || brand === "avis") {
+      return { mime: "image/avif", ext: "avif" };
+    }
+    if (
+      brand === "heic" ||
+      brand === "heix" ||
+      brand === "hevc" ||
+      brand === "hevx" ||
+      brand === "mif1" ||
+      brand === "msf1" ||
+      brand === "heif"
+    ) {
+      return { mime: "image/heic", ext: "heic" };
+    }
+  }
+
+  return null;
+}
+
 export function resolveKycFileMeta(
   rawMime?: string | null,
   fileNameOrUri?: string | null,
+  magicBytes?: Uint8Array | null,
 ): { mime: string; ext: string } {
   const normalizedMime = (rawMime ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (normalizedMime && normalizedMime !== "application/octet-stream") {
+  if (
+    normalizedMime &&
+    normalizedMime !== "application/octet-stream" &&
+    normalizedMime !== "text/plain"
+  ) {
     const extFromMime = MIME_TO_EXT[normalizedMime];
     if (extFromMime) {
       return {
@@ -68,6 +170,11 @@ export function resolveKycFileMeta(
   const extFromName = extractExtension(fileNameOrUri);
   if (extFromName && EXT_TO_MIME[extFromName]) {
     return EXT_TO_MIME[extFromName]!;
+  }
+
+  const fromMagic = detectKycMetaFromMagicBytes(magicBytes);
+  if (fromMagic) {
+    return fromMagic;
   }
 
   if (normalizedMime.startsWith("image/") && normalizedMime !== "image/svg+xml") {
@@ -93,6 +200,13 @@ export function formatKycBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
 }
 
 async function compressWebImageToJpeg(
@@ -158,7 +272,8 @@ async function compressWebImageToJpeg(
 }
 
 export interface PreparedKycUpload {
-  blob: Blob;
+  body: ArrayBuffer;
+  byteLength: number;
   mime: string;
   ext: string;
   previewUri: string;
@@ -170,45 +285,127 @@ export async function prepareKycUploadPayload(input: {
   mimeType?: string | null;
   fileName?: string | null;
   blob?: Blob;
+  bytes?: Uint8Array | ArrayBuffer;
 }): Promise<PreparedKycUpload> {
-  const sourceBlob = input.blob ?? (await (await fetch(input.uri)).blob());
-  const meta = resolveKycFileMeta(
-    input.mimeType || sourceBlob.type,
-    input.fileName || input.uri,
-  );
-
-  if (sourceBlob.size <= 0) {
-    throw new Error("Selected file is empty. Please choose another file.");
-  }
-
-  let finalBlob = sourceBlob;
-  let finalMime = meta.mime;
-  let finalExt = meta.ext;
+  let uint8Bytes: Uint8Array = new Uint8Array(0);
+  let nativeMime: string | undefined;
+  let nativeName: string | undefined;
+  let sourceMime: string | undefined;
   let previewUri = input.uri;
+  let forcedMeta: { mime: string; ext: string } | null = null;
 
-  if (CANVAS_COMPRESSIBLE_MIMES.has(meta.mime)) {
-    const compressed = await compressWebImageToJpeg(sourceBlob, 1800, 0.82);
-    if (compressed) {
-      finalBlob = compressed;
-      finalMime = "image/jpeg";
-      finalExt = "jpg";
-      if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-        previewUri = URL.createObjectURL(compressed);
+  if (input.bytes) {
+    uint8Bytes =
+      input.bytes instanceof Uint8Array
+        ? input.bytes
+        : new Uint8Array(input.bytes);
+  } else if (input.blob) {
+    if (input.blob.size <= 0) {
+      throw new Error("Selected file is empty. Please choose another file.");
+    }
+    sourceMime = input.blob.type || undefined;
+    let finalBlob = input.blob;
+    const preMeta = resolveKycFileMeta(
+      input.mimeType || sourceMime,
+      input.fileName || input.uri,
+      null,
+    );
+    if (CANVAS_COMPRESSIBLE_MIMES.has(preMeta.mime)) {
+      const compressed = await compressWebImageToJpeg(input.blob, 1800, 0.82);
+      if (compressed) {
+        finalBlob = compressed;
+        forcedMeta = { mime: "image/jpeg", ext: "jpg" };
+        if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          previewUri = URL.createObjectURL(compressed);
+        }
       }
     }
+    if (finalBlob.size > MAX_KYC_FILE_BYTES) {
+      throw new Error(
+        `File is too large (${formatKycBytes(finalBlob.size)}). Maximum allowed size is 25 MB.`,
+      );
+    }
+    uint8Bytes = new Uint8Array(await finalBlob.arrayBuffer());
+  } else if (typeof document === "undefined") {
+    let loadedNative = false;
+    try {
+      const { File: ExpoFsFile } = await import("expo-file-system");
+      const f = new ExpoFsFile(input.uri);
+      if (typeof f.size === "number" && f.size > MAX_KYC_FILE_BYTES) {
+        throw new Error(
+          `File is too large (${formatKycBytes(f.size)}). Maximum allowed size is 25 MB.`,
+        );
+      }
+      nativeMime = f.type || undefined;
+      nativeName = f.name || undefined;
+      uint8Bytes = await f.bytes();
+      loadedNative = true;
+    } catch (err) {
+      if (err instanceof Error && /Maximum allowed size is 25 MB/i.test(err.message)) {
+        throw err;
+      }
+    }
+    if (!loadedNative) {
+      const res = await fetch(input.uri);
+      sourceMime = res.headers.get("content-type") || undefined;
+      uint8Bytes = new Uint8Array(await res.arrayBuffer());
+    }
+  } else {
+    const res = await fetch(input.uri);
+    const sourceBlob = await res.blob();
+    if (sourceBlob.size <= 0) {
+      throw new Error("Selected file is empty. Please choose another file.");
+    }
+    sourceMime = sourceBlob.type || undefined;
+    let finalBlob = sourceBlob;
+    const preMeta = resolveKycFileMeta(
+      input.mimeType || sourceMime,
+      input.fileName || input.uri,
+      null,
+    );
+    if (CANVAS_COMPRESSIBLE_MIMES.has(preMeta.mime)) {
+      const compressed = await compressWebImageToJpeg(sourceBlob, 1800, 0.82);
+      if (compressed) {
+        finalBlob = compressed;
+        forcedMeta = { mime: "image/jpeg", ext: "jpg" };
+        if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          previewUri = URL.createObjectURL(compressed);
+        }
+      }
+    }
+    if (finalBlob.size > MAX_KYC_FILE_BYTES) {
+      throw new Error(
+        `File is too large (${formatKycBytes(finalBlob.size)}). Maximum allowed size is 25 MB.`,
+      );
+    }
+    uint8Bytes = new Uint8Array(await finalBlob.arrayBuffer());
   }
 
-  if (finalBlob.size > MAX_KYC_FILE_BYTES) {
+  if (uint8Bytes.byteLength <= 0) {
+    throw new Error("Selected file is empty. Please choose another file.");
+  }
+  if (uint8Bytes.byteLength > MAX_KYC_FILE_BYTES) {
     throw new Error(
-      `File is too large (${formatKycBytes(finalBlob.size)}). Maximum allowed size is 25 MB.`,
+      `File is too large (${formatKycBytes(uint8Bytes.byteLength)}). Maximum allowed size is 25 MB.`,
     );
   }
 
+  const meta =
+    forcedMeta ??
+    resolveKycFileMeta(
+      input.mimeType || nativeMime || sourceMime,
+      input.fileName || nativeName || input.uri,
+      uint8Bytes,
+    );
+
+  const body = toExactArrayBuffer(uint8Bytes);
+
   return {
-    blob: finalBlob,
-    mime: finalMime,
-    ext: finalExt,
+    body,
+    byteLength: body.byteLength,
+    mime: meta.mime,
+    ext: meta.ext,
     previewUri,
-    isPdf: finalExt === "pdf",
+    isPdf: meta.ext === "pdf",
   };
 }

@@ -1,7 +1,8 @@
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { File as ExpoFsFile } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Upload, X } from "lucide-react-native";
+import { Camera, FileText, Upload, X } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS, SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
 import { KYC_FILE_ACCEPT } from "../lib/kyc-upload";
@@ -167,6 +168,29 @@ export function PhotoSourceModal({
     );
   };
 
+  const handleUploadDocument = async () => {
+    setWebCamError(null);
+    if (Platform.OS === "web") {
+      triggerWebFileInput(false);
+      return;
+    }
+    try {
+      const res = await ExpoFsFile.pickFileAsync({
+        mimeTypes: ["image/*", "application/pdf"],
+      });
+      if (res.canceled || !res.result) return;
+      const pickedFile = res.result;
+      onPickAsset({
+        uri: pickedFile.uri,
+        mimeType: pickedFile.type || "",
+        fileName: pickedFile.name || undefined,
+      });
+      handleClose();
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : "Could not open file picker.");
+    }
+  };
+
   const handleUploadPhoto = async () => {
     setWebCamError(null);
     if (Platform.OS === "web") {
@@ -269,10 +293,24 @@ export function PhotoSourceModal({
                     <Text style={styles.optionSubLight}>
                       {Platform.OS === "web"
                         ? "Photo (JPG/PNG/HEIC) or PDF · up to 25 MB"
-                        : "Choose photo from gallery (JPG, PNG, HEIC) · up to 25 MB"}
+                        : "Pick from phone gallery · up to 25 MB"}
                     </Text>
                   </View>
                 </Pressable>
+
+                {Platform.OS !== "web" ? (
+                  <Pressable onPress={() => void handleUploadDocument()} style={styles.optionLight}>
+                    <View style={styles.iconBoxLight}>
+                      <FileText size={18} color={SARAI_COLORS.inkPrimary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.optionTitleLight}>Upload PDF / Any File</Text>
+                      <Text style={styles.optionSubLight}>
+                        Aadhaar e-PDF, WhatsApp files, PNG, HEIC · up to 25 MB
+                      </Text>
+                    </View>
+                  </Pressable>
+                ) : null}
 
                 {webCamError ? (
                   <View style={styles.warnBox}>

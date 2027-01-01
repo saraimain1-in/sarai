@@ -74,7 +74,7 @@ import {
 } from "../lib/staff-checkin-validation";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
-import { isPdfKycAsset, prepareKycUploadPayload } from "../lib/kyc-upload";
+import { isPdfKycAsset, prepareKycUploadPayload, toExactArrayBuffer } from "../lib/kyc-upload";
 import { ManualOrderModal } from "./ManualOrderModal";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { EditCheckinRecordModal } from "./EditCheckinRecordModal";
@@ -582,7 +582,7 @@ export function RoomOperationalDrawer({
       const objectPath = `${hotelId}/${submissionId}/id-${side}-${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
+        .upload(objectPath, prepared.body, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
       if (side === "front") {
         setRegIdFrontPath(objectPath);
@@ -652,7 +652,7 @@ export function RoomOperationalDrawer({
       const objectPath = `${hotelId}/${submissionId}/id-${side}-${localId}${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
+        .upload(objectPath, prepared.body, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
       updateDirectCoGuest(
         localId,
@@ -746,10 +746,9 @@ export function RoomOperationalDrawer({
           return;
         }
         const sigPath = `${hotelId}/${submissionId}/signature.png`;
-        const uploadPayload = exported.blob ?? exported.bytes;
         const { error: upErr } = await supabase.storage
           .from("guest-kyc")
-          .upload(sigPath, uploadPayload, {
+          .upload(sigPath, toExactArrayBuffer(exported.bytes), {
             contentType: "image/png",
             upsert: true,
           });
@@ -783,7 +782,7 @@ export function RoomOperationalDrawer({
               const sigPath = `${hotelId}/${submissionId}/signature-${g.localId}${ts}.png`;
               const { error: upErr } = await supabase.storage
                 .from("guest-kyc")
-                .upload(sigPath, exported.blob ?? exported.bytes, {
+                .upload(sigPath, toExactArrayBuffer(exported.bytes), {
                   contentType: "image/png",
                   upsert: true,
                 });

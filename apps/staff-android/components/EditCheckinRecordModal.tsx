@@ -23,7 +23,7 @@ import {
   type KycIdType,
 } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
-import { isPdfKycAsset, prepareKycUploadPayload } from "../lib/kyc-upload";
+import { isPdfKycAsset, prepareKycUploadPayload, toExactArrayBuffer } from "../lib/kyc-upload";
 import type { SigStroke } from "../lib/signature-png";
 import { supabase } from "../lib/supabase";
 import { PhotoSourceModal, type PickedPhotoAsset } from "./PhotoSourceModal";
@@ -181,7 +181,7 @@ export function EditCheckinRecordModal({
       const objectPath = `${hotelId}/${record.stay_id}/id-${photoTarget.side}-${slot}${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
+        .upload(objectPath, prepared.body, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
 
       if (photoTarget.scope === "primary") {
@@ -262,7 +262,7 @@ export function EditCheckinRecordModal({
           const p = `${hotelId}/${record.stay_id}/signature-ed${ts}.png`;
           const { error: upErr } = await supabase.storage
             .from("guest-kyc")
-            .upload(p, exported.blob ?? exported.bytes, {
+            .upload(p, toExactArrayBuffer(exported.bytes), {
               contentType: "image/png",
               upsert: true,
             });
@@ -288,7 +288,7 @@ export function EditCheckinRecordModal({
             const p = `${hotelId}/${record.stay_id}/signature-${g.localId}${ts}.png`;
             const { error: upErr } = await supabase.storage
               .from("guest-kyc")
-              .upload(p, exported.blob ?? exported.bytes, {
+              .upload(p, toExactArrayBuffer(exported.bytes), {
                 contentType: "image/png",
                 upsert: true,
               });
