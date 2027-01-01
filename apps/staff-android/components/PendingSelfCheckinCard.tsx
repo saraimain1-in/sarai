@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -9,7 +10,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { X } from "lucide-react-native";
+import { FileText, X } from "lucide-react-native";
+import { isPdfKycAsset } from "../lib/kyc-upload";
 import {
   SARAI_V2_COLORS,
   SARAI_V2_FONTS,
@@ -583,10 +585,29 @@ function MediaThumb({
   uri: string | null;
   onPress: () => void;
 }) {
+  const isPdf = isPdfKycAsset(uri);
   return (
-    <Pressable onPress={onPress} style={styles.thumb}>
+    <Pressable
+      onPress={() => {
+        if (isPdf && uri) {
+          void Linking.openURL(uri);
+          return;
+        }
+        onPress();
+      }}
+      style={styles.thumb}
+    >
       {uri ? (
-        <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
+        isPdf ? (
+          <View style={[styles.thumbPlaceholder, { backgroundColor: "#EFF6FF", gap: 3 }]}>
+            <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+            <Text style={{ fontSize: 10, fontFamily: SARAI_V2_FONTS.bold, color: SARAI_V2_COLORS.brandPrimary }}>
+              PDF
+            </Text>
+          </View>
+        ) : (
+          <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
+        )
       ) : (
         <View style={styles.thumbPlaceholder}>
           <ActivityIndicator size="small" color={SARAI_V2_COLORS.inkSecondary} />

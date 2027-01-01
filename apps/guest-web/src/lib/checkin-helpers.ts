@@ -317,3 +317,87 @@ export async function compressImageFileToJpeg(
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+export const MAX_GUEST_KYC_BYTES = 25 * 1024 * 1024;
+
+export function isPdfFileName(nameOrUrl?: string | null): boolean {
+  if (!nameOrUrl) return false;
+  const clean = nameOrUrl.split(/[?#]/)[0]?.trim().toLowerCase() ?? "";
+  return clean.endsWith(".pdf") || clean === "application/pdf";
+}
+
+function getFileExt(name?: string | null): string {
+  const clean = (name ?? "").split(/[?#]/)[0] ?? "";
+  const dot = clean.lastIndexOf(".");
+  if (dot === -1 || dot === clean.length - 1) return "jpg";
+  return clean.slice(dot + 1).trim().toLowerCase();
+}
+
+export async function prepareGuestKycFile(
+  file: File,
+  kind: "id-front" | "id-back",
+  slotPrefix?: string,
+): Promise<{ blob: Blob; filename: string; isPdf: boolean }> {
+  if (file.size <= 0) {
+    throw new Error("Selected file is empty. Please choose another file.");
+  }
+  if (file.size > MAX_GUEST_KYC_BYTES) {
+    throw new Error("File is too large (max 25 MB). Please choose a smaller file.");
+  }
+
+  const mime = (file.type || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const ext = getFileExt(file.name);
+  const baseName = slotPrefix ? `${slotPrefix}-${kind}` : kind;
+
+  if (mime === "application/pdf" || ext === "pdf") {
+    return {
+      blob: file,
+      filename: `${baseName}.pdf`,
+      isPdf: true,
+    };
+  }
+
+  const canTryCanvas =
+    mime === "image/jpeg" ||
+    mime === "image/jpg" ||
+    mime === "image/png" ||
+    mime === "image/webp" ||
+    mime === "image/bmp" ||
+    mime === "image/avif" ||
+    mime === "image/gif";
+
+  if (canTryCanvas) {
+    try {
+      const compressed = await compressImageFileToJpeg(file, 1600, 0.8);
+      if (compressed.size > 0 && compressed.size <= MAX_GUEST_KYC_BYTES) {
+        return {
+          blob: compressed,
+          filename: `${baseName}.jpg`,
+          isPdf: false,
+        };
+      }
+    } catch {
+      // Fallback to original file if browser cannot decode format on canvas
+    }
+  }
+
+  const allowedFallbackExts = new Set([
+    "jpg",
+    "jpeg",
+    "png",
+    "webp",
+    "heic",
+    "heif",
+    "avif",
+    "gif",
+    "bmp",
+    "tif",
+    "tiff",
+  ]);
+  const safeExt = allowedFallbackExts.has(ext) ? ext : "jpg";
+  return {
+    blob: file,
+    filename: `${baseName}.${safeExt}`,
+    isPdf: false,
+  };
+}

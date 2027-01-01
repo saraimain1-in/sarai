@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -10,7 +11,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { CalendarDays, IdCard, ReceiptText, Search, X } from "lucide-react-native";
+import { CalendarDays, FileText, IdCard, ReceiptText, Search, X } from "lucide-react-native";
+import { isPdfKycAsset } from "../lib/kyc-upload";
 import {
   ownerCheckinRecordsResponseSchema,
   SARAI_V2_COLORS,
@@ -687,10 +689,29 @@ function Thumb({
   onPress: () => void;
 }) {
   const { fonts } = useI18n();
+  const isPdf = isPdfKycAsset(uri);
   return (
-    <Pressable onPress={onPress} style={styles.thumb}>
+    <Pressable
+      onPress={() => {
+        if (isPdf && uri) {
+          void Linking.openURL(uri);
+          return;
+        }
+        onPress();
+      }}
+      style={styles.thumb}
+    >
       {uri ? (
-        <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
+        isPdf ? (
+          <View style={[styles.thumbMissing, { backgroundColor: "#EFF6FF", gap: 3 }]}>
+            <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+            <Text style={[styles.thumbMissingText, { fontFamily: fonts.bold, color: SARAI_V2_COLORS.brandPrimary }]}>
+              PDF
+            </Text>
+          </View>
+        ) : (
+          <Image source={{ uri }} style={styles.thumbImg} resizeMode="cover" />
+        )
       ) : (
         <View style={styles.thumbMissing}>
           <Text style={[styles.thumbMissingText, { fontFamily: fonts.bold }]}>N/A</Text>

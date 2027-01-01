@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ID_TYPE_OPTIONS,
-  compressImageFileToJpeg,
   getDefaultCheckinWindow,
   isIdBackRequired,
+  isPdfFileName,
+  prepareGuestKycFile,
   validateSelfCheckinDraft,
   type CheckinRoomOptionDto,
   type HotelCheckinQrDto,
@@ -245,9 +246,9 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
     else setUploadingBack(true);
 
     try {
-      const compressed = await compressImageFileToJpeg(file, 1200, 0.72);
-      const previewUrl = URL.createObjectURL(compressed);
-      const path = await uploadKycBlob(kind, compressed, `${kind}.jpg`);
+      const prepared = await prepareGuestKycFile(file, kind);
+      const previewUrl = prepared.isPdf ? "pdf:" + file.name : URL.createObjectURL(prepared.blob);
+      const path = await uploadKycBlob(kind, prepared.blob, prepared.filename);
       if (kind === "id-front") {
         setIdFrontPath(path);
         setIdFrontPreview(previewUrl);
@@ -280,9 +281,9 @@ export function GuestSelfCheckinShell({ hotel }: GuestSelfCheckinShellProps) {
       ...(kind === "id-front" ? { uploadingFront: true } : { uploadingBack: true }),
     });
     try {
-      const compressed = await compressImageFileToJpeg(file, 1200, 0.72);
-      const previewUrl = URL.createObjectURL(compressed);
-      const path = await uploadKycBlob(kind, compressed, `${localId}-${kind}.jpg`, localId);
+      const prepared = await prepareGuestKycFile(file, kind, localId);
+      const previewUrl = prepared.isPdf ? "pdf:" + file.name : URL.createObjectURL(prepared.blob);
+      const path = await uploadKycBlob(kind, prepared.blob, prepared.filename, localId);
       updateCoGuest(
         localId,
         kind === "id-front"
@@ -1382,12 +1383,23 @@ function UploadBox({
         {label}
       </span>
       {previewUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={previewUrl}
-          alt={label}
-          className="w-full h-20 object-cover rounded-lg border border-[#E2E8F0] mb-1.5"
-        />
+        previewUrl.startsWith("pdf:") || isPdfFileName(previewUrl) ? (
+          <div className="w-full h-20 rounded-lg border border-[#86EFAC] bg-[#F0FDF4] flex flex-col items-center justify-center mb-1.5 px-2">
+            <span className="text-[11px] font-extrabold text-[#15803D] tracking-wide">
+              PDF
+            </span>
+            <span className="text-[10px] font-medium text-[#166534] truncate max-w-full">
+              {previewUrl.startsWith("pdf:") ? previewUrl.slice(4) : "Document"}
+            </span>
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={previewUrl}
+            alt={label}
+            className="w-full h-20 object-cover rounded-lg border border-[#E2E8F0] mb-1.5"
+          />
+        )
       ) : (
         <div className="w-full h-20 rounded-lg border border-dashed border-[#CBD5E1] flex items-center justify-center mb-1.5 bg-white">
           <span className="text-[11px] font-medium text-[#64748B]">

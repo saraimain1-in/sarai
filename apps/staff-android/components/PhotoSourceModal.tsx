@@ -4,10 +4,12 @@ import * as ImagePicker from "expo-image-picker";
 import { Camera, Upload, X } from "lucide-react-native";
 import { SARAI_COLORS, SARAI_RADIUS, SARAI_V2_COLORS, SARAI_V2_RADIUS } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
+import { KYC_FILE_ACCEPT } from "../lib/kyc-upload";
 
 export interface PickedPhotoAsset {
   uri: string;
   mimeType: string;
+  fileName?: string;
   blob?: Blob;
 }
 
@@ -65,7 +67,7 @@ export function PhotoSourceModal({
     if (typeof document === "undefined") return;
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = useCapture ? "image/*" : "image/jpeg,image/png,image/webp";
+    input.accept = useCapture ? "image/*" : KYC_FILE_ACCEPT;
     if (useCapture) {
       input.setAttribute("capture", "environment");
     }
@@ -73,7 +75,12 @@ export function PhotoSourceModal({
       const file = input.files?.[0];
       if (!file) return;
       const uri = URL.createObjectURL(file);
-      onPickAsset({ uri, mimeType: file.type || "image/jpeg", blob: file });
+      onPickAsset({
+        uri,
+        mimeType: file.type || "",
+        fileName: file.name,
+        blob: file,
+      });
       handleClose();
     };
     input.click();
@@ -121,13 +128,14 @@ export function PhotoSourceModal({
       }
       const res = await ImagePicker.launchCameraAsync({
         mediaTypes: ["images"],
-        quality: 0.7,
+        quality: 0.65,
       });
       if (res.canceled || !res.assets[0]) return;
       const asset = res.assets[0];
       onPickAsset({
         uri: asset.uri,
         mimeType: asset.mimeType || "image/jpeg",
+        fileName: asset.fileName ?? undefined,
       });
       handleClose();
     } catch (err) {
@@ -173,13 +181,14 @@ export function PhotoSourceModal({
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
-        quality: 0.7,
+        quality: 0.65,
       });
       if (res.canceled || !res.assets[0]) return;
       const asset = res.assets[0];
       onPickAsset({
         uri: asset.uri,
         mimeType: asset.mimeType || "image/jpeg",
+        fileName: asset.fileName ?? undefined,
       });
       handleClose();
     } catch (err) {
@@ -257,7 +266,11 @@ export function PhotoSourceModal({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitleLight}>{t("photo.uploadPhoto")}</Text>
-                    <Text style={styles.optionSubLight}>{t("photo.uploadPhotoSub")}</Text>
+                    <Text style={styles.optionSubLight}>
+                      {Platform.OS === "web"
+                        ? "Photo (JPG/PNG/HEIC) or PDF · up to 25 MB"
+                        : "Choose photo from gallery (JPG, PNG, HEIC) · up to 25 MB"}
+                    </Text>
                   </View>
                 </Pressable>
 

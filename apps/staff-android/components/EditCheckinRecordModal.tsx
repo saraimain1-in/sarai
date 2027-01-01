@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -11,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import { FileText, X } from "lucide-react-native";
 import {
   SARAI_COLORS,
   SARAI_V2_COLORS,
@@ -22,6 +23,7 @@ import {
   type KycIdType,
 } from "@sarai/shared";
 import { useI18n } from "../lib/i18n";
+import { isPdfKycAsset, prepareKycUploadPayload } from "../lib/kyc-upload";
 import type { SigStroke } from "../lib/signature-png";
 import { supabase } from "../lib/supabase";
 import { PhotoSourceModal, type PickedPhotoAsset } from "./PhotoSourceModal";
@@ -173,24 +175,22 @@ export function EditCheckinRecordModal({
     setUploading(true);
     setError(null);
     try {
-      const blob = picked.blob ?? (await (await fetch(picked.uri)).blob());
-      const mime = picked.mimeType || blob.type || "image/jpeg";
-      const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
+      const prepared = await prepareKycUploadPayload(picked);
       const ts = Date.now().toString(36);
       const slot = photoTarget.scope === "co" ? `${photoTarget.coLocalId}` : "ed";
-      const objectPath = `${hotelId}/${record.stay_id}/id-${photoTarget.side}-${slot}${ts}.${ext}`;
+      const objectPath = `${hotelId}/${record.stay_id}/id-${photoTarget.side}-${slot}${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, blob, { contentType: mime, upsert: true });
+        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
 
       if (photoTarget.scope === "primary") {
         if (photoTarget.side === "front") {
           setIdFrontPath(objectPath);
-          setFrontPreview(picked.uri);
+          setFrontPreview(prepared.previewUri);
         } else {
           setIdBackPath(objectPath);
-          setBackPreview(picked.uri);
+          setBackPreview(prepared.previewUri);
         }
       } else if (photoTarget.coLocalId) {
         setCoGuests((prev) =>
@@ -198,13 +198,13 @@ export function EditCheckinRecordModal({
             g.localId !== photoTarget.coLocalId
               ? g
               : photoTarget.side === "front"
-                ? { ...g, id_front_path: objectPath, frontPreview: picked.uri }
-                : { ...g, id_back_path: objectPath, backPreview: picked.uri },
+                ? { ...g, id_front_path: objectPath, frontPreview: prepared.previewUri }
+                : { ...g, id_back_path: objectPath, backPreview: prepared.previewUri },
           ),
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload ID photo.");
+      setError(err instanceof Error ? err.message : "Could not upload ID file.");
     } finally {
       setUploading(false);
     }
@@ -450,7 +450,19 @@ export function EditCheckinRecordModal({
               style={styles.uploadBox}
             >
               {frontPreview ? (
-                <Image source={{ uri: frontPreview }} style={styles.previewImg} />
+                isPdfKycAsset(idFrontPath || frontPreview) ? (
+                  <Pressable
+                    onPress={() => void Linking.openURL(frontPreview)}
+                    style={[styles.previewImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", flexDirection: "row", gap: 6 }]}
+                  >
+                    <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                    <Text style={{ fontFamily: "PlusJakartaSans_700Bold", fontSize: 12, color: SARAI_V2_COLORS.brandPrimary }}>
+                      PDF Document
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Image source={{ uri: frontPreview }} style={styles.previewImg} />
+                )
               ) : null}
               <Text style={styles.uploadLabel}>
                 {idFrontPath ? `✓ ${t("records.idFront")}` : t("records.idFront")}
@@ -462,7 +474,19 @@ export function EditCheckinRecordModal({
               style={styles.uploadBox}
             >
               {backPreview ? (
-                <Image source={{ uri: backPreview }} style={styles.previewImg} />
+                isPdfKycAsset(idBackPath || backPreview) ? (
+                  <Pressable
+                    onPress={() => void Linking.openURL(backPreview)}
+                    style={[styles.previewImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", flexDirection: "row", gap: 6 }]}
+                  >
+                    <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                    <Text style={{ fontFamily: "PlusJakartaSans_700Bold", fontSize: 12, color: SARAI_V2_COLORS.brandPrimary }}>
+                      PDF Document
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Image source={{ uri: backPreview }} style={styles.previewImg} />
+                )
               ) : null}
               <Text style={styles.uploadLabel}>
                 {idBackPath ? `✓ ${t("records.idBack")}` : t("records.idBack")}
@@ -564,7 +588,14 @@ export function EditCheckinRecordModal({
                   style={styles.uploadBox}
                 >
                   {g.frontPreview ? (
-                    <Image source={{ uri: g.frontPreview }} style={styles.previewImg} />
+                    isPdfKycAsset(g.id_front_path || g.frontPreview) ? (
+                      <View style={[styles.previewImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", flexDirection: "row", gap: 4 }]}>
+                        <FileText size={14} color={SARAI_V2_COLORS.brandPrimary} />
+                        <Text style={{ fontFamily: "PlusJakartaSans_700Bold", fontSize: 11, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                      </View>
+                    ) : (
+                      <Image source={{ uri: g.frontPreview }} style={styles.previewImg} />
+                    )
                   ) : null}
                   <Text style={styles.uploadLabel}>
                     {g.id_front_path ? `✓ ${t("records.idFront")}` : t("records.idFront")}
@@ -578,7 +609,14 @@ export function EditCheckinRecordModal({
                   style={styles.uploadBox}
                 >
                   {g.backPreview ? (
-                    <Image source={{ uri: g.backPreview }} style={styles.previewImg} />
+                    isPdfKycAsset(g.id_back_path || g.backPreview) ? (
+                      <View style={[styles.previewImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", flexDirection: "row", gap: 4 }]}>
+                        <FileText size={14} color={SARAI_V2_COLORS.brandPrimary} />
+                        <Text style={{ fontFamily: "PlusJakartaSans_700Bold", fontSize: 11, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                      </View>
+                    ) : (
+                      <Image source={{ uri: g.backPreview }} style={styles.previewImg} />
+                    )
                   ) : null}
                   <Text style={styles.uploadLabel}>
                     {g.id_back_path ? `✓ ${t("records.idBack")}` : t("records.idBack")}

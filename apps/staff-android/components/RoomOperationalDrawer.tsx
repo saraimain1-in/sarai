@@ -27,6 +27,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  FileText,
   LogOut,
   MessageCircle,
   Plus,
@@ -73,6 +74,7 @@ import {
 } from "../lib/staff-checkin-validation";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
+import { isPdfKycAsset, prepareKycUploadPayload } from "../lib/kyc-upload";
 import { ManualOrderModal } from "./ManualOrderModal";
 import { PendingSelfCheckinCard } from "./PendingSelfCheckinCard";
 import { EditCheckinRecordModal } from "./EditCheckinRecordModal";
@@ -575,25 +577,24 @@ export function RoomOperationalDrawer({
     setServerError(null);
     setUploadingKyc(side);
     try {
-      const blob = picked.blob ?? (await (await fetch(picked.uri)).blob());
-      const mime = picked.mimeType || blob.type || "image/jpeg";
-      const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
-      const objectPath = `${hotelId}/${submissionId}/id-${side}.${ext}`;
+      const prepared = await prepareKycUploadPayload(picked);
+      const ts = Date.now().toString(36);
+      const objectPath = `${hotelId}/${submissionId}/id-${side}-${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, blob, { contentType: mime, upsert: true });
+        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
       if (side === "front") {
         setRegIdFrontPath(objectPath);
-        setIdFrontPreviewUri(picked.uri);
+        setIdFrontPreviewUri(prepared.previewUri);
         clearCheckinError("idFrontPath");
       } else {
         setRegIdBackPath(objectPath);
-        setIdBackPreviewUri(picked.uri);
+        setIdBackPreviewUri(prepared.previewUri);
         clearCheckinError("idBackPath");
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not upload ID photo.";
+      const msg = err instanceof Error ? err.message : "Could not upload ID file.";
       if (side === "front") {
         setCheckinErrors((p) => ({ ...p, idFrontPath: msg }));
       } else {
@@ -646,23 +647,21 @@ export function RoomOperationalDrawer({
     setServerError(null);
     setUploadingCoKyc(true);
     try {
-      const blob = picked.blob ?? (await (await fetch(picked.uri)).blob());
-      const mime = picked.mimeType || blob.type || "image/jpeg";
-      const ext = mime === "image/png" ? "png" : mime === "webp" ? "webp" : "jpg";
+      const prepared = await prepareKycUploadPayload(picked);
       const ts = Date.now().toString(36);
-      const objectPath = `${hotelId}/${submissionId}/id-${side}-${localId}${ts}.${ext}`;
+      const objectPath = `${hotelId}/${submissionId}/id-${side}-${localId}${ts}.${prepared.ext}`;
       const { error: upErr } = await supabase.storage
         .from("guest-kyc")
-        .upload(objectPath, blob, { contentType: mime, upsert: true });
+        .upload(objectPath, prepared.blob, { contentType: prepared.mime, upsert: true });
       if (upErr) throw new Error(upErr.message);
       updateDirectCoGuest(
         localId,
         side === "front"
-          ? { idFrontPath: objectPath, idFrontPreview: picked.uri }
-          : { idBackPath: objectPath, idBackPreview: picked.uri },
+          ? { idFrontPath: objectPath, idFrontPreview: prepared.previewUri }
+          : { idBackPath: objectPath, idBackPreview: prepared.previewUri },
       );
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Could not upload co-guest ID photo.");
+      setServerError(err instanceof Error ? err.message : "Could not upload co-guest ID file.");
     } finally {
       setUploadingCoKyc(false);
     }
@@ -3554,27 +3553,53 @@ export function RoomOperationalDrawer({
                     <View style={styles.reviewThumbsRow}>
                       {idFrontPreviewUri ? (
                         <Pressable
-                          onPress={() => setZoomUri(idFrontPreviewUri)}
+                          onPress={() => {
+                            if (isPdfKycAsset(regIdFrontPath || idFrontPreviewUri)) {
+                              void Linking.openURL(idFrontPreviewUri);
+                            } else {
+                              setZoomUri(idFrontPreviewUri);
+                            }
+                          }}
                           style={styles.reviewThumb}
                         >
-                          <Image
-                            source={{ uri: idFrontPreviewUri }}
-                            style={styles.reviewThumbImg}
-                            resizeMode="cover"
-                          />
+                          {isPdfKycAsset(regIdFrontPath || idFrontPreviewUri) ? (
+                            <View style={[styles.reviewThumbImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", gap: 3 }]}>
+                              <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+                              <Text style={{ fontFamily: SARAI_V2_FONTS.bold, fontSize: 10, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                            </View>
+                          ) : (
+                            <Image
+                              source={{ uri: idFrontPreviewUri }}
+                              style={styles.reviewThumbImg}
+                              resizeMode="cover"
+                            />
+                          )}
                           <Text style={styles.reviewThumbLbl}>{t("records.idFront")}</Text>
                         </Pressable>
                       ) : null}
                       {idBackPreviewUri ? (
                         <Pressable
-                          onPress={() => setZoomUri(idBackPreviewUri)}
+                          onPress={() => {
+                            if (isPdfKycAsset(regIdBackPath || idBackPreviewUri)) {
+                              void Linking.openURL(idBackPreviewUri);
+                            } else {
+                              setZoomUri(idBackPreviewUri);
+                            }
+                          }}
                           style={styles.reviewThumb}
                         >
-                          <Image
-                            source={{ uri: idBackPreviewUri }}
-                            style={styles.reviewThumbImg}
-                            resizeMode="cover"
-                          />
+                          {isPdfKycAsset(regIdBackPath || idBackPreviewUri) ? (
+                            <View style={[styles.reviewThumbImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", gap: 3 }]}>
+                              <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+                              <Text style={{ fontFamily: SARAI_V2_FONTS.bold, fontSize: 10, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                            </View>
+                          ) : (
+                            <Image
+                              source={{ uri: idBackPreviewUri }}
+                              style={styles.reviewThumbImg}
+                              resizeMode="cover"
+                            />
+                          )}
                           <Text style={styles.reviewThumbLbl}>{t("records.idBack")}</Text>
                         </Pressable>
                       ) : null}
@@ -3616,27 +3641,53 @@ export function RoomOperationalDrawer({
                               <View style={styles.reviewThumbsRow}>
                                 {cg.idFrontPreview ? (
                                   <Pressable
-                                    onPress={() => setZoomUri(cg.idFrontPreview)}
+                                    onPress={() => {
+                                      if (isPdfKycAsset(cg.idFrontPath || cg.idFrontPreview)) {
+                                        void Linking.openURL(cg.idFrontPreview!);
+                                      } else {
+                                        setZoomUri(cg.idFrontPreview);
+                                      }
+                                    }}
                                     style={styles.reviewThumb}
                                   >
-                                    <Image
-                                      source={{ uri: cg.idFrontPreview }}
-                                      style={styles.reviewThumbImg}
-                                      resizeMode="cover"
-                                    />
+                                    {isPdfKycAsset(cg.idFrontPath || cg.idFrontPreview) ? (
+                                      <View style={[styles.reviewThumbImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", gap: 3 }]}>
+                                        <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+                                        <Text style={{ fontFamily: SARAI_V2_FONTS.bold, fontSize: 10, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                                      </View>
+                                    ) : (
+                                      <Image
+                                        source={{ uri: cg.idFrontPreview }}
+                                        style={styles.reviewThumbImg}
+                                        resizeMode="cover"
+                                      />
+                                    )}
                                     <Text style={styles.reviewThumbLbl}>{t("records.idFront")}</Text>
                                   </Pressable>
                                 ) : null}
                                 {cg.idBackPreview ? (
                                   <Pressable
-                                    onPress={() => setZoomUri(cg.idBackPreview)}
+                                    onPress={() => {
+                                      if (isPdfKycAsset(cg.idBackPath || cg.idBackPreview)) {
+                                        void Linking.openURL(cg.idBackPreview!);
+                                      } else {
+                                        setZoomUri(cg.idBackPreview);
+                                      }
+                                    }}
                                     style={styles.reviewThumb}
                                   >
-                                    <Image
-                                      source={{ uri: cg.idBackPreview }}
-                                      style={styles.reviewThumbImg}
-                                      resizeMode="cover"
-                                    />
+                                    {isPdfKycAsset(cg.idBackPath || cg.idBackPreview) ? (
+                                      <View style={[styles.reviewThumbImg, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", gap: 3 }]}>
+                                        <FileText size={20} color={SARAI_V2_COLORS.brandPrimary} />
+                                        <Text style={{ fontFamily: SARAI_V2_FONTS.bold, fontSize: 10, color: SARAI_V2_COLORS.brandPrimary }}>PDF</Text>
+                                      </View>
+                                    ) : (
+                                      <Image
+                                        source={{ uri: cg.idBackPreview }}
+                                        style={styles.reviewThumbImg}
+                                        resizeMode="cover"
+                                      />
+                                    )}
                                     <Text style={styles.reviewThumbLbl}>{t("records.idBack")}</Text>
                                   </Pressable>
                                 ) : null}
@@ -4542,11 +4593,17 @@ export function RoomOperationalDrawer({
                           ]}
                         >
                           {idFrontPreviewUri ? (
-                            <Image
-                              source={{ uri: idFrontPreviewUri }}
-                              style={styles.ciPhotoThumb}
-                              resizeMode="cover"
-                            />
+                            isPdfKycAsset(regIdFrontPath || idFrontPreviewUri) ? (
+                              <View style={[styles.ciPhotoThumb, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#BFDBFE" }]}>
+                                <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                              </View>
+                            ) : (
+                              <Image
+                                source={{ uri: idFrontPreviewUri }}
+                                style={styles.ciPhotoThumb}
+                                resizeMode="cover"
+                              />
+                            )
                           ) : (
                             <Camera
                               size={20}
@@ -4595,11 +4652,17 @@ export function RoomOperationalDrawer({
                           ]}
                         >
                           {idBackPreviewUri ? (
-                            <Image
-                              source={{ uri: idBackPreviewUri }}
-                              style={styles.ciPhotoThumb}
-                              resizeMode="cover"
-                            />
+                            isPdfKycAsset(regIdBackPath || idBackPreviewUri) ? (
+                              <View style={[styles.ciPhotoThumb, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#BFDBFE" }]}>
+                                <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                              </View>
+                            ) : (
+                              <Image
+                                source={{ uri: idBackPreviewUri }}
+                                style={styles.ciPhotoThumb}
+                                resizeMode="cover"
+                              />
+                            )
                           ) : (
                             <Camera
                               size={20}
@@ -4713,11 +4776,17 @@ export function RoomOperationalDrawer({
                                 ]}
                               >
                                 {cg.idFrontPreview ? (
-                                  <Image
-                                    source={{ uri: cg.idFrontPreview }}
-                                    style={styles.ciPhotoThumb}
-                                    resizeMode="cover"
-                                  />
+                                  isPdfKycAsset(cg.idFrontPath || cg.idFrontPreview) ? (
+                                    <View style={[styles.ciPhotoThumb, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#BFDBFE" }]}>
+                                      <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                                    </View>
+                                  ) : (
+                                    <Image
+                                      source={{ uri: cg.idFrontPreview }}
+                                      style={styles.ciPhotoThumb}
+                                      resizeMode="cover"
+                                    />
+                                  )
                                 ) : (
                                   <Camera
                                     size={18}
@@ -4747,11 +4816,17 @@ export function RoomOperationalDrawer({
                                 ]}
                               >
                                 {cg.idBackPreview ? (
-                                  <Image
-                                    source={{ uri: cg.idBackPreview }}
-                                    style={styles.ciPhotoThumb}
-                                    resizeMode="cover"
-                                  />
+                                  isPdfKycAsset(cg.idBackPath || cg.idBackPreview) ? (
+                                    <View style={[styles.ciPhotoThumb, { alignItems: "center", justifyContent: "center", backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#BFDBFE" }]}>
+                                      <FileText size={16} color={SARAI_V2_COLORS.brandPrimary} />
+                                    </View>
+                                  ) : (
+                                    <Image
+                                      source={{ uri: cg.idBackPreview }}
+                                      style={styles.ciPhotoThumb}
+                                      resizeMode="cover"
+                                    />
+                                  )
                                 ) : (
                                   <Camera
                                     size={18}

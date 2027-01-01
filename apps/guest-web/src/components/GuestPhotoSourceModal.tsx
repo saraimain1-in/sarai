@@ -193,15 +193,17 @@ export function GuestPhotoSourceModal({
                 onClick={() => uploadInputRef.current?.click()}
                 className="w-full text-left bg-white text-[#0F172A] border border-[#E2E8F0] rounded-xl p-3.5 flex items-center gap-3 hover:bg-[#F1F5F9]"
               >
-                <span className="w-10 h-10 rounded-lg bg-[#E0F2FE] text-[#007BFF] flex items-center justify-center font-mono-tabular text-[11px] font-bold shrink-0">
-                  IMG
+                <span className="w-10 h-10 rounded-lg bg-[#E0F2FE] text-[#007BFF] flex items-center justify-center font-mono-tabular text-[10px] font-bold shrink-0">
+                  FILE
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[13px] font-bold">
                     {tGuest(lang, "photo.uploadPhoto")}
                   </span>
                   <span className="block text-[11px] text-[#64748B] mt-0.5">
-                    {tGuest(lang, "photo.uploadPhotoSub")}
+                    {lang === "hi"
+                      ? "फोटो (JPG/PNG/HEIC) या PDF (25 MB तक)"
+                      : "Photo (JPG/PNG/HEIC) or PDF (up to 25 MB)"}
                   </span>
                 </span>
               </button>
@@ -218,7 +220,7 @@ export function GuestPhotoSourceModal({
           <input
             ref={uploadInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.gif,.tif,.tiff"
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0];
